@@ -1,0 +1,30 @@
+{
+  "name": "@saasbase-io/elements",
+  "version": "2.0.0",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "main": "dist/index.cjs",
+  "module": "dist/index.js",
+  "types": "dist/types/index.d.ts",
+  "peerDependencies": {
+    "react": "^18 || ^19",
+    "react-dom": "^18 || ^19"
+  },
+  "dependencies": {
+    "@lit/react": "^1.0.8",
+    "url": "^0.11.4"
+  },
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "path": "^0.12.7",
+    "vite": "^7.2.6",
+    "vite-plugin-dts": "^4.5.4"
+  }
+}
