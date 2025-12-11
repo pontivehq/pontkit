@@ -25,8 +25,8 @@
   "module": "dist/index.js",
   "types": "dist/types/index.d.ts",
   "peerDependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react": "^18 || ^19",
+    "react-dom": "^18 || ^19"
   },
   "dependencies": {
     "@lit/react": "^1.0.8",
