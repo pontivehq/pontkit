@@ -1,0 +1,73 @@
+import {
+  AccountInfoProps,
+  LayoutProps,
+  LocationInfoProps,
+  PersonalInfoProps,
+  PreviewProps,
+  ProviderProps,
+  SignInProps,
+  SignUpProps,
+  UrlsInfoProps,
+  UserProfileProps,
+} from "@/types";
+import { wrap } from "@/utils";
+import {
+  SbProvider,
+  SbSignedIn,
+  SbSignedOut,
+  SbPreview,
+  SbLayout,
+  SbUserProfile,
+  SbAuthenticated,
+  SbSignUp,
+  SbSignIn,
+  SbAccountInfo,
+  SbLocationInfo,
+  SbUrlsInfo,
+  SbPersonalInfo,
+} from "@/virtual-web-components";
+
+export function useAuthProvider() {
+  if (!window.__saasbaseCoreSdk?.Auth) {
+    console.warn(
+      "Auth is not loaded yet! Make sure loadWebComponents() has completed."
+    );
+    return null;
+  }
+  return window.__saasbaseCoreSdk.Auth;
+}
+
+export const Provider = wrap<SbProvider, ProviderProps>(
+  "sb-provider",
+  SbProvider
+);
+export const Preview = wrap<SbPreview, PreviewProps>("sb-preview", SbPreview);
+export const Layout = wrap<SbLayout, LayoutProps>("sb-layout", SbLayout);
+export const Signin = wrap<SbSignIn, SignInProps>("sb-signin", SbSignIn);
+export const Signup = wrap<SbSignUp, SignUpProps>("sb-signup", SbSignUp);
+export const SignedIn = wrap<SbSignedIn>("sb-signed-in", SbSignedIn);
+export const SignedOut = wrap<SbSignedOut>("sb-signed-out", SbSignedOut);
+export const Authenticated = wrap<SbAuthenticated>(
+  "sb-authenticated",
+  SbAuthenticated
+);
+export const UserProfile = wrap<SbUserProfile, UserProfileProps>(
+  "sb-user-profile",
+  SbUserProfile
+);
+export const AccountInfo = wrap<SbAccountInfo, AccountInfoProps>(
+  "sb-account-info",
+  SbAccountInfo
+);
+export const LocationInfo = wrap<SbLocationInfo, LocationInfoProps>(
+  "sb-location-info",
+  SbLocationInfo
+);
+export const UrlsInfo = wrap<SbUrlsInfo, UrlsInfoProps>(
+  "sb-urls-info",
+  SbUrlsInfo
+);
+export const PersonalInfo = wrap<SbPersonalInfo, PersonalInfoProps>(
+  "sb-personal-info",
+  SbPersonalInfo
+);

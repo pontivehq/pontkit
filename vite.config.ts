@@ -1,23 +1,40 @@
 import { defineConfig } from "vite";
-import dts from "vite-plugin-dts";
 import { resolve, dirname } from "path";
+import dts from "vite-plugin-dts";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      "@": resolve(__dirname, "src"),
+    },
+  },
   plugins: [
     dts({
+      // entryRoot can stay "src"
       entryRoot: "src",
+      // outDir for all types
       outDir: "dist/types",
+      // generate types for each file (multi-entry support)
+      include: ["src/**/*.ts", "src/**/*.tsx"],
     }),
   ],
   build: {
     lib: {
-      entry: resolve(__dirname, "src/index.ts"),
+      entry: {
+        index: resolve(__dirname, "src/index.ts"),
+        react: resolve(__dirname, "src/frameworks/react/index.ts"),
+        "web-components": resolve(
+          __dirname,
+          "src/frameworks/web-components/index.ts"
+        ),
+      },
       name: "SaasbaseElements",
-      fileName: "index",
+      fileName: (format, entryName) =>
+        `${entryName}.${format === "es" ? "mjs" : "cjs"}`,
       formats: ["es", "cjs"],
     },
     rollupOptions: {
@@ -27,14 +44,7 @@ export default defineConfig({
           react: "React",
           "react-dom": "ReactDOM",
         },
-        exports: "named",
       },
-    },
-  },
-  resolve: {
-    alias: {
-      react: resolve(__dirname, "../node_modules/react"),
-      "react-dom": resolve(__dirname, "../node_modules/react-dom"),
     },
   },
 });

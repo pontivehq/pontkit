@@ -1,5 +1,5 @@
 import React, { forwardRef, useEffect, useState } from "react";
-import { loadWebComponents } from "./load-web-components";
+import { loadWebComponents } from "../load-web-components";
 
 let sdkReady = false;
 let resolveSdkReady: (() => void) | null = null;
@@ -10,11 +10,13 @@ const sdkReadyPromise = new Promise<void>((resolve) => {
   };
 });
 
-export function wrap<T extends HTMLElement>(
+export function wrap<T extends HTMLElement, P = {}>(
   tagName: string,
   _defaultClass: new () => T
 ) {
-  return forwardRef<T, React.HTMLAttributes<T>>((props, ref) => {
+  type Props = P & React.RefAttributes<T> & { children?: React.ReactNode };
+
+  return forwardRef<T, Props>((props, ref) => {
     const [ready, setReady] = useState(sdkReady);
 
     const isProvider = tagName === "sb-provider";
@@ -24,12 +26,10 @@ export function wrap<T extends HTMLElement>(
         if (!sdkReady) {
           loadWebComponents()
             .then(async () => {
-              // ensure provider custom element is defined
               if (!customElements.get("sb-provider")) {
                 await customElements.whenDefined("sb-provider");
               }
-
-              resolveSdkReady?.(); // Unblock all children
+              resolveSdkReady?.();
               setReady(true);
             })
             .catch(console.error);
@@ -39,10 +39,8 @@ export function wrap<T extends HTMLElement>(
         return;
       }
 
-      // All other components wait for provider
       if (!sdkReady) {
         sdkReadyPromise.then(() => {
-          // ensure each tag is defined
           customElements.whenDefined(tagName).then(() => {
             setReady(true);
           });

@@ -2,20 +2,31 @@
   "name": "@saasbase-io/elements",
   "version": "2.0.1",
   "license": "MIT",
+  "type": "module",
   "description": "A collection saas based related components for each framework",
   "exports": {
     ".": {
       "types": "./dist/types/index.d.ts",
       "import": "./dist/index.mjs",
-      "require": "./dist/index.js"
+      "require": "./dist/index.cjs"
+    },
+    "./web-components": {
+      "types": "./dist/types/frameworks/web-components/index.d.ts",
+      "import": "./dist/web-components.mjs",
+      "require": "./dist/web-components.cjs"
+    },
+    "./react": {
+      "types": "./dist/types/frameworks/react/index.d.ts",
+      "import": "./dist/react.mjs",
+      "require": "./dist/react.cjs"
     }
   },
   "main": "dist/index.cjs",
   "module": "dist/index.js",
   "types": "dist/types/index.d.ts",
   "peerDependencies": {
-    "react": "^18 || ^19",
-    "react-dom": "^18 || ^19"
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
   },
   "dependencies": {
     "@lit/react": "^1.0.8",
@@ -25,6 +36,7 @@
     "build": "vite build"
   },
   "devDependencies": {
+    "@types/node": "^25.0.0",
     "path": "^0.12.7",
     "vite": "^7.2.6",
     "vite-plugin-dts": "^4.5.4"
