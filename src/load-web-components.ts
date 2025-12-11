@@ -2,9 +2,9 @@ let webComponentsLoaded = false;
 let coreSdk: any = null;
 
 const CDN_SOURCES = [
-  "https://cdn.jsdelivr.net/npm/@saasbase-io/core-elements@1.0.1/dist/index.mjs",
-  "https://unpkg.com/@saasbase-io/core-elements@1.0.1/dist/index.mjs",
-  "https://esm.sh/@saasbase-io/core-elements@1.0.1/dist/index.mjs",
+  "https://cdn.jsdelivr.net/npm/@saasbase-io/core-elements@1.1.0/dist/index.mjs",
+  "https://unpkg.com/@saasbase-io/core-elements@1.1.0/dist/index.mjs",
+  "https://esm.sh/@saasbase-io/core-elements@1.1.0/dist/index.mjs",
 ];
 
 // Corresponding CSS URLs
