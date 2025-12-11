@@ -2,16 +2,16 @@ let webComponentsLoaded = false;
 let coreSdk: any = null;
 
 const CDN_SOURCES = [
-  "https://cdn.jsdelivr.net/npm/@saasbase-io/core-elements@1.1.0/dist/index.mjs",
-  "https://unpkg.com/@saasbase-io/core-elements@1.1.0/dist/index.mjs",
-  "https://esm.sh/@saasbase-io/core-elements@1.1.0/dist/index.mjs",
+  "https://cdn.jsdelivr.net/npm/@saasbase-io/core-elements@^1/dist/index.mjs",
+  "https://unpkg.com/@saasbase-io/core-elements@^1/dist/index.mjs",
+  "https://esm.sh/@saasbase-io/core-elements@^1/dist/index.mjs",
 ];
 
-// Corresponding CSS URLs
+// CSS URLs
 const CSS_SOURCES = [
-  "https://cdn.jsdelivr.net/npm/@saasbase-io/core-elements@latest/dist/styles.css",
-  "https://unpkg.com/@saasbase-io/core-elements@latest/dist/styles.css",
-  "https://esm.sh/@saasbase-io/core-elements@latest/dist/styles.css",
+  "https://cdn.jsdelivr.net/npm/@saasbase-io/core-elements@^1/dist/styles.css",
+  "https://unpkg.com/@saasbase-io/core-elements@^1/dist/styles.css",
+  "https://esm.sh/@saasbase-io/core-elements@^1/dist/styles.css",
 ];
 
 function loadCss(url: string) {
