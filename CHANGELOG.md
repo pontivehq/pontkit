@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.0](https://github.com/revotech-group/saasbase-elements/compare/v2.0.2...v2.1.0) (2025-12-11)
+
+
+### Features
+
+* Added types, multiple entries for web components and react support ([21fd608](https://github.com/revotech-group/saasbase-elements/commit/21fd6087c45c9bbaa6ff4c08f9f906ea49260c3e))
+* Added types, multiple entries for web components and react support ([76dfb78](https://github.com/revotech-group/saasbase-elements/commit/76dfb782baf14ea7978a361b9f5e4be45632058b))
+
+
+### Bug Fixes
+
+* broader react support ([d93421d](https://github.com/revotech-group/saasbase-elements/commit/d93421d7639e43563cbf7cc7811f29c0731ecdb5))
+
 ## [2.0.2](https://github.com/revotech-group/saasbase-elements/compare/v2.0.1...v2.0.2) (2025-12-11)
 
 
