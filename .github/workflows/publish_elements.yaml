@@ -45,6 +45,7 @@ jobs:
       - uses: googleapis/release-please-action@v4
         id: release
         with:
+          initial-version: 2.0.1
           token: ${{ secrets.GITHUB_TOKEN }}
           release-type: node
 
