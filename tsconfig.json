@@ -1,12 +1,28 @@
 {
   "compilerOptions": {
-    "target": "ES2017",
-    "module": "ESNext",
-    "lib": ["ES2017", "DOM"],
-    "moduleResolution": "node10",
-    "jsx": "react-jsx",
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "allowSyntheticDefaultImports": true
-  }
+    /* Target and module */
+    "target": "ES2017", // Modern enough for Node 12+ and most browsers
+    "module": "ESNext", // Keeps dynamic import support
+    "lib": ["ES2017", "DOM"], // DOM + ES2017 features
+
+    /* Module resolution */
+    "moduleResolution": "node", // Use Node-style resolution (node10 is legacy)
+    "esModuleInterop": true, // Interop with CommonJS modules
+    "allowSyntheticDefaultImports": true,
+
+    /* Type checking */
+    "strict": true, // Enable all strict type-checking options
+    "skipLibCheck": true, // Skip type checks for node_modules
+    "forceConsistentCasingInFileNames": true, // Avoid case-related import issues
+
+    /* JSX / React */
+    "jsx": "react-jsx", // New JSX transform (React 17+)
+
+    /* Output and imports */
+    "resolveJsonModule": true, // Allow importing JSON files
+    "isolatedModules": true, // Needed for Babel/Vite compilation
+    "noEmit": true // Useful if SDK is compiled via Vite/tsc separately
+  },
+  "include": ["src"],
+  "exclude": ["node_modules", "dist"]
 }
