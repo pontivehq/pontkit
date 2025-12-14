@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.2](https://github.com/revotech-group/saasbase-elements/compare/v2.1.1...v2.1.2) (2025-12-14)
+
+
+### Bug Fixes
+
+* small change according to jsdelivr api ([43da06d](https://github.com/revotech-group/saasbase-elements/commit/43da06d07584d5aedd1a4e63c76a41a356026432))
+
 ## [2.1.1](https://github.com/revotech-group/saasbase-elements/compare/v2.1.0...v2.1.1) (2025-12-14)
 
 
