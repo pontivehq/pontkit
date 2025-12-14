@@ -1,18 +1,49 @@
 let webComponentsLoaded = false;
 let coreSdk: any = null;
 
-const CDN_SOURCES = [
-  "https://cdn.jsdelivr.net/npm/@saasbase-io/core-elements@^1/dist/index.mjs",
-  "https://unpkg.com/@saasbase-io/core-elements@^1/dist/index.mjs",
-  "https://esm.sh/@saasbase-io/core-elements@^1/dist/index.mjs",
+const PACKAGE_NAME = "@saasbase-io/core-elements";
+
+// Base CDN templates (version will be injected)
+const CDN_TEMPLATES = [
+  (v: string) =>
+    `https://cdn.jsdelivr.net/npm/${PACKAGE_NAME}@${v}/dist/index.mjs`,
+  (v: string) => `https://unpkg.com/${PACKAGE_NAME}@${v}/dist/index.mjs`,
+  (v: string) => `https://esm.sh/${PACKAGE_NAME}@${v}/dist/index.mjs`,
 ];
 
-// CSS URLs
-const CSS_SOURCES = [
-  "https://cdn.jsdelivr.net/npm/@saasbase-io/core-elements@^1/dist/styles.css",
-  "https://unpkg.com/@saasbase-io/core-elements@^1/dist/styles.css",
-  "https://esm.sh/@saasbase-io/core-elements@^1/dist/styles.css",
+const CSS_TEMPLATES = [
+  (v: string) =>
+    `https://cdn.jsdelivr.net/npm/${PACKAGE_NAME}@${v}/dist/styles.css`,
+  (v: string) => `https://unpkg.com/${PACKAGE_NAME}@${v}/dist/styles.css`,
+  (v: string) => `https://esm.sh/${PACKAGE_NAME}@${v}/dist/styles.css`,
 ];
+
+// Fallback (old behavior)
+const FALLBACK_VERSION = "^1";
+
+/**
+ * Resolve latest compatible 1.x.x version via jsDelivr metadata
+ */
+async function resolveLatestV1Version(): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://data.jsdelivr.com/v1/package/npm/${PACKAGE_NAME}`,
+      { cache: "no-cache" }
+    );
+
+    if (!res.ok) return null;
+
+    const data = await res.json();
+
+    const versions: string[] = data.versions.filter((v: string) =>
+      v.startsWith("1.")
+    );
+
+    return versions.length ? versions[versions.length - 1] : null;
+  } catch {
+    return null;
+  }
+}
 
 function loadCss(url: string) {
   return new Promise<void>((resolve, reject) => {
@@ -35,28 +66,37 @@ export async function loadWebComponents() {
 
   window.__saasbaseElementsLoaded = true;
 
+  // 1️⃣ Try resolving exact version
+  const resolvedVersion = (await resolveLatestV1Version()) ?? FALLBACK_VERSION;
+
+  const CDN_SOURCES = CDN_TEMPLATES.map((fn) => fn(resolvedVersion));
+  const CSS_SOURCES = CSS_TEMPLATES.map((fn) => fn(resolvedVersion));
+
   let lastError: unknown = null;
 
   for (let i = 0; i < CDN_SOURCES.length; i++) {
     const cdn = CDN_SOURCES[i];
     const cssCdn = CSS_SOURCES[i];
+
     try {
-      // 1️⃣ Load CSS first
+      // 2️⃣ Load CSS first
       await loadCss(cssCdn);
 
-      // 2️⃣ Load JS module dynamically
+      // 3️⃣ Load JS module
       const module: any = await import(/* @vite-ignore */ cdn);
 
-      // 3️⃣ Attach exports to a global object
+      // 4️⃣ Expose globally
       window.__saasbaseCoreSdk = {
         ...module,
-        Auth: module.useAuthProvider?.(), // expose Auth via global
+        Auth: module.useAuthProvider?.(),
       };
 
       coreSdk = window.__saasbaseCoreSdk;
 
-      console.log("SaaSBase Web Components loaded successfully from:", cdn);
-      console.log("module", module);
+      console.log(
+        `SaaSBase Web Components loaded (${resolvedVersion}) from:`,
+        cdn
+      );
 
       return coreSdk;
     } catch (err) {
