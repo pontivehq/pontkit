@@ -39,7 +39,7 @@ async function resolveLatestV1Version(): Promise<string | null> {
       v.startsWith("1.")
     );
 
-    return versions.length ? versions[versions.length - 1] : null;
+    return versions.length ? versions[0] : null;
   } catch {
     return null;
   }
