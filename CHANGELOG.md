@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/revotech-group/saasbase-elements/compare/v2.1.0...v2.1.1) (2025-12-14)
+
+
+### Bug Fixes
+
+* using a new method to bypass cdn cache when needed! ([84a7c26](https://github.com/revotech-group/saasbase-elements/commit/84a7c26a695b19524518a448c5d4983d65d4bc35))
+
 ## [2.1.0](https://github.com/revotech-group/saasbase-elements/compare/v2.0.2...v2.1.0) (2025-12-11)
 
 
