@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.3](https://github.com/revotech-group/saasbase-elements/compare/v2.1.2...v2.1.3) (2025-12-24)
+
+
+### Bug Fixes
+
+* added a fallback for not when cdn hasn't loaded yet ([389fed1](https://github.com/revotech-group/saasbase-elements/commit/389fed125a6932ed415fd66018f39351e00c85f8))
+* added a fallback for not when cdn hasn't loaded yet ([6c2425c](https://github.com/revotech-group/saasbase-elements/commit/6c2425c6388737b1dc0aee64fc2fc4ef748fadff))
+
 ## [2.1.2](https://github.com/revotech-group/saasbase-elements/compare/v2.1.1...v2.1.2) (2025-12-14)
 
 
