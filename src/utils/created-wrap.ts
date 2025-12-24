@@ -75,7 +75,24 @@ export function wrap<T extends HTMLElement, P = {}>(
       else if (ref && "current" in (ref as any)) (ref as any).current = el;
     }
 
-    if (!ready) return fallback ?? null;
+    if (!ready) {
+      if (isProvider) {
+        // For the provider, render `fallback` (if any) while still mounting the provider
+        // so its children can render (they will show their own fallbacks until ready).
+        return React.createElement(
+          React.Fragment,
+          null,
+          fallback ?? null,
+          React.createElement(
+            tagName,
+            { ...rest, ref: setRef, "data-loaded": "false" },
+            children
+          )
+        );
+      }
+
+      return fallback ?? null;
+    }
 
     // Do not pass `fallback` downstream to the custom element
     return React.createElement(
