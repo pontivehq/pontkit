@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.4](https://github.com/revotech-group/saasbase-elements/compare/v2.1.3...v2.1.4) (2025-12-24)
+
+
+### Bug Fixes
+
+* fixing app freeze issue ([178c43a](https://github.com/revotech-group/saasbase-elements/commit/178c43aec9ea3cd35f8ab18b37b53dc7177d078a))
+* fixing app freeze issue ([af46261](https://github.com/revotech-group/saasbase-elements/commit/af46261deca18c8b90b2e7e91e242b74b2759d70))
+
 ## [2.1.3](https://github.com/revotech-group/saasbase-elements/compare/v2.1.2...v2.1.3) (2025-12-24)
 
 
