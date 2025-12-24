@@ -12,7 +12,7 @@ import {
 } from "../components";
 import { EnvConfig } from "../env";
 
-type WithChildren = { children?: ReactNode };
+type WithChildren = { children?: ReactNode; fallback?: ReactNode | null };
 type WithCustomizations = { customizations?: ICustomizations | null };
 type WithRenderSpec = { renderSpec?: RenderSpec | null };
 
