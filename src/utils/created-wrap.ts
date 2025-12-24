@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useState } from "react";
+import React, { forwardRef, useEffect, useState, useRef } from "react";
 import { loadWebComponents } from "../load-web-components";
 
 let sdkReady = false;
@@ -14,10 +14,15 @@ export function wrap<T extends HTMLElement, P = {}>(
   tagName: string,
   _defaultClass: new () => T
 ) {
-  type Props = P & React.RefAttributes<T> & { children?: React.ReactNode };
+  type Props = P &
+    React.RefAttributes<T> & {
+      children?: React.ReactNode;
+      fallback?: React.ReactNode | null;
+    };
 
   return forwardRef<T, Props>((props, ref) => {
     const [ready, setReady] = useState(sdkReady);
+    const elementRef = useRef<T | null>(null);
 
     const isProvider = tagName === "sb-provider";
 
@@ -50,8 +55,33 @@ export function wrap<T extends HTMLElement, P = {}>(
       }
     }, []);
 
-    if (!ready) return null;
+    useEffect(() => {
+      if (ready && elementRef.current) {
+        try {
+          // set a JS-visible property and attribute for consumers
+          (elementRef.current as any).loaded = true;
+          elementRef.current.setAttribute?.("data-loaded", "true");
+        } catch (e) {
+          /* ignore */
+        }
+      }
+    }, [ready]);
 
-    return React.createElement(tagName, { ...props, ref });
+    const { fallback, children, ...rest } = props as any;
+
+    function setRef(el: T | null) {
+      elementRef.current = el;
+      if (typeof ref === "function") ref(el);
+      else if (ref && "current" in (ref as any)) (ref as any).current = el;
+    }
+
+    if (!ready) return fallback ?? null;
+
+    // Do not pass `fallback` downstream to the custom element
+    return React.createElement(
+      tagName,
+      { ...rest, ref: setRef, "data-loaded": "true" },
+      children
+    );
   });
 }
