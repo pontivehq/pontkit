@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.5](https://github.com/revotech-group/saasbase-elements/compare/v2.1.4...v2.1.5) (2025-12-24)
+
+
+### Bug Fixes
+
+* timing issue upon provider load and it's children updates ([165292c](https://github.com/revotech-group/saasbase-elements/commit/165292cae72a51e9b6f8ff817afbd89dfda39cdd))
+
 ## [2.1.4](https://github.com/revotech-group/saasbase-elements/compare/v2.1.3...v2.1.4) (2025-12-24)
 
 
