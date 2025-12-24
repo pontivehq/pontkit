@@ -18,6 +18,7 @@ export function wrap<T extends HTMLElement, P = {}>(
     React.RefAttributes<T> & {
       children?: React.ReactNode;
       fallback?: React.ReactNode | null;
+      fallbackChildren?: boolean;
     };
 
   return forwardRef<T, Props>((props, ref) => {
@@ -67,7 +68,12 @@ export function wrap<T extends HTMLElement, P = {}>(
       }
     }, [ready]);
 
-    const { fallback, children, ...rest } = props as any;
+    const {
+      fallback,
+      children,
+      fallbackChildren = false,
+      ...rest
+    } = props as any;
 
     function setRef(el: T | null) {
       elementRef.current = el;
@@ -82,6 +88,9 @@ export function wrap<T extends HTMLElement, P = {}>(
         // `<sb-provider>` element yet, because mounting it early can cause child
         // custom elements to be upgraded before the provider calls
         // `Auth.configure()` and lead to runtime errors like the one reported.
+        if (fallbackChildren) {
+          return React.createElement(React.Fragment, null, children ?? null);
+        }
         return React.createElement(
           React.Fragment,
           null,
@@ -90,7 +99,7 @@ export function wrap<T extends HTMLElement, P = {}>(
         );
       }
 
-      return fallback ?? null;
+      return fallbackChildren ? children ?? null : fallback ?? null;
     }
 
     // Do not pass `fallback` downstream to the custom element
