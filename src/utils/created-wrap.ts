@@ -77,17 +77,16 @@ export function wrap<T extends HTMLElement, P = {}>(
 
     if (!ready) {
       if (isProvider) {
-        // For the provider, render `fallback` (if any) while still mounting the provider
-        // so its children can render (they will show their own fallbacks until ready).
+        // For the provider, render the `fallback` and render children directly while
+        // we wait for the CDN and provider initialization. Do NOT mount the
+        // `<sb-provider>` element yet, because mounting it early can cause child
+        // custom elements to be upgraded before the provider calls
+        // `Auth.configure()` and lead to runtime errors like the one reported.
         return React.createElement(
           React.Fragment,
           null,
           fallback ?? null,
-          React.createElement(
-            tagName,
-            { ...rest, ref: setRef, "data-loaded": "false" },
-            children
-          )
+          children ?? null
         );
       }
 
