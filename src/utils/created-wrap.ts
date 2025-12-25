@@ -83,7 +83,6 @@ export function wrap<T extends HTMLElement, P = {}>(
 
     if (!ready) {
       if (isProvider) {
-        console.log("Provider not ready yet:", tagName);
         // For the provider, render the `fallback` and render children directly while
         // we wait for the CDN and provider initialization. Do NOT mount the
         // `<sb-provider>` element yet, because mounting it early can cause child
