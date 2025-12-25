@@ -6,6 +6,7 @@ import React, {
   useLayoutEffect,
 } from "react";
 import { loadWebComponents } from "../load-web-components";
+import type { ProviderProps as ReactProviderProps } from "@/types";
 
 let sdkReady = false;
 let resolveSdkReady: (() => void) | null = null;
@@ -21,11 +22,14 @@ export function wrap<T extends HTMLElement, P = {}>(
   _defaultClass: new () => T
 ) {
   type Props = P &
-    React.RefAttributes<T> & {
-      children?: React.ReactNode;
-      fallback?: React.ReactNode | null;
-      fallbackChildren?: boolean;
-    };
+    React.RefAttributes<T> &
+    (P extends ReactProviderProps
+      ? { children?: React.ReactNode }
+      : {
+          children?: React.ReactNode;
+          fallback?: React.ReactNode | null;
+          fallbackChildren?: boolean;
+        });
 
   return forwardRef<T, Props>((props, ref) => {
     const [ready, setReady] = useState(sdkReady);
