@@ -33,7 +33,8 @@ type CommonWidgetProps = WithChildren &
     content?: IProfileWidgetCustomization | null;
   };
 
-export interface ProviderProps extends WithChildren, WithCustomizations {
+export interface ProviderProps extends WithCustomizations {
+  children?: ReactNode;
   autoRedirect?: boolean;
   env: EnvConfig;
 }
