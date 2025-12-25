@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.2.0](https://github.com/revotech-group/saasbase-elements/compare/v2.1.5...v2.2.0) (2025-12-25)
+
+
+### Features
+
+* Added types, multiple entries for web components and react support ([21fd608](https://github.com/revotech-group/saasbase-elements/commit/21fd6087c45c9bbaa6ff4c08f9f906ea49260c3e))
+* Added types, multiple entries for web components and react support ([76dfb78](https://github.com/revotech-group/saasbase-elements/commit/76dfb782baf14ea7978a361b9f5e4be45632058b))
+
+
+### Bug Fixes
+
+* added a fallback for not when cdn hasn't loaded yet ([389fed1](https://github.com/revotech-group/saasbase-elements/commit/389fed125a6932ed415fd66018f39351e00c85f8))
+* added a fallback for not when cdn hasn't loaded yet ([6c2425c](https://github.com/revotech-group/saasbase-elements/commit/6c2425c6388737b1dc0aee64fc2fc4ef748fadff))
+* added fallbackChildren for components that need to show their children as instant fallbacks before cdn loads! ([9f69dae](https://github.com/revotech-group/saasbase-elements/commit/9f69dae049d04a5e1578c1680f635d2c081da252))
+* added initial version to release please ([2e72ea0](https://github.com/revotech-group/saasbase-elements/commit/2e72ea022bc2cc6c69ef0ae42a2869db3cb35f2e))
+* added log for testing ([9c84599](https://github.com/revotech-group/saasbase-elements/commit/9c845998c4032170d97455c1f8d4399874813420))
+* added proper types for react components ([8d8318e](https://github.com/revotech-group/saasbase-elements/commit/8d8318e548f978d1ca300c2a925f0031ce6abcea))
+* broader react support ([d93421d](https://github.com/revotech-group/saasbase-elements/commit/d93421d7639e43563cbf7cc7811f29c0731ecdb5))
+* fixing app freeze issue ([178c43a](https://github.com/revotech-group/saasbase-elements/commit/178c43aec9ea3cd35f8ab18b37b53dc7177d078a))
+* fixing app freeze issue ([af46261](https://github.com/revotech-group/saasbase-elements/commit/af46261deca18c8b90b2e7e91e242b74b2759d70))
+* removed log ([f694891](https://github.com/revotech-group/saasbase-elements/commit/f69489177508a624160be9e184643b9178554bc4))
+* removed log ([f39a279](https://github.com/revotech-group/saasbase-elements/commit/f39a279e6dc059eb482bd5a878c96c5d5271eb00))
+* small change according to jsdelivr api ([43da06d](https://github.com/revotech-group/saasbase-elements/commit/43da06d07584d5aedd1a4e63c76a41a356026432))
+* timing issue upon provider load and it's children updates ([165292c](https://github.com/revotech-group/saasbase-elements/commit/165292cae72a51e9b6f8ff817afbd89dfda39cdd))
+* updated tsconfig ([e1c0a5c](https://github.com/revotech-group/saasbase-elements/commit/e1c0a5cb60995f2ae0a257ec6e8598a3e8716920))
+* using a new method to bypass cdn cache when needed! ([84a7c26](https://github.com/revotech-group/saasbase-elements/commit/84a7c26a695b19524518a448c5d4983d65d4bc35))
+* using latest cdn versions(only minor and patch) ([35e4851](https://github.com/revotech-group/saasbase-elements/commit/35e48510da24bb1fc5de9e46f017313ee1130854))
+* using latest core sdk version ([a559932](https://github.com/revotech-group/saasbase-elements/commit/a559932eae2ab7887009268949e02d5968946de0))
+
 ## [2.1.5](https://github.com/revotech-group/saasbase-elements/compare/v2.1.4...v2.1.5) (2025-12-25)
 
 
