@@ -86,9 +86,56 @@ export async function loadWebComponents() {
       const module: any = await import(/* @vite-ignore */ cdn);
 
       // 4️⃣ Expose globally
+      // Wrap Auth so calls made before `configure()` won't throw. Instead
+      // we queue them and flush once configure() is called by the provider.
+      function createSafeAuth(auth: any) {
+        if (!auth) return auth;
+        const queue: Array<{ prop: string | symbol; args: any[] }> = [];
+        let configured = false;
+
+        const proxy = new Proxy(auth, {
+          get(target, prop, receiver) {
+            if (prop === "configure") {
+              return (...args: any[]) => {
+                const res = (target as any).configure?.(...args);
+                configured = true;
+                try {
+                  queue.forEach(({ prop: p, args: a }) => {
+                    const fn = (target as any)[p];
+                    if (typeof fn === "function") fn.apply(target, a);
+                  });
+                } catch (e) {
+                  // ignore flushing errors
+                }
+                queue.length = 0;
+                return res;
+              };
+            }
+
+            const val = (target as any)[prop];
+            if (typeof val === "function") {
+              return (...args: any[]) => {
+                if (!configured) {
+                  // queue the call and return undefined to avoid throwing.
+                  queue.push({ prop, args });
+                  return;
+                }
+                return val.apply(target, args);
+              };
+            }
+            return val;
+          },
+        });
+
+        return proxy;
+      }
+
+      const realAuth = module.useAuthProvider?.();
+      const safeAuth = createSafeAuth(realAuth);
+
       window.__saasbaseCoreSdk = {
         ...module,
-        Auth: module.useAuthProvider?.(),
+        Auth: safeAuth,
       };
 
       coreSdk = window.__saasbaseCoreSdk;
