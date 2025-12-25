@@ -90,7 +90,13 @@ export async function loadWebComponents() {
       // we queue them and flush once configure() is called by the provider.
       function createSafeAuth(auth: any) {
         if (!auth) return auth;
-        const queue: Array<{ prop: string | symbol; args: any[] }> = [];
+        type QItem = {
+          prop: string | symbol;
+          args: any[];
+          resolve: (v: any) => void;
+          reject: (e: any) => void;
+        };
+        const queue: QItem[] = [];
         let configured = false;
 
         // Expose a configured promise and flag on the proxy so other parts
@@ -108,9 +114,19 @@ export async function loadWebComponents() {
                 const res = (target as any).configure?.(...args);
                 configured = true;
                 try {
-                  queue.forEach(({ prop: p, args: a }) => {
-                    const fn = (target as any)[p];
-                    if (typeof fn === "function") fn.apply(target, a);
+                  // flush queued calls
+                  queue.forEach(({ prop: p, args: a, resolve, reject }) => {
+                    try {
+                      const fn = (target as any)[p];
+                      const r = fn.apply(target, a);
+                      if (r && typeof r.then === "function") {
+                        r.then(resolve).catch(reject);
+                      } else {
+                        resolve(r);
+                      }
+                    } catch (err) {
+                      reject(err);
+                    }
                   });
                 } catch (e) {
                   // ignore flushing errors
@@ -131,11 +147,17 @@ export async function loadWebComponents() {
             if (typeof val === "function") {
               return (...args: any[]) => {
                 if (!configured) {
-                  // queue the call and return undefined to avoid throwing.
-                  queue.push({ prop, args });
-                  return;
+                  // queue the call and return a Promise that resolves when flushed
+                  return new Promise((resolve, reject) => {
+                    queue.push({ prop, args, resolve, reject });
+                  });
                 }
-                return val.apply(target, args);
+                try {
+                  return val.apply(target, args);
+                } catch (e) {
+                  // preserve throwing behavior for already-configured
+                  throw e;
+                }
               };
             }
             return val;
@@ -153,8 +175,18 @@ export async function loadWebComponents() {
         return proxy;
       }
 
+      // Replace module exports so consumers that import `Auth` directly
+      // get the safe proxy as well. Also ensure `useAuthProvider()` returns
+      // the proxy.
       const realAuth = module.useAuthProvider?.();
       const safeAuth = createSafeAuth(realAuth);
+
+      try {
+        (module as any).Auth = safeAuth;
+        (module as any).useAuthProvider = () => safeAuth;
+      } catch (e) {
+        /* ignore */
+      }
 
       window.__saasbaseCoreSdk = {
         ...module,
