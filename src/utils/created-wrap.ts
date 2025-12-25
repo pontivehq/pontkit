@@ -159,12 +159,23 @@ export function wrap<T extends HTMLElement, P = {}>(
       } catch (_) {}
     });
 
-    const {
-      fallback,
-      children,
-      fallbackChildren = false,
-      ...rest
-    } = props as any;
+    // For providers we deliberately do NOT accept `fallback` or
+    // `fallbackChildren` — providers always render their children while the
+    // SDK loads. For other elements we keep the previous behavior.
+    let fallback: any;
+    let children: any;
+    let fallbackChildren = false;
+    let rest: any;
+    if (isProvider) {
+      ({ children, ...rest } = props as any);
+    } else {
+      ({
+        fallback,
+        children,
+        fallbackChildren = false,
+        ...rest
+      } = props as any);
+    }
 
     function setRef(el: T | null) {
       elementRef.current = el;
@@ -175,19 +186,11 @@ export function wrap<T extends HTMLElement, P = {}>(
     if (!ready) {
       if (isProvider) {
         // Render a layout-transparent container that preserves the DOM
-        // identity of children while we wait for the CDN. We use
-        // `display: contents` so the wrapper doesn't create extra layout.
-        if (fallbackChildren) {
-          return React.createElement(
-            "div",
-            { ref: containerRef, style: { display: "contents" } },
-            children ?? null
-          );
-        }
+        // identity of children while we wait for the CDN. Providers do not
+        // support `fallback` so we always render the children only.
         return React.createElement(
           "div",
           { ref: containerRef, style: { display: "contents" } },
-          fallback ?? null,
           children ?? null
         );
       }
