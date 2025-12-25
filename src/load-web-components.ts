@@ -172,6 +172,138 @@ export async function loadWebComponents() {
           /* ignore */
         }
 
+        // Also patch the original `auth` object (if present) so that direct
+        // imports and in-module usages get queued behavior too. This ensures
+        // that calls like `Auth.startLoginflow()` won't throw even if they
+        // happen before `configure()` is invoked.
+        try {
+          // Mark the original with the same hooks
+          (auth as any).__whenConfigured = whenConfigured;
+          (auth as any).__configured = configured;
+
+          const origConfigure = (auth as any).configure;
+          if (typeof origConfigure === "function") {
+            (auth as any).configure = (...args: any[]) => {
+              const res = origConfigure.apply(auth, args);
+              configured = true;
+              try {
+                queue.forEach(({ prop: p, args: a, resolve, reject }) => {
+                  try {
+                    const fn = (auth as any)[p];
+                    const r = fn.apply(auth, a);
+                    if (r && typeof r.then === "function") {
+                      r.then(resolve).catch(reject);
+                    } else {
+                      resolve(r);
+                    }
+                  } catch (err) {
+                    reject(err);
+                  }
+                });
+              } catch (e) {
+                /* ignore */
+              }
+              queue.length = 0;
+              try {
+                (auth as any).__configured = true;
+              } catch (e) {
+                /* ignore */
+              }
+              resolveWhenConfigured?.();
+              return res;
+            };
+          }
+
+          const origStart = (auth as any).startLoginflow;
+          if (typeof origStart === "function") {
+            (auth as any).startLoginflow = (...args: any[]) => {
+              if (!configured) {
+                return new Promise((resolve, reject) => {
+                  whenConfigured
+                    .then(() => {
+                      try {
+                        const r = origStart.apply(auth, args);
+                        if (r && typeof r.then === "function") {
+                          r.then(resolve).catch(reject);
+                        } else {
+                          resolve(r);
+                        }
+                      } catch (err) {
+                        reject(err);
+                      }
+                    })
+                    .catch(() => {
+                      try {
+                        const r = origStart.apply(auth, args);
+                        if (r && typeof r.then === "function") {
+                          r.then(resolve).catch(reject);
+                        } else {
+                          resolve(r);
+                        }
+                      } catch (err) {
+                        reject(err);
+                      }
+                    });
+                });
+              }
+
+              return origStart.apply(auth, args);
+            };
+          }
+        } catch (e) {
+          /* ignore */
+        }
+
+        // When auth is configured, call an explicit retry method on any
+        // sign-in/up elements that implement it. Prefer an explicit retry
+        // API so elements can be idempotent and avoid duplicate flows.
+        try {
+          whenConfigured.then(() => {
+            setTimeout(() => {
+              try {
+                document
+                  .querySelectorAll("sb-signin, sb-signup")
+                  .forEach((el) => {
+                    try {
+                      if ((el as any).__saasbaseInitRetried) return;
+                      (el as any).__saasbaseInitRetried = true;
+                      // Prefer an explicit retry API implemented by the element
+                      // (e.g., `__saasbaseRetryInit`) to avoid re-running the
+                      // entire `connectedCallback` which may cause duplicates.
+                      const retry = (el as any).__saasbaseRetryInit;
+                      if (typeof retry === "function") {
+                        try {
+                          retry.call(el);
+                        } catch (e) {
+                          console.error(e);
+                        }
+                        return;
+                      }
+
+                      // Fallback: only call connectedCallback if the element
+                      // provides an explicit flag saying it previously failed
+                      // due to missing Auth (set by our connectedCallback wrapper
+                      // when we detect that specific error).
+                      if ((el as any).__saasbaseFailedForConfig) {
+                        try {
+                          (el as any).connectedCallback?.();
+                        } catch (e) {
+                          console.error(e);
+                        }
+                      }
+                    } catch (_) {
+                      // ignore per-element errors
+                    }
+                  });
+              } catch (_) {
+                /* ignore */
+              }
+            }, 0);
+          });
+        } catch (e) {
+          /* ignore */
+        }
+
         return proxy;
       }
 
