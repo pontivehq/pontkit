@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.3](https://github.com/revotech-group/saasbase-elements/compare/v2.2.2...v2.2.3) (2025-12-25)
+
+
+### Bug Fixes
+
+* not appending extra props to provider ([88e7f90](https://github.com/revotech-group/saasbase-elements/commit/88e7f90b918c62c9f057c0783fbd133362079bdc))
+* not appending extra props to provider ([e1ed6ab](https://github.com/revotech-group/saasbase-elements/commit/e1ed6abf2c36ac6169e79f0e06c8baae723f49ae))
+
 ## [2.2.2](https://github.com/revotech-group/saasbase-elements/compare/v2.2.1...v2.2.2) (2025-12-25)
 
 
