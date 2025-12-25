@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.7](https://github.com/revotech-group/saasbase-elements/compare/v2.2.6...v2.2.7) (2025-12-25)
+
+
+### Bug Fixes
+
+* The loader now calls an explicit retry method __saasbaseRetryIni… ([955b4bc](https://github.com/revotech-group/saasbase-elements/commit/955b4bcb6b3c9ff5e46d6988f37173b4abaacf13))
+* The loader now calls an explicit retry method __saasbaseRetryInit() on elements (if they implement it) instead of blindly re-running connectedCallback. ([62ba7d9](https://github.com/revotech-group/saasbase-elements/commit/62ba7d9fea3b9e3ecd26c5541696ad323ad29491))
+
 ## [2.2.6](https://github.com/revotech-group/saasbase-elements/compare/v2.2.5...v2.2.6) (2025-12-25)
 
 
