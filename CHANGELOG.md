@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.4](https://github.com/revotech-group/saasbase-elements/compare/v2.2.3...v2.2.4) (2025-12-25)
+
+
+### Bug Fixes
+
+* added a safe Auth wrapper that queues pre-configure calls and fl… ([3013dc1](https://github.com/revotech-group/saasbase-elements/commit/3013dc193f2838abf6f499fba5d5660ec74898ab))
+* added a safe Auth wrapper that queues pre-configure calls and flushes them once configure() is invoked by the provider ([f329229](https://github.com/revotech-group/saasbase-elements/commit/f329229d94f71457a1581452d835c6db77b2c1d8))
+
 ## [2.2.3](https://github.com/revotech-group/saasbase-elements/compare/v2.2.2...v2.2.3) (2025-12-25)
 
 
