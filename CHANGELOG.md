@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.5](https://github.com/revotech-group/saasbase-elements/compare/v2.2.4...v2.2.5) (2025-12-25)
+
+
+### Bug Fixes
+
+* patch sb-signin and sb-signup connectedCallbacks ([b4199e2](https://github.com/revotech-group/saasbase-elements/commit/b4199e2e5c952555b41f5b815acb5502cd8ba1d7))
+* patch sb-signin and sb-signup connectedCallbacks ([a19c971](https://github.com/revotech-group/saasbase-elements/commit/a19c97147499cf6e9774b75c7f00052be080fe02))
+
 ## [2.2.4](https://github.com/revotech-group/saasbase-elements/compare/v2.2.3...v2.2.4) (2025-12-25)
 
 
