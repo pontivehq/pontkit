@@ -93,6 +93,14 @@ export async function loadWebComponents() {
         const queue: Array<{ prop: string | symbol; args: any[] }> = [];
         let configured = false;
 
+        // Expose a configured promise and flag on the proxy so other parts
+        // of the app can wait for Auth to be configured (helps avoid errors
+        // thrown by custom elements that start flows on connect).
+        let resolveWhenConfigured: (() => void) | null = null;
+        const whenConfigured = new Promise<void>((res) => {
+          resolveWhenConfigured = res;
+        });
+
         const proxy = new Proxy(auth, {
           get(target, prop, receiver) {
             if (prop === "configure") {
@@ -108,6 +116,13 @@ export async function loadWebComponents() {
                   // ignore flushing errors
                 }
                 queue.length = 0;
+                // mark proxy as configured and resolve the promise
+                try {
+                  (proxy as any).__configured = true;
+                } catch (e) {
+                  /* ignore */
+                }
+                resolveWhenConfigured?.();
                 return res;
               };
             }
@@ -127,6 +142,14 @@ export async function loadWebComponents() {
           },
         });
 
+        // Attach the whenConfigured promise and configured flag to the proxy
+        try {
+          (proxy as any).__whenConfigured = whenConfigured;
+          (proxy as any).__configured = configured;
+        } catch (e) {
+          /* ignore */
+        }
+
         return proxy;
       }
 
@@ -139,6 +162,77 @@ export async function loadWebComponents() {
       };
 
       coreSdk = window.__saasbaseCoreSdk;
+
+      // Patch known elements that may start flows on connect so they wait
+      // for Auth to be configured instead of throwing. This avoids noisy
+      // runtime errors like "Auth.configure() must be called".
+      try {
+        const patchElement = (tagName: string) => {
+          const ctor = customElements.get(tagName);
+          if (!ctor) return;
+          const proto = ctor.prototype as any;
+          if (proto.__saasbaseConfiguredPatched) return;
+          proto.__saasbaseConfiguredPatched = true;
+
+          const orig = proto.connectedCallback;
+          if (typeof orig !== "function") return;
+
+          proto.connectedCallback = function (...args: any[]) {
+            const auth = window.__saasbaseCoreSdk?.Auth as any;
+            const whenConfigured = auth?.__whenConfigured as
+              | Promise<void>
+              | undefined;
+            const configured = !!auth?.__configured;
+
+            if (whenConfigured && !configured) {
+              // delay initial connect work until Auth is configured
+              whenConfigured
+                .then(() => {
+                  try {
+                    orig.apply(this, args);
+                  } catch (e) {
+                    console.error(e);
+                  }
+                })
+                .catch(() => {
+                  try {
+                    orig.apply(this, args);
+                  } catch (e) {
+                    console.error(e);
+                  }
+                });
+              return;
+            }
+
+            try {
+              orig.apply(this, args);
+            } catch (e: any) {
+              // If it still throws with the configure error, retry after configured
+              if (
+                e &&
+                typeof e.message === "string" &&
+                e.message.includes("Auth.configure() must be called") &&
+                whenConfigured
+              ) {
+                whenConfigured.then(() => {
+                  try {
+                    orig.apply(this, args);
+                  } catch (err) {
+                    console.error(err);
+                  }
+                });
+                return;
+              }
+              throw e;
+            }
+          };
+        };
+
+        // Elements known to start auth flows on connect
+        ["sb-signin", "sb-signup"].forEach(patchElement);
+      } catch (e) {
+        /* ignore patch errors */
+      }
 
       console.log(
         `SaaSBase Web Components loaded (${resolvedVersion}) from:`,
