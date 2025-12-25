@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.2](https://github.com/revotech-group/saasbase-elements/compare/v2.2.1...v2.2.2) (2025-12-25)
+
+
+### Bug Fixes
+
+* removed fallback and fallbackChildren prop from provider component ([03dd9f0](https://github.com/revotech-group/saasbase-elements/commit/03dd9f05584290ecf2bfe76c1102fe399cc481fb))
+* removed fallback and fallbackChildren prop from provider component ([4b8734b](https://github.com/revotech-group/saasbase-elements/commit/4b8734b159b4740e372484968fa9a1be80c05860))
+
 ## [2.2.1](https://github.com/revotech-group/saasbase-elements/compare/v2.2.0...v2.2.1) (2025-12-25)
 
 
