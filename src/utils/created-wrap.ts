@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useState } from "react";
+import React, { forwardRef, useEffect, useState, useRef } from "react";
 import { loadWebComponents } from "../load-web-components";
 
 let sdkReady = false;
@@ -14,10 +14,16 @@ export function wrap<T extends HTMLElement, P = {}>(
   tagName: string,
   _defaultClass: new () => T
 ) {
-  type Props = P & React.RefAttributes<T> & { children?: React.ReactNode };
+  type Props = P &
+    React.RefAttributes<T> & {
+      children?: React.ReactNode;
+      fallback?: React.ReactNode | null;
+      fallbackChildren?: boolean;
+    };
 
   return forwardRef<T, Props>((props, ref) => {
     const [ready, setReady] = useState(sdkReady);
+    const elementRef = useRef<T | null>(null);
 
     const isProvider = tagName === "sb-provider";
 
@@ -50,8 +56,57 @@ export function wrap<T extends HTMLElement, P = {}>(
       }
     }, []);
 
-    if (!ready) return null;
+    useEffect(() => {
+      if (ready && elementRef.current) {
+        try {
+          // set a JS-visible property and attribute for consumers
+          (elementRef.current as any).loaded = true;
+          elementRef.current.setAttribute?.("data-loaded", "true");
+        } catch (e) {
+          /* ignore */
+        }
+      }
+    }, [ready]);
 
-    return React.createElement(tagName, { ...props, ref });
+    const {
+      fallback,
+      children,
+      fallbackChildren = false,
+      ...rest
+    } = props as any;
+
+    function setRef(el: T | null) {
+      elementRef.current = el;
+      if (typeof ref === "function") ref(el);
+      else if (ref && "current" in (ref as any)) (ref as any).current = el;
+    }
+
+    if (!ready) {
+      if (isProvider) {
+        // For the provider, render the `fallback` and render children directly while
+        // we wait for the CDN and provider initialization. Do NOT mount the
+        // `<sb-provider>` element yet, because mounting it early can cause child
+        // custom elements to be upgraded before the provider calls
+        // `Auth.configure()` and lead to runtime errors like the one reported.
+        if (fallbackChildren) {
+          return React.createElement(React.Fragment, null, children ?? null);
+        }
+        return React.createElement(
+          React.Fragment,
+          null,
+          fallback ?? null,
+          children ?? null
+        );
+      }
+
+      return fallbackChildren ? children ?? null : fallback ?? null;
+    }
+
+    // Do not pass `fallback` downstream to the custom element
+    return React.createElement(
+      tagName,
+      { ...rest, ref: setRef, "data-loaded": "true" },
+      children
+    );
   });
 }
