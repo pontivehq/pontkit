@@ -1,4 +1,10 @@
-import React, { forwardRef, useEffect, useState, useRef } from "react";
+import React, {
+  forwardRef,
+  useEffect,
+  useState,
+  useRef,
+  useLayoutEffect,
+} from "react";
 import { loadWebComponents } from "../load-web-components";
 
 let sdkReady = false;
@@ -26,6 +32,9 @@ export function wrap<T extends HTMLElement, P = {}>(
     const elementRef = useRef<T | null>(null);
 
     const isProvider = tagName === "sb-provider";
+    const containerRef = useRef<HTMLElement | null>(null);
+    const providerAttached = useRef(false);
+    const providerElRef = useRef<HTMLElement | null>(null);
 
     useEffect(() => {
       if (isProvider) {
@@ -56,6 +65,72 @@ export function wrap<T extends HTMLElement, P = {}>(
       }
     }, []);
 
+    // When this is a provider we render a stable, layout-transparent container
+    // for children and only insert the real <sb-provider> element in the DOM
+    // when the SDK is ready. This avoids replacing child nodes (and causing
+    // React to remount them) which would restart animations and effects.
+    useLayoutEffect(() => {
+      if (!isProvider) return;
+      const container = containerRef.current;
+      if (!ready || !container || providerAttached.current) return;
+
+      const providerEl = document.createElement(tagName) as HTMLElement & any;
+
+      // copy props onto the element as properties (mirrors previous behavior)
+      try {
+        Object.keys(rest).forEach((k) => {
+          try {
+            (providerEl as any)[k] = (rest as any)[k];
+          } catch (e) {
+            // ignore property set errors
+          }
+        });
+      } catch (_) {}
+
+      // mark as loaded
+      try {
+        (providerEl as any).loaded = true;
+        providerEl.setAttribute?.("data-loaded", "true");
+      } catch (e) {
+        /* ignore */
+      }
+
+      // Replace the container in-place with the provider then move the
+      // container inside the provider. Because the container DOM node is
+      // preserved, React's child nodes are not remounted.
+      const parent = container.parentNode;
+      if (parent) {
+        parent.replaceChild(providerEl, container);
+        providerEl.appendChild(container);
+      }
+
+      providerAttached.current = true;
+      providerElRef.current = providerEl;
+      elementRef.current = providerEl as any;
+      // expose to caller ref
+      if (typeof ref === "function") ref(providerEl as any);
+      else if (ref && "current" in (ref as any))
+        (ref as any).current = providerEl;
+
+      return () => {
+        // cleanup: if the provider is still attached, restore the container
+        if (providerAttached.current) {
+          try {
+            const currentProvider = providerElRef.current;
+            if (currentProvider && currentProvider.parentNode) {
+              const cont = container;
+              currentProvider.parentNode.replaceChild(cont, currentProvider);
+            }
+          } catch (e) {
+            /* ignore */
+          }
+          providerAttached.current = false;
+          providerElRef.current = null;
+          elementRef.current = null;
+        }
+      };
+    }, [ready]);
+
     useEffect(() => {
       if (ready && elementRef.current) {
         try {
@@ -67,6 +142,22 @@ export function wrap<T extends HTMLElement, P = {}>(
         }
       }
     }, [ready]);
+
+    // Sync prop updates to the attached provider element if it's already
+    // inserted into the DOM. This keeps properties in sync without causing
+    // React to replace or remount children.
+    useEffect(() => {
+      if (!isProvider || !providerElRef.current) return;
+      try {
+        Object.keys(rest).forEach((k) => {
+          try {
+            (providerElRef.current as any)[k] = (rest as any)[k];
+          } catch (e) {
+            // ignore
+          }
+        });
+      } catch (_) {}
+    });
 
     const {
       fallback,
@@ -83,23 +174,36 @@ export function wrap<T extends HTMLElement, P = {}>(
 
     if (!ready) {
       if (isProvider) {
-        // For the provider, render the `fallback` and render children directly while
-        // we wait for the CDN and provider initialization. Do NOT mount the
-        // `<sb-provider>` element yet, because mounting it early can cause child
-        // custom elements to be upgraded before the provider calls
-        // `Auth.configure()` and lead to runtime errors like the one reported.
+        // Render a layout-transparent container that preserves the DOM
+        // identity of children while we wait for the CDN. We use
+        // `display: contents` so the wrapper doesn't create extra layout.
         if (fallbackChildren) {
-          return React.createElement(React.Fragment, null, children ?? null);
+          return React.createElement(
+            "div",
+            { ref: containerRef, style: { display: "contents" } },
+            children ?? null
+          );
         }
         return React.createElement(
-          React.Fragment,
-          null,
+          "div",
+          { ref: containerRef, style: { display: "contents" } },
           fallback ?? null,
           children ?? null
         );
       }
 
       return fallbackChildren ? children ?? null : fallback ?? null;
+    }
+
+    // When ready, if this is a provider we still render the stable container.
+    // The real <sb-provider> is inserted around it via DOM manipulation in
+    // `useLayoutEffect` so React doesn't remount children.
+    if (isProvider) {
+      return React.createElement(
+        "div",
+        { ref: containerRef, style: { display: "contents" } },
+        children ?? null
+      );
     }
 
     // Do not pass `fallback` downstream to the custom element
