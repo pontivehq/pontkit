@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.1](https://github.com/revotech-group/saasbase-elements/compare/v2.2.0...v2.2.1) (2025-12-25)
+
+
+### Bug Fixes
+
+* Provider children rerender issue ([7c15f56](https://github.com/revotech-group/saasbase-elements/commit/7c15f56dc1bcdfb75bc6dec28cfcc65d08cabd1b))
+* Provider children rerender issue ([1308245](https://github.com/revotech-group/saasbase-elements/commit/130824574d23dbd3167d7a99684951307b03dc8b))
+
 ## [2.2.0](https://github.com/revotech-group/saasbase-elements/compare/v2.1.5...v2.2.0) (2025-12-25)
 
 
