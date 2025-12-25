@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.2.6](https://github.com/revotech-group/saasbase-elements/compare/v2.2.5...v2.2.6) (2025-12-25)
+
+
+### Bug Fixes
+
+* These changes should stop the "Auth.configure() must be called" … ([52ae398](https://github.com/revotech-group/saasbase-elements/commit/52ae398d43918c30bd96bcb0d9a4b23aafa9ca8f))
+* These changes should stop the "Auth.configure() must be called" error entirely ([47e7a49](https://github.com/revotech-group/saasbase-elements/commit/47e7a49d54b5492f75b65caf952ba78b30b82602))
+
 ## [2.2.5](https://github.com/revotech-group/saasbase-elements/compare/v2.2.4...v2.2.5) (2025-12-25)
 
 
