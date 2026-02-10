@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.8](https://github.com/revotech-group/saasbase-elements/compare/v2.2.7...v2.2.8) (2026-02-10)
+
+
+### Bug Fixes
+
+* used appId instead of clientId ([e54db9f](https://github.com/revotech-group/saasbase-elements/commit/e54db9f7519b35dc13ea9416bc9eeb4e641f946f))
+
 ## [2.2.7](https://github.com/revotech-group/saasbase-elements/compare/v2.2.6...v2.2.7) (2025-12-25)
 
 
