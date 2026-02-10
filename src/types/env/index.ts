@@ -2,7 +2,7 @@ export interface EnvConfig {
   domain: string;
   apiKey?: string;
   headers?: Record<string, string>;
-  clientId: string;
+  appId: string;
   clientSecret: string;
   signinUrl: string;
   signupUrl: string;
