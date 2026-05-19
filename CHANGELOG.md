@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.9](https://github.com/revotech-group/saasbase-elements/compare/v2.2.8...v2.2.9) (2026-05-19)
+
+
+### Bug Fixes
+
+* not filtering package unnecessarily ([a899158](https://github.com/revotech-group/saasbase-elements/commit/a8991586913feae4b04fe67d54fbdbf2cad225fe))
+
 ## [2.2.8](https://github.com/revotech-group/saasbase-elements/compare/v2.2.7...v2.2.8) (2026-02-10)
 
 
