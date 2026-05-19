@@ -28,18 +28,18 @@ async function resolveLatestV1Version(): Promise<string | null> {
   try {
     const res = await fetch(
       `https://data.jsdelivr.com/v1/package/npm/${PACKAGE_NAME}`,
-      { cache: "no-cache" }
+      { cache: "no-cache" },
     );
 
     if (!res.ok) return null;
 
     const data = await res.json();
 
-    const versions: string[] = data.versions.filter((v: string) =>
-      v.startsWith("1.")
-    );
+    // const versions: string[] = data.versions.filter((v: string) =>
+    //   v.startsWith("1.")
+    // );
 
-    return versions.length ? versions[0] : null;
+    return data.versions.length ? data.versions[0] : null;
   } catch {
     return null;
   }
@@ -400,7 +400,7 @@ export async function loadWebComponents() {
 
       console.log(
         `SaaSBase Web Components loaded (${resolvedVersion}) from:`,
-        cdn
+        cdn,
       );
 
       return coreSdk;
@@ -412,7 +412,7 @@ export async function loadWebComponents() {
 
   console.error(
     "❌ Failed to load SaaSBase web components from all CDNs.",
-    lastError
+    lastError,
   );
   throw lastError;
 }
