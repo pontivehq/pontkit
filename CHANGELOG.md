@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/revotech-group/saasbase-elements/compare/v2.2.9...v2.3.0) (2026-05-24)
+
+
+### Features
+
+* sync with the new core-elements version(returning html as renderspec and no code customization) ([c725cb9](https://github.com/revotech-group/saasbase-elements/commit/c725cb92735fb2478d41e5c8229a161716e79bbf))
+
 ## [2.2.9](https://github.com/revotech-group/saasbase-elements/compare/v2.2.8...v2.2.9) (2026-05-19)
 
 
