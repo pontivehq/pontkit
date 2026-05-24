@@ -1,7 +1,5 @@
 // types/react-props.ts
 import { ReactNode } from "react";
-import { ICustomizations } from "../styles";
-import { RenderSpec } from "../layout";
 import {
   IProfileContentCustomizations,
   IProfileWidgetCustomization,
@@ -17,8 +15,7 @@ type WithChildren = {
   fallback?: ReactNode | null;
   fallbackChildren?: boolean;
 };
-type WithCustomizations = { customizations?: ICustomizations | null };
-type WithRenderSpec = { renderSpec?: RenderSpec | null };
+type WithRenderSpec = { renderSpec?: string | null };
 
 type WidgetLayout =
   | "ROW"
@@ -26,34 +23,27 @@ type WidgetLayout =
   | typeof USER_PROFILE_WIDGETS_LAYOUT.ROW
   | typeof USER_PROFILE_WIDGETS_LAYOUT.COLUMN;
 
-type CommonWidgetProps = WithChildren &
-  WithCustomizations & {
-    showIcons?: boolean;
-    Layout?: WidgetLayout;
-    content?: IProfileWidgetCustomization | null;
-  };
+type CommonWidgetProps = WithChildren & {
+  showIcons?: boolean;
+  Layout?: WidgetLayout;
+  content?: IProfileWidgetCustomization | null;
+};
 
-export interface ProviderProps extends WithCustomizations {
+export interface ProviderProps {
   children?: ReactNode;
   autoRedirect?: boolean;
   env: EnvConfig;
 }
 
-export interface LayoutProps
-  extends WithChildren,
-    WithCustomizations,
-    WithRenderSpec {}
+export interface LayoutProps extends WithChildren, WithRenderSpec {}
 
-export interface PreviewProps
-  extends WithChildren,
-    WithCustomizations,
-    WithRenderSpec {}
+export interface PreviewProps extends WithChildren, WithRenderSpec {}
 
-export interface SignInProps extends WithChildren, WithCustomizations {}
+export interface SignInProps extends WithChildren {}
 
-export interface SignUpProps extends WithChildren, WithCustomizations {}
+export interface SignUpProps extends WithChildren {}
 
-export interface UserProfileProps extends WithChildren, WithCustomizations {
+export interface UserProfileProps extends WithChildren {
   showAvatarMenu?: boolean;
   orientation?:
     | "VERTICAL"
@@ -75,7 +65,7 @@ export interface UserProfileProps extends WithChildren, WithCustomizations {
 }
 
 // Widget-specific props
-export interface AccountInfoProps extends WithChildren, WithCustomizations {
+export interface AccountInfoProps extends WithChildren {
   account?: AccountInfo;
   showAvatarMenu?: boolean;
   toggleAvatarMenu: (e: Event) => void;
