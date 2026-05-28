@@ -22,13 +22,12 @@ const CSS_TEMPLATES = [
 const FALLBACK_VERSION = "^1";
 
 /**
- * Resolve latest compatible 1.x.x version via jsDelivr metadata
+ * Resolve latest compatible version via jsDelivr metadata
  */
 async function resolveLatestV1Version(): Promise<string | null> {
   try {
     const res = await fetch(
       `https://data.jsdelivr.com/v1/package/npm/${PACKAGE_NAME}`,
-      { cache: "no-cache" },
     );
 
     if (!res.ok) return null;
