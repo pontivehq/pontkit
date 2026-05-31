@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.3.1](https://github.com/revotech-group/saasbase-elements/compare/v2.3.0...v2.3.1) (2026-05-31)
+
+
+### Bug Fixes
+
+* added new logic to wrap function to show fallback as slot while … ([2e94cb4](https://github.com/revotech-group/saasbase-elements/commit/2e94cb4c4ccb5a2022fdf537b8ee93383a75a607))
+* added new logic to wrap function to show fallback as slot while Auth methods are pending in core-elements ([55622c1](https://github.com/revotech-group/saasbase-elements/commit/55622c1789eb5cfbecd9f0b82af1e3571bbc617c))
+
 ## [2.3.0](https://github.com/revotech-group/saasbase-elements/compare/v2.2.9...v2.3.0) (2026-05-24)
 
 
