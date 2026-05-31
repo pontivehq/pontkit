@@ -4,6 +4,7 @@
 
 export class SbProvider extends HTMLElement {}
 export class SbSignedIn extends HTMLElement {}
+export class SbAuthState extends HTMLElement {}
 export class SbSignedOut extends HTMLElement {}
 export class SbPreview extends HTMLElement {}
 export class SbLayout extends HTMLElement {}
