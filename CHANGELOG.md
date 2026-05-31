@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.5.0](https://github.com/revotech-group/saasbase-elements/compare/v2.4.0...v2.5.0) (2026-05-31)
+
+
+### Features
+
+* added Auth state component ([42ab744](https://github.com/revotech-group/saasbase-elements/commit/42ab744b580dd42611c0827eb2646915be3fde56))
+* added Auth state component ([0de4b57](https://github.com/revotech-group/saasbase-elements/commit/0de4b57f3c3c11826a8846b0c8c1a356ad0b5b72))
+
 ## [2.4.0](https://github.com/revotech-group/saasbase-elements/compare/v2.3.1...v2.4.0) (2026-05-31)
 
 
