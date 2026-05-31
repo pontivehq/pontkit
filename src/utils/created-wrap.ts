@@ -10,6 +10,7 @@ import type { ProviderProps as ReactProviderProps } from "@/types";
 
 let sdkReady = false;
 let resolveSdkReady: (() => void) | null = null;
+
 const sdkReadyPromise = new Promise<void>((resolve) => {
   resolveSdkReady = () => {
     sdkReady = true;
@@ -91,23 +92,18 @@ export function wrap<T extends HTMLElement, P = {}>(
       if (!isProvider) return;
 
       const container = containerRef.current;
-
       if (!ready || !container || providerAttached.current) return;
 
-      const providerEl = document.createElement(tagName) as HTMLElement & any;
+      const providerEl = document.createElement(tagName) as any;
 
-      try {
-        Object.keys(rest).forEach((k) => {
-          try {
-            providerEl[k] = rest[k];
-          } catch {}
-        });
-      } catch {}
+      Object.keys(rest).forEach((k) => {
+        try {
+          providerEl[k] = rest[k];
+        } catch {}
+      });
 
-      try {
-        providerEl.loaded = true;
-        providerEl.setAttribute("data-loaded", "true");
-      } catch {}
+      providerEl.loaded = true;
+      providerEl.setAttribute?.("data-loaded", "true");
 
       const parent = container.parentNode;
 
@@ -118,24 +114,18 @@ export function wrap<T extends HTMLElement, P = {}>(
 
       providerAttached.current = true;
       providerElRef.current = providerEl;
-      elementRef.current = providerEl as any;
+      elementRef.current = providerEl;
 
-      if (typeof ref === "function") {
-        ref(providerEl as any);
-      } else if (ref && "current" in (ref as any)) {
+      if (typeof ref === "function") ref(providerEl);
+      else if (ref && "current" in (ref as any))
         (ref as any).current = providerEl;
-      }
 
       return () => {
         if (providerAttached.current) {
           try {
-            const currentProvider = providerElRef.current;
-
-            if (currentProvider && currentProvider.parentNode) {
-              currentProvider.parentNode.replaceChild(
-                container,
-                currentProvider,
-              );
+            const current = providerElRef.current;
+            if (current?.parentNode) {
+              current.parentNode.replaceChild(container, current);
             }
           } catch {}
 
@@ -156,51 +146,26 @@ export function wrap<T extends HTMLElement, P = {}>(
     }, [ready]);
 
     useEffect(() => {
-      if (!isProvider || !providerElRef.current) return;
-
-      try {
-        Object.keys(rest).forEach((k) => {
-          try {
-            (providerElRef.current as any)[k] = rest[k];
-          } catch {}
-        });
-      } catch {}
-    });
-
-    /**
-     * Pass fallback flag into web component.
-     */
-    useEffect(() => {
-      if (!ready) return;
-      if (!elementRef.current) return;
-      if (isProvider) return;
-
-      try {
-        (elementRef.current as any).fallback = !!fallback;
-      } catch {}
+      if (!isProvider && elementRef.current) {
+        try {
+          (elementRef.current as any).fallback = !!fallback;
+        } catch {}
+      }
     }, [ready, fallback, isProvider]);
 
     function setRef(el: T | null) {
       elementRef.current = el;
 
-      if (typeof ref === "function") {
-        ref(el);
-      } else if (ref && "current" in (ref as any)) {
-        (ref as any).current = el;
-      }
+      if (typeof ref === "function") ref(el);
+      else if (ref && "current" in (ref as any)) (ref as any).current = el;
     }
 
-    /**
-     * CDN loading state.
-     */
+    // CDN not ready
     if (!ready) {
       if (isProvider) {
         return React.createElement(
           "div",
-          {
-            ref: containerRef,
-            style: { display: "contents" },
-          },
+          { ref: containerRef, style: { display: "contents" } },
           children ?? null,
         );
       }
@@ -208,26 +173,16 @@ export function wrap<T extends HTMLElement, P = {}>(
       return fallbackChildren ? (children ?? null) : (fallback ?? null);
     }
 
-    /**
-     * Provider.
-     */
+    // Provider
     if (isProvider) {
       return React.createElement(
         "div",
-        {
-          ref: containerRef,
-          style: { display: "contents" },
-        },
+        { ref: containerRef, style: { display: "contents" } },
         children ?? null,
       );
     }
 
-    /**
-     * Non-provider components.
-     *
-     * If fallback exists, pass it as a child.
-     * sb-signin will display it until renderSpec exists.
-     */
+    // FINAL FIX: NO JSX HERE
     return React.createElement(
       tagName,
       {
@@ -235,10 +190,10 @@ export function wrap<T extends HTMLElement, P = {}>(
         ref: setRef,
         "data-loaded": "true",
       },
-      <>
-        {fallback}
-        {children}
-      </>,
+      fallback
+        ? React.createElement("div", { part: "fallback" }, fallback)
+        : null,
+      children ?? null,
     );
   });
 }
