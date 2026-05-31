@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.4.0](https://github.com/revotech-group/saasbase-elements/compare/v2.3.1...v2.4.0) (2026-05-31)
+
+
+### Features
+
+* added sync fallback between this repo's exports and web-compone… ([fe2b2b4](https://github.com/revotech-group/saasbase-elements/commit/fe2b2b41551b7c550a25111e7e9067931acd89d9))
+* added sync fallback between this repo's exports and web-components that have inner async logic ([56fb1e6](https://github.com/revotech-group/saasbase-elements/commit/56fb1e653ec7b5c867178d77bf629cc575f65146))
+
 ## [2.3.1](https://github.com/revotech-group/saasbase-elements/compare/v2.3.0...v2.3.1) (2026-05-31)
 
 
