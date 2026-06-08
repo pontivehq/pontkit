@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.6.0](https://github.com/revotech-group/saasbase-elements/compare/v2.5.0...v2.6.0) (2026-06-08)
+
+
+### Features
+
+* added nav-user component to react elements ([c313328](https://github.com/revotech-group/saasbase-elements/commit/c3133285075fc442e75217e1978b066daa74784c))
+* added nav-user component to react elements ([984bbe4](https://github.com/revotech-group/saasbase-elements/commit/984bbe470d269b333c4a6d58660e08da6b47ee7d))
+
 ## [2.5.0](https://github.com/revotech-group/saasbase-elements/compare/v2.4.0...v2.5.0) (2026-05-31)
 
 
