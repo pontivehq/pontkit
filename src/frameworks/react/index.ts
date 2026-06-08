@@ -9,6 +9,7 @@ import {
   SignUpProps,
   UrlsInfoProps,
   UserProfileProps,
+  NavUserProps,
 } from "@/types";
 import { wrap } from "@/utils";
 import {
@@ -26,6 +27,7 @@ import {
   SbUrlsInfo,
   SbPersonalInfo,
   SbAuthState,
+  SbNavUser,
 } from "@/virtual-web-components";
 
 export function useAuthProvider() {
@@ -57,6 +59,7 @@ export const UserProfile = wrap<SbUserProfile, UserProfileProps>(
   "sb-user-profile",
   SbUserProfile,
 );
+export const NavUser = wrap<SbNavUser, NavUserProps>("sb-nav-user", SbNavUser);
 export const AccountInfo = wrap<SbAccountInfo, AccountInfoProps>(
   "sb-account-info",
   SbAccountInfo,
