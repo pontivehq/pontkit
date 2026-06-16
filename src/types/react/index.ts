@@ -49,7 +49,7 @@ export interface NavUserProps extends WithChildren {
   signupPath?: string;
 }
 
-export interface UserProfileProps extends WithChildren {
+export interface AccountSettingsProps extends WithChildren {
   showAvatarMenu?: boolean;
   orientation?:
     | "VERTICAL"

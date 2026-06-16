@@ -8,7 +8,7 @@ export class SbAuthState extends HTMLElement {}
 export class SbSignedOut extends HTMLElement {}
 export class SbPreview extends HTMLElement {}
 export class SbLayout extends HTMLElement {}
-export class SbUserProfile extends HTMLElement {}
+export class SbAccountSettings extends HTMLElement {}
 export class SbNavUser extends HTMLElement {}
 export class SbAuthenticated extends HTMLElement {}
 export class SbSignUp extends HTMLElement {}

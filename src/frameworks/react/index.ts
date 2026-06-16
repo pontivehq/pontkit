@@ -8,8 +8,8 @@ import {
   SignInProps,
   SignUpProps,
   UrlsInfoProps,
-  UserProfileProps,
   NavUserProps,
+  AccountSettingsProps,
 } from "@/types";
 import { wrap } from "@/utils";
 import {
@@ -18,7 +18,7 @@ import {
   SbSignedOut,
   SbPreview,
   SbLayout,
-  SbUserProfile,
+  SbAccountSettings,
   SbAuthenticated,
   SbSignUp,
   SbSignIn,
@@ -55,9 +55,9 @@ export const Authenticated = wrap<SbAuthenticated>(
   "sb-authenticated",
   SbAuthenticated,
 );
-export const UserProfile = wrap<SbUserProfile, UserProfileProps>(
-  "sb-user-profile",
-  SbUserProfile,
+export const AccountSettings = wrap<SbAccountSettings, AccountSettingsProps>(
+  "sb-account-settings",
+  SbAccountSettings,
 );
 export const NavUser = wrap<SbNavUser, NavUserProps>("sb-nav-user", SbNavUser);
 export const AccountInfo = wrap<SbAccountInfo, AccountInfoProps>(
