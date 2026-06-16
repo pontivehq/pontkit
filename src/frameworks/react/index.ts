@@ -11,7 +11,7 @@ import {
   NavUserProps,
   AccountSettingsProps,
 } from "@/types";
-import { wrap } from "@/utils";
+import { ensureCoreSdkLoaded, sdkReadyPromise, wrap } from "@/utils";
 import {
   SbProvider,
   SbSignedIn,
@@ -29,6 +29,16 @@ import {
   SbAuthState,
   SbNavUser,
 } from "@/virtual-web-components";
+
+export async function openAccountSettingsModalAsync() {
+  await ensureCoreSdkLoaded();
+  window.__saasbaseCoreSdk?.openAccountSettingsModal?.();
+}
+
+export async function closeAccountSettingsModalAsync() {
+  await ensureCoreSdkLoaded();
+  window.__saasbaseCoreSdk?.closeAccountSettingsModal?.();
+}
 
 export function useAuthProvider() {
   if (!window.__saasbaseCoreSdk?.Auth) {

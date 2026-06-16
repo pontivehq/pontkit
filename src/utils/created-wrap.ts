@@ -11,7 +11,7 @@ import type { ProviderProps as ReactProviderProps } from "@/types";
 let sdkReady = false;
 let resolveSdkReady: (() => void) | null = null;
 
-const sdkReadyPromise = new Promise<void>((resolve) => {
+export const sdkReadyPromise = new Promise<void>((resolve) => {
   resolveSdkReady = () => {
     sdkReady = true;
     resolve();
