@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.7.0](https://github.com/revotech-group/saasbase-elements/compare/v2.6.0...v2.7.0) (2026-06-16)
+
+
+### Features
+
+* added close/open modal handlers to react export ([206fbe5](https://github.com/revotech-group/saasbase-elements/commit/206fbe514c49f0f0c8257ec5d17a918c7bd8b09a))
+
+
+### Bug Fixes
+
+* changed user profile to user-account-settings sync with out newest core sdk ([bb0f58e](https://github.com/revotech-group/saasbase-elements/commit/bb0f58e1688228e147bdc4c42dc2ba324c612623))
+
 ## [2.6.0](https://github.com/revotech-group/saasbase-elements/compare/v2.5.0...v2.6.0) (2026-06-08)
 
 
