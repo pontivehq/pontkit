@@ -44,9 +44,7 @@ export interface SignInProps extends WithChildren {}
 export interface SignUpProps extends WithChildren {}
 
 export interface NavUserProps extends WithChildren {
-  profilePath?: string;
-  signinPath?: string;
-  signupPath?: string;
+  accountSettingsPath?: string;
 }
 
 export interface AccountSettingsProps extends WithChildren {
