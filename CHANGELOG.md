@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.7.1](https://github.com/revotech-group/saasbase-elements/compare/v2.7.0...v2.7.1) (2026-06-21)
+
+
+### Bug Fixes
+
+* udpated profilePath to accountSettingsPath as it is the right at… ([0acf8f7](https://github.com/revotech-group/saasbase-elements/commit/0acf8f7d55f716391f69cd0a1de4bc08f7d2ebdf))
+* udpated profilePath to accountSettingsPath as it is the right attribute for nav-user right now ([2d9f3f8](https://github.com/revotech-group/saasbase-elements/commit/2d9f3f89eafb8557875c3e3228abd641ffe7135b))
+
 ## [2.7.0](https://github.com/revotech-group/saasbase-elements/compare/v2.6.0...v2.7.0) (2026-06-16)
 
 
