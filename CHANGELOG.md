@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.8.0](https://github.com/revotech-group/saasbase-elements/compare/v2.7.1...v2.8.0) (2026-07-02)
+
+
+### Features
+
+* added MemberManagement react widget, proptypes and event functions ([4bb0a2e](https://github.com/revotech-group/saasbase-elements/commit/4bb0a2e1c4aecb5880a5056cefe8ec0510bb4da6))
+* added MemberManagement react widget, proptypes and event functions ([883ac1c](https://github.com/revotech-group/saasbase-elements/commit/883ac1c52e8a0aae0dce53ec69c5723f7eaa3099))
+
 ## [2.7.1](https://github.com/revotech-group/saasbase-elements/compare/v2.7.0...v2.7.1) (2026-06-21)
 
 
