@@ -48,3 +48,11 @@ export enum MEMBER_MANAGEMENT_MODE {
   MODAL = "MODAL",
   PAGE = "PAGE",
 }
+
+export type MenuItem = {
+  id?: string;
+  label: string;
+  href?: string;
+  onClick?: (e: Event, item?: MenuItem) => void;
+  icon?: any | string;
+};

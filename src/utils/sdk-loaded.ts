@@ -19,7 +19,7 @@ export async function ensureCoreSdkLoaded(): Promise<void> {
         // The first SDK script attaches the functions synchronously when it executes.
         if (!window.__saasbaseCoreSdk?.openAccountSettingsModal) {
           console.warn(
-            "[saasbase-react] Core SDK loaded but modal functions are missing.",
+            "[saasbase-react] Core sdk loaded but modal functions are missing.",
           );
         }
       })

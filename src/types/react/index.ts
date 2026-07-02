@@ -4,6 +4,7 @@ import {
   IProfileContentCustomizations,
   IProfileWidgetCustomization,
   MEMBER_MANAGEMENT_MODE,
+  MenuItem,
   USER_PROFILE_MODE,
   USER_PROFILE_ORIENTATION,
   USER_PROFILE_SIDEBAR_DISPLAY_TYPE,
@@ -46,6 +47,7 @@ export interface SignUpProps extends WithChildren {}
 
 export interface NavUserProps extends WithChildren {
   accountSettingsPath?: string;
+  menuItems?: MenuItem[];
 }
 
 export interface AccountSettingsProps extends WithChildren {
