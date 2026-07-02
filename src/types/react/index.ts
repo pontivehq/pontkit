@@ -3,6 +3,7 @@ import { ReactNode } from "react";
 import {
   IProfileContentCustomizations,
   IProfileWidgetCustomization,
+  MEMBER_MANAGEMENT_MODE,
   USER_PROFILE_MODE,
   USER_PROFILE_ORIENTATION,
   USER_PROFILE_SIDEBAR_DISPLAY_TYPE,
@@ -66,6 +67,17 @@ export interface AccountSettingsProps extends WithChildren {
     | typeof USER_PROFILE_MODE.MODAL;
   widgetsLayout?: WidgetLayout;
   content?: IProfileContentCustomizations | null;
+}
+
+export interface MemberManagementProps extends WithChildren {
+  mode:
+    | "PAGE"
+    | "MODAL"
+    | typeof MEMBER_MANAGEMENT_MODE.PAGE
+    | typeof MEMBER_MANAGEMENT_MODE.MODAL;
+  title: string;
+  description: string;
+  organizationId: string;
 }
 
 // Widget-specific props

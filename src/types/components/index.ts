@@ -43,3 +43,8 @@ export interface IProfileWidgetCustomization {
   icon?: HTMLElement | Element;
   title?: string;
 }
+
+export enum MEMBER_MANAGEMENT_MODE {
+  MODAL = "MODAL",
+  PAGE = "PAGE",
+}
