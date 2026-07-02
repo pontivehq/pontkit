@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.1](https://github.com/revotech-group/saasbase-elements/compare/v2.8.0...v2.8.1) (2026-07-02)
+
+
+### Bug Fixes
+
+* updated membermangement to have optional props ([caa5b68](https://github.com/revotech-group/saasbase-elements/commit/caa5b682e856184f5057d633e3b29a751afe4355))
+
 ## [2.8.0](https://github.com/revotech-group/saasbase-elements/compare/v2.7.1...v2.8.0) (2026-07-02)
 
 
