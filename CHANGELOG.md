@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.8.2](https://github.com/revotech-group/saasbase-elements/compare/v2.8.1...v2.8.2) (2026-07-02)
+
+
+### Bug Fixes
+
+* added menu item to navuser component ([e0a64bc](https://github.com/revotech-group/saasbase-elements/commit/e0a64bc443ed1f3ef7b29df59e739510494ec8b7))
+
 ## [2.8.1](https://github.com/revotech-group/saasbase-elements/compare/v2.8.0...v2.8.1) (2026-07-02)
 
 
