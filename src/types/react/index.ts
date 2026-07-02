@@ -70,13 +70,13 @@ export interface AccountSettingsProps extends WithChildren {
 }
 
 export interface MemberManagementProps extends WithChildren {
-  mode:
+  mode?:
     | "PAGE"
     | "MODAL"
     | typeof MEMBER_MANAGEMENT_MODE.PAGE
     | typeof MEMBER_MANAGEMENT_MODE.MODAL;
-  title: string;
-  description: string;
+  title?: string;
+  description?: string;
   organizationId: string;
 }
 
