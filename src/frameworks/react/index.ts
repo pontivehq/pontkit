@@ -10,6 +10,7 @@ import {
   UrlsInfoProps,
   NavUserProps,
   AccountSettingsProps,
+  MemberManagementProps,
 } from "@/types";
 import { ensureCoreSdkLoaded, sdkReadyPromise, wrap } from "@/utils";
 import {
@@ -28,6 +29,7 @@ import {
   SbPersonalInfo,
   SbAuthState,
   SbNavUser,
+  SbMemberManagement,
 } from "@/virtual-web-components";
 
 export async function openAccountSettingsModalAsync() {
@@ -38,6 +40,16 @@ export async function openAccountSettingsModalAsync() {
 export async function closeAccountSettingsModalAsync() {
   await ensureCoreSdkLoaded();
   window.__saasbaseCoreSdk?.closeAccountSettingsModal?.();
+}
+
+export async function opeMemberManagementModalAsync() {
+  await ensureCoreSdkLoaded();
+  window.__saasbaseCoreSdk?.openMemberManagementModal?.();
+}
+
+export async function closeMemberManagementModalAsync() {
+  await ensureCoreSdkLoaded();
+  window.__saasbaseCoreSdk?.closeMemberManagementModal?.();
 }
 
 export function useAuthProvider() {
@@ -69,6 +81,12 @@ export const AccountSettings = wrap<SbAccountSettings, AccountSettingsProps>(
   "sb-account-settings",
   SbAccountSettings,
 );
+
+export const MemberManagement = wrap<SbMemberManagement, MemberManagementProps>(
+  "sb-member-management",
+  SbAccountSettings,
+);
+
 export const NavUser = wrap<SbNavUser, NavUserProps>("sb-nav-user", SbNavUser);
 export const AccountInfo = wrap<SbAccountInfo, AccountInfoProps>(
   "sb-account-info",
