@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.9.0](https://github.com/revotech-group/saasbase-elements/compare/v2.8.2...v2.9.0) (2026-07-09)
+
+
+### Features
+
+* added baseurl and project id to env ([2338393](https://github.com/revotech-group/saasbase-elements/commit/23383934bbb047b9aad0e32b2a18741edaad8216))
+* added baseurl and project id to env ([827e0d4](https://github.com/revotech-group/saasbase-elements/commit/827e0d4d4f6e8d92c9ed9bbe3418b326e1e8df47))
+
 ## [2.8.2](https://github.com/revotech-group/saasbase-elements/compare/v2.8.1...v2.8.2) (2026-07-02)
 
 
