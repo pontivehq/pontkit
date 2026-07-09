@@ -8,4 +8,6 @@ export interface EnvConfig {
   signupUrl: string;
   signinRedirectUrl?: string;
   locale?: string;
+  apiBaseUrl?: string;
+  projectId?: string;
 }
