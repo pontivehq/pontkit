@@ -1,6 +1,6 @@
 {
   "name": "@saasbase-io/elements",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "license": "MIT",
   "type": "module",
   "description": "A collection saas based related components for each framework",

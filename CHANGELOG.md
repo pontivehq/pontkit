@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.9.1](https://github.com/revotech-group/saasbase-elements/compare/v2.9.0...v2.9.1) (2026-07-09)
+
+
+### Bug Fixes
+
+* removed baseapiurrl from env, instead we rely on locale to make … ([6815d63](https://github.com/revotech-group/saasbase-elements/commit/6815d633f99dbf29a5be8f5b9c0ac02d636b4046))
+* removed baseapiurrl from env, instead we rely on locale to make it internally ([e91b02b](https://github.com/revotech-group/saasbase-elements/commit/e91b02ba6d7998a30e358ea4178904652cb4f420))
+
 ## [2.9.0](https://github.com/revotech-group/saasbase-elements/compare/v2.8.2...v2.9.0) (2026-07-09)
 
 
