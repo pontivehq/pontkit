@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.9.4](https://github.com/revotech-group/saasbase-elements/compare/v2.9.3...v2.9.4) (2026-08-11)
+
+
+### Bug Fixes
+
+* added locale proptype to provider ([c4b81b3](https://github.com/revotech-group/saasbase-elements/commit/c4b81b3f6246fc2ad87c28b990572a2ac5b0d538))
+* added locale proptype to provider ([948bfe1](https://github.com/revotech-group/saasbase-elements/commit/948bfe138de34000af16f14102d6b13b33782513))
+
 ## [2.9.3](https://github.com/revotech-group/saasbase-elements/compare/v2.9.2...v2.9.3) (2026-08-11)
 
 
