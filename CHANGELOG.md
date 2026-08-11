@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.9.3](https://github.com/revotech-group/saasbase-elements/compare/v2.9.2...v2.9.3) (2026-08-11)
+
+
+### Bug Fixes
+
+* added setlocae function to sdk exports ([5663348](https://github.com/revotech-group/saasbase-elements/commit/56633483708121f5fb9105960684fb90c22086c5))
+* added setlocae function to sdk exports ([a9b3ae0](https://github.com/revotech-group/saasbase-elements/commit/a9b3ae05685876a6b19a037cace6045809cce58b))
+
 ## [2.9.2](https://github.com/revotech-group/saasbase-elements/compare/v2.9.1...v2.9.2) (2026-08-11)
 
 
