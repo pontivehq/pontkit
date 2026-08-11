@@ -52,7 +52,16 @@ export enum MEMBER_MANAGEMENT_MODE {
 export type MenuItem = {
   id?: string;
   label: string;
+  type?: "action" | "toggle" | "select"; // default 'action'
+  // action
   href?: string;
   onClick?: (e: Event, item?: MenuItem) => void;
   icon?: any | string;
+  // toggle
+  checked?: boolean;
+  onToggle?: (checked: boolean) => void;
+  // select
+  options?: Array<{ value: string; label: string }>;
+  value?: string;
+  onSelect?: (value: string) => void;
 };
