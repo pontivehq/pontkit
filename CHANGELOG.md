@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.9.2](https://github.com/revotech-group/saasbase-elements/compare/v2.9.1...v2.9.2) (2026-08-11)
+
+
+### Bug Fixes
+
+* updated nav user menu item interface according to core element u… ([849dffc](https://github.com/revotech-group/saasbase-elements/commit/849dffceff740342680d98c8891f71f677735c4c))
+* updated nav user menu item interface according to core element updates ([80ddfcc](https://github.com/revotech-group/saasbase-elements/commit/80ddfcc0533f106ec9441de6976a859ee74211c2))
+
 ## [2.9.1](https://github.com/revotech-group/saasbase-elements/compare/v2.9.0...v2.9.1) (2026-07-09)
 
 
