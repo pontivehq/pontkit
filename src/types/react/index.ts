@@ -35,6 +35,7 @@ export interface ProviderProps {
   children?: ReactNode;
   autoRedirect?: boolean;
   env: EnvConfig;
+  locale?: string;
 }
 
 export interface LayoutProps extends WithChildren, WithRenderSpec {}
