@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.5](https://github.com/revotech-group/saasbase-elements/compare/v2.9.4...v2.9.5) (2026-08-17)
+
+
+### Bug Fixes
+
+* locales ([db0cb41](https://github.com/revotech-group/saasbase-elements/commit/db0cb4123a620059600881dc6e59032848dae2ad))
+
 ## [2.9.4](https://github.com/revotech-group/saasbase-elements/compare/v2.9.3...v2.9.4) (2026-08-11)
 
 
