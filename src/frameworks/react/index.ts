@@ -52,9 +52,9 @@ export async function closeMemberManagementModalAsync() {
   window.__saasbaseCoreSdk?.closeMemberManagementModal?.();
 }
 
-export async function setLocale(locale: string) {
+export async function setLocales(locales: string[]) {
   await ensureCoreSdkLoaded();
-  window.__saasbaseCoreSdk?.setLocale?.(locale);
+  window.__saasbaseCoreSdk?.setLocales?.(locales);
 }
 
 export function useAuthProvider() {
