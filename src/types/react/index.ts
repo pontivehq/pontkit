@@ -14,8 +14,17 @@ import { EnvConfig } from "../env";
 
 type WithChildren = {
   children?: ReactNode;
+  /**
+   * Placeholder rendered inside the element until it has something real to
+   * show, at which point the element removes it.
+   *
+   * `fallbackChildren` used to sit alongside this, asking for the children to
+   * stand in as the placeholder while the CDN loaded. Widgets no longer wait on
+   * the CDN to render — the tag goes out with the server response and upgrades
+   * in place — so children are already on the page throughout that window and
+   * the flag had nothing left to switch on.
+   */
   fallback?: ReactNode | null;
-  fallbackChildren?: boolean;
 };
 type WithRenderSpec = { renderSpec?: string | null };
 

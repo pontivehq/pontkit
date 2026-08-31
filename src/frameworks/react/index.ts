@@ -12,7 +12,7 @@ import {
   AccountSettingsProps,
   MemberManagementProps,
 } from "@/types";
-import { ensureCoreSdkLoaded, sdkReadyPromise, wrap } from "@/utils";
+import { ensureCoreSdkLoaded, wrap } from "@/utils";
 import {
   SbProvider,
   SbSignedIn,
