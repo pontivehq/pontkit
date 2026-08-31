@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.5](https://github.com/revotech-group/saasbase-elements/compare/v2.10.4...v2.10.5) (2026-08-31)
+
+
+### Bug Fixes
+
+* auth states ([8e145e4](https://github.com/revotech-group/saasbase-elements/commit/8e145e4cc2bddb5242f8c2d71dd59fdece58f3b9))
+
 ## [2.10.4](https://github.com/revotech-group/saasbase-elements/compare/v2.10.3...v2.10.4) (2026-08-31)
 
 
