@@ -57,6 +57,16 @@ function loadCss(url: string) {
 }
 
 export async function loadWebComponents() {
+  // No DOM means no custom elements to define and no CDN to fetch from.
+  //
+  // Returning rather than throwing matters because src/index.ts calls this at
+  // module scope: under a server renderer the rejection surfaced as a console
+  // error on every render, reporting a failure that is not one. Checked before
+  // the flag below so the browser still loads normally after hydration.
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return null;
+  }
+
   if (webComponentsLoaded) return coreSdk;
   webComponentsLoaded = true;
 

@@ -7,6 +7,12 @@ let coreSdkLoadPromise: Promise<void> | null = null;
  * Returns a promise that resolves when the SDK is ready.
  */
 export async function ensureCoreSdkLoaded(): Promise<void> {
+  // Nothing to ensure without a browser, and the check below would throw before
+  // reaching loadWebComponents' own guard.
+  if (typeof window === "undefined") {
+    return;
+  }
+
   // If the functions already exist, we're done.
   if (window.__saasbaseCoreSdk?.openAccountSettingsModal) {
     return;

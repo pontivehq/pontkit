@@ -8,6 +8,15 @@ import React, {
 import { loadWebComponents } from "../load-web-components";
 import type { ProviderProps as ReactProviderProps } from "@/types";
 
+/**
+ * useLayoutEffect on a server is a no-op React warns about on every render, and
+ * the warning is correct: there is no layout to read. useEffect is the same
+ * no-op without the noise. In a browser nothing changes — the layout effect is
+ * what repositions the provider element before paint.
+ */
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 let sdkReady = false;
 let resolveSdkReady: (() => void) | null = null;
 
@@ -88,7 +97,7 @@ export function wrap<T extends HTMLElement, P = {}>(
       }
     }, []);
 
-    useLayoutEffect(() => {
+    useIsomorphicLayoutEffect(() => {
       if (!isProvider) return;
 
       const container = containerRef.current;

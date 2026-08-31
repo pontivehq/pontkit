@@ -32,39 +32,61 @@ import {
   SbMemberManagement,
 } from "@/virtual-web-components";
 
+/**
+ * The loaded SDK, or undefined when there is no browser to have loaded it.
+ *
+ * `ensureCoreSdkLoaded()` returns early on a server, but returning is not the
+ * same as making the next line safe: reading `window.__saasbaseCoreSdk` after it
+ * still throws. Optional chaining does not help — `?.` guards the property, not
+ * the undeclared identifier it hangs off.
+ */
+function coreSdk(): Window["__saasbaseCoreSdk"] | undefined {
+  return typeof window === "undefined" ? undefined : window.__saasbaseCoreSdk;
+}
+
 export async function openAccountSettingsModalAsync() {
   await ensureCoreSdkLoaded();
-  window.__saasbaseCoreSdk?.openAccountSettingsModal?.();
+  coreSdk()?.openAccountSettingsModal?.();
 }
 
 export async function closeAccountSettingsModalAsync() {
   await ensureCoreSdkLoaded();
-  window.__saasbaseCoreSdk?.closeAccountSettingsModal?.();
+  coreSdk()?.closeAccountSettingsModal?.();
 }
 
 export async function opeMemberManagementModalAsync() {
   await ensureCoreSdkLoaded();
-  window.__saasbaseCoreSdk?.openMemberManagementModal?.();
+  coreSdk()?.openMemberManagementModal?.();
 }
 
 export async function closeMemberManagementModalAsync() {
   await ensureCoreSdkLoaded();
-  window.__saasbaseCoreSdk?.closeMemberManagementModal?.();
+  coreSdk()?.closeMemberManagementModal?.();
 }
 
 export async function setLocales(locales: string) {
   await ensureCoreSdkLoaded();
-  window.__saasbaseCoreSdk?.setLocales?.(locales);
+  coreSdk()?.setLocales?.(locales);
 }
 
 export function useAuthProvider() {
-  if (!window.__saasbaseCoreSdk?.Auth) {
+  const sdk = coreSdk();
+
+  // Silent on a server. The warning below is for a browser that asked too
+  // early, which is actionable; on a server there is no SDK to wait for and the
+  // message would fire on every render while describing nothing wrong.
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  if (!sdk?.Auth) {
     console.warn(
       "Auth is not loaded yet! Make sure loadWebComponents() has completed.",
     );
     return null;
   }
-  return window.__saasbaseCoreSdk.Auth;
+
+  return sdk.Auth;
 }
 
 export const Provider = wrap<SbProvider, ProviderProps>(
