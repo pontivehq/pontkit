@@ -10,6 +10,11 @@
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
     },
+    "./proxy": {
+      "types": "./dist/types/proxy/index.d.ts",
+      "import": "./dist/proxy.mjs",
+      "require": "./dist/proxy.cjs"
+    },
     "./web-components": {
       "types": "./dist/types/frameworks/web-components/index.d.ts",
       "import": "./dist/web-components.mjs",
@@ -33,13 +38,16 @@
     "url": "^0.11.4"
   },
   "scripts": {
-    "build": "vite build"
+    "build": "vite build",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "devDependencies": {
     "@types/node": "^25.0.0",
     "path": "^0.12.7",
     "vite": "^7.2.6",
-    "vite-plugin-dts": "^4.5.4"
+    "vite-plugin-dts": "^4.5.4",
+    "vitest": "^4.1.11"
   },
   "publishConfig": {
     "access": "public"

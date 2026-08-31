@@ -20,6 +20,8 @@ export default defineConfig({
       outDir: "dist/types",
       // generate types for each file (multi-entry support)
       include: ["src/**/*.ts", "src/**/*.tsx"],
+      // Test suites are not part of the public types.
+      exclude: ["**/*.test.ts"],
     }),
   ],
   build: {
@@ -31,6 +33,12 @@ export default defineConfig({
           __dirname,
           "src/frameworks/web-components/index.ts"
         ),
+        // The one entry in this package that runs on a SERVER — a Vite config,
+        // Next middleware, a Worker. It imports nothing from the others, which
+        // is what keeps it clear of src/index.ts: importing THAT calls
+        // loadWebComponents() as a side effect, which fetches from a CDN and
+        // touches `document`. Never re-export this from the root.
+        proxy: resolve(__dirname, "src/proxy/index.ts"),
       },
       name: "SaasbaseElements",
       fileName: (format, entryName) =>
