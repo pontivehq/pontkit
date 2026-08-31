@@ -21,7 +21,7 @@ export default defineConfig({
       // generate types for each file (multi-entry support)
       include: ["src/**/*.ts", "src/**/*.tsx"],
       // Test suites are not part of the public types.
-      exclude: ["**/*.test.ts"],
+      exclude: ["**/*.test.ts", "**/*.test.tsx"],
     }),
   ],
   build: {

@@ -12,9 +12,12 @@ export default defineConfig({
     },
   },
   test: {
-    // The proxy suite builds its own Requests and stubs its own fetch, so the
-    // Web APIs it needs are the ones Node already has. No jsdom in the tree.
+    // Node by default, and deliberately: ssr.test.ts asserts that `window`,
+    // `document` and `HTMLElement` are genuinely absent, which is the condition
+    // a server renderer provides rather than a simulation of one. The React
+    // component suites opt into jsdom per file with a
+    // `@vitest-environment jsdom` docblock.
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
 });

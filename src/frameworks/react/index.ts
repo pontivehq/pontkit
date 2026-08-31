@@ -12,11 +12,11 @@ import {
   AccountSettingsProps,
   MemberManagementProps,
 } from "@/types";
+import { createElement, forwardRef, useState } from "react";
 import { ensureCoreSdkLoaded, wrap } from "@/utils";
+import { AuthStateProvider, useProviderAuthState } from "./auth";
 import {
   SbProvider,
-  SbSignedIn,
-  SbSignedOut,
   SbPreview,
   SbLayout,
   SbAccountSettings,
@@ -89,16 +89,50 @@ export function useAuthProvider() {
   return sdk.Auth;
 }
 
-export const Provider = wrap<SbProvider, ProviderProps>(
+const ProviderElement = wrap<SbProvider, ProviderProps>(
   "sb-provider",
   SbProvider,
 );
+
+/**
+ * Configures the SDK, and publishes the session to React.
+ *
+ * The element half is unchanged — `env` still travels to `<sb-provider>` through
+ * `wrap()`, and the widgets still read everything they need from its Lit
+ * contexts. What is added is the second audience: `<SignedIn>` and
+ * `<SignedOut>` are ordinary React components now, so they need the session as
+ * React context rather than as a Lit context only custom elements can see.
+ *
+ * Both come from the same value. The provider dispatches `sb:auth-changed`
+ * whenever it writes its auth state, and this listens on the element it just
+ * rendered.
+ */
+export const Provider = forwardRef<SbProvider, ProviderProps>(
+  ({ children, ...props }, forwardedRef) => {
+    const [element, setElement] = useState<SbProvider | null>(null);
+    const auth = useProviderAuthState(element, "sb-provider");
+
+    // State rather than a ref, because the subscription has to re-run when the
+    // element arrives and a ref mutation does not re-render.
+    function captureRef(el: SbProvider | null) {
+      setElement(el);
+
+      if (typeof forwardedRef === "function") forwardedRef(el);
+      else if (forwardedRef) forwardedRef.current = el;
+    }
+
+    return createElement(
+      ProviderElement,
+      { ...(props as ProviderProps), ref: captureRef },
+      createElement(AuthStateProvider, { value: auth }, children),
+    );
+  },
+);
+
 export const Preview = wrap<SbPreview, PreviewProps>("sb-preview", SbPreview);
 export const Layout = wrap<SbLayout, LayoutProps>("sb-layout", SbLayout);
 export const Signin = wrap<SbSignIn, SignInProps>("sb-signin", SbSignIn);
 export const Signup = wrap<SbSignUp, SignUpProps>("sb-signup", SbSignUp);
-export const SignedIn = wrap<SbSignedIn>("sb-signed-in", SbSignedIn);
-export const SignedOut = wrap<SbSignedOut>("sb-signed-out", SbSignedOut);
 export const AuthState = wrap<SbAuthState>("sb-auth-state", SbAuthState);
 export const Authenticated = wrap<SbAuthenticated>(
   "sb-authenticated",
@@ -131,3 +165,12 @@ export const PersonalInfo = wrap<SbPersonalInfo, PersonalInfoProps>(
   "sb-personal-info",
   SbPersonalInfo,
 );
+
+/**
+ * `<SignedIn>` and `<SignedOut>` are React components rather than wrappers over
+ * `<sb-signed-in>` / `<sb-signed-out>`, which cached their children on connect
+ * and re-rendered them inside a `<div>` of their own — DOM React believed it
+ * still owned. See ./auth.ts. The elements remain for the web-components entry.
+ */
+export { SignedIn, SignedOut, useAuthState } from "./auth";
+export type { ControlProps } from "./auth";
