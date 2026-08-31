@@ -93,7 +93,26 @@ export async function loadWebComponents() {
       await loadCss(cssCdn);
 
       // 3️⃣ Load JS module
-      const module: any = await import(/* @vite-ignore */ cdn);
+      //
+      // All three ignore directives, and none of them is optional.
+      //
+      // `cdn` is a full URL resolved at runtime, so a bundler that tries to
+      // resolve it statically cannot: webpack and Turbopack turn a dynamic
+      // import with a variable specifier into a module-graph lookup and throw
+      // `Cannot find module 'https://…'` at runtime — no network request is ever
+      // made, and the message reads as though the CDN were at fault. Next.js
+      // uses Turbopack in development and webpack in production, so an app
+      // built with it failed on every CDN in the list identically.
+      //
+      // `@vite-ignore` alone covered only Vite. Each bundler reads its own
+      // comment and ignores the others, so all three coexist and each one keeps
+      // this a real runtime import.
+      const module: any = await import(
+        /* webpackIgnore: true */
+        /* turbopackIgnore: true */
+        /* @vite-ignore */
+        cdn
+      );
 
       // 4️⃣ Expose globally
       // Wrap Auth so calls made before `configure()` won't throw. Instead
