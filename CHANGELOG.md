@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.2](https://github.com/revotech-group/saasbase-elements/compare/v2.10.1...v2.10.2) (2026-08-31)
+
+
+### Bug Fixes
+
+* bundler ([d794968](https://github.com/revotech-group/saasbase-elements/commit/d794968880a46f4e9dc83157b522367e2dc90080))
+
 ## [2.10.1](https://github.com/revotech-group/saasbase-elements/compare/v2.10.0...v2.10.1) (2026-08-31)
 
 
