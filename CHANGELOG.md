@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.0](https://github.com/revotech-group/saasbase-elements/compare/v2.9.6...v2.10.0) (2026-08-31)
+
+
+### Features
+
+* add proxy ([db5232e](https://github.com/revotech-group/saasbase-elements/commit/db5232eb68abc60445145f4742146b17ddc11f8d))
+
 ## [2.9.6](https://github.com/revotech-group/saasbase-elements/compare/v2.9.5...v2.9.6) (2026-08-17)
 
 
