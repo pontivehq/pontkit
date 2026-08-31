@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.4](https://github.com/revotech-group/saasbase-elements/compare/v2.10.3...v2.10.4) (2026-08-31)
+
+
+### Bug Fixes
+
+* provider ([58e1d78](https://github.com/revotech-group/saasbase-elements/commit/58e1d783d450dddfce65e12c46ec5c61f9b6ab13))
+
 ## [2.10.3](https://github.com/revotech-group/saasbase-elements/compare/v2.10.2...v2.10.3) (2026-08-31)
 
 
