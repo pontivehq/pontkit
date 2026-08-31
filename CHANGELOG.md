@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.1](https://github.com/revotech-group/saasbase-elements/compare/v2.10.0...v2.10.1) (2026-08-31)
+
+
+### Bug Fixes
+
+* add ssr ([b80e444](https://github.com/revotech-group/saasbase-elements/commit/b80e444cb60e5d25ce7c4f4fdeaa975535577336))
+
 ## [2.10.0](https://github.com/revotech-group/saasbase-elements/compare/v2.9.6...v2.10.0) (2026-08-31)
 
 
