@@ -3,9 +3,10 @@ import React, {
   createElement,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
-import type { AuthState } from "@/types";
+import type { AuthState, EnvConfig } from "@/types";
 
 /**
  * The session, as React sees it.
@@ -32,13 +33,41 @@ import type { AuthState } from "@/types";
 
 const UNRESOLVED: AuthState = { isAuthenticated: false, resolved: false };
 
+interface SaasbaseContextValue {
+  auth: AuthState;
+  /**
+   * Carried alongside the session because `<Authenticated>` needs it: its
+   * default redirect target is `env.signinUrl`, which the element read from the
+   * provider's Lit `envContext`. React has the same need and no way into that
+   * context, and the Provider already holds `env` as a prop.
+   */
+  env: EnvConfig | null;
+}
+
 /**
- * `undefined` rather than UNRESOLVED, so "no Provider above me" is a state the
- * hook can tell apart from "not resolved yet". Defaulting to UNRESOLVED would
- * make a missing Provider look like a session that never resolves, and every
- * control component below it would render nothing forever without saying why.
+ * `undefined` rather than a default value, so "no Provider above me" is a state
+ * the hooks can tell apart from "not resolved yet". Defaulting to UNRESOLVED
+ * would make a missing Provider look like a session that never resolves, and
+ * every control component below it would render nothing forever without saying
+ * why.
  */
-const AuthContext = createContext<AuthState | undefined>(undefined);
+const SaasbaseContext = createContext<SaasbaseContextValue | undefined>(
+  undefined,
+);
+
+function useSaasbaseContext(caller: string): SaasbaseContextValue {
+  const value = useContext(SaasbaseContext);
+
+  if (value === undefined) {
+    throw new Error(
+      `${caller} was called outside <Provider>. Wrap your app in the Provider ` +
+        "from @saasbase-io/elements/react — the same component that " +
+        "configures `env`.",
+    );
+  }
+
+  return value;
+}
 
 /**
  * The current session state.
@@ -47,17 +76,12 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
  * wiring mistake rather than a state to handle.
  */
 export function useAuthState(): AuthState {
-  const auth = useContext(AuthContext);
+  return useSaasbaseContext("useAuthState").auth;
+}
 
-  if (auth === undefined) {
-    throw new Error(
-      "useAuthState was called outside <Provider>. Wrap your app in the " +
-        "Provider from @saasbase-io/elements/react — the same component that " +
-        "configures `env`.",
-    );
-  }
-
-  return auth;
+/** The `env` the nearest `<Provider>` was configured with. */
+export function useEnvConfig(): EnvConfig | null {
+  return useSaasbaseContext("useEnvConfig").env;
 }
 
 /**
@@ -118,10 +142,10 @@ export function AuthStateProvider({
   value,
   children,
 }: {
-  value: AuthState;
+  value: SaasbaseContextValue;
   children?: React.ReactNode;
 }) {
-  return createElement(AuthContext.Provider, { value }, children);
+  return createElement(SaasbaseContext.Provider, { value }, children);
 }
 
 export interface ControlProps {
@@ -156,4 +180,107 @@ export function SignedOut({
   if (!resolved) return fallback;
 
   return isAuthenticated ? null : children;
+}
+
+/**
+ * Renders its children once the session is known, and a placeholder until then.
+ *
+ * This replaces `<sb-auth-state>`, whose real job was pruning: it removed
+ * whichever of `<sb-signed-in>` / `<sb-signed-out>` did not apply, permanently,
+ * with `querySelectorAll(...).forEach(el => el.remove())`. Those tags are React
+ * components now and never reach the DOM, so the search finds nothing — the
+ * element still runs, and quietly does nothing at all.
+ *
+ * What is left is the half that was always worth having: one placeholder for a
+ * group, instead of a `fallback` on every child. `<SignedIn>` and `<SignedOut>`
+ * each gate on `resolved` themselves, so this is only about what fills the space
+ * while the answer is in flight.
+ *
+ * Named for the flag it gates on rather than inheriting the element's name,
+ * which described a state rather than a behaviour — and which collided with the
+ * `AuthState` type.
+ */
+export function AuthResolved({
+  children,
+  fallback = null,
+}: ControlProps): React.ReactNode {
+  const { resolved } = useAuthState();
+
+  return resolved ? children : fallback;
+}
+
+export interface AuthenticatedProps {
+  children?: React.ReactNode;
+  /**
+   * Rendered while the session is being resolved.
+   *
+   * The element spelled this `slot="loading"` and partitioned the children on
+   * capture, because it stayed in the light DOM and so had no real `<slot>` to
+   * use. A prop says the same thing without the machinery.
+   */
+  loading?: React.ReactNode;
+  /** Where to send an unauthenticated visitor. Defaults to `env.signinUrl`. */
+  redirectUrl?: string;
+  /**
+   * Hand the navigation to the host's router instead of loading a new document.
+   *
+   * The default is a full page load, which is what the element did. In a single
+   * page application that throws away the router's state and everything else in
+   * memory, so a host with a router should pass its own navigate here —
+   * `(url) => navigate(url)` for React Router, `router.push` for Next.
+   */
+  onRedirect?: (url: string) => void;
+}
+
+/**
+ * Renders its children only for a signed-in visitor, and sends everyone else to
+ * the sign-in page.
+ *
+ * The redirect runs in an effect, which is the substantive change from the
+ * element this replaces. That one assigned `window.location.href` from inside
+ * `render()` — a side effect in a method the framework may call whenever it
+ * likes, and which React would call twice in StrictMode. An effect fires once,
+ * after the commit, on a transition that actually happened.
+ */
+export function Authenticated({
+  children,
+  loading = null,
+  redirectUrl,
+  onRedirect,
+}: AuthenticatedProps): React.ReactNode {
+  const { auth, env } = useSaasbaseContext("Authenticated");
+  const redirected = useRef(false);
+
+  const target = redirectUrl || env?.signinUrl;
+
+  useEffect(() => {
+    // Never on the interim answer. On a fresh page an app using HttpOnly cookie
+    // delivery holds no session locally, so `isAuthenticated` is false for a
+    // signed-in user right up until the cookie has been tried — redirecting on
+    // that sends every reload and every post-sign-in return to the sign-in page.
+    if (!auth.resolved || auth.isAuthenticated) return;
+
+    // A redirect is not idempotent, and a re-render before the browser has
+    // navigated would otherwise fire it again.
+    if (redirected.current) return;
+
+    if (!target) {
+      console.error(
+        "[saasbase] <Authenticated> has nobody to redirect to: pass " +
+          "`redirectUrl`, or give the Provider an `env.signinUrl`.",
+      );
+      return;
+    }
+
+    redirected.current = true;
+
+    if (onRedirect) onRedirect(target);
+    else window.location.href = target;
+  }, [auth.resolved, auth.isAuthenticated, target, onRedirect]);
+
+  if (!auth.resolved) return loading;
+
+  // Nothing for the visitor being redirected. The navigation is in flight and
+  // this content is not theirs to see.
+  return auth.isAuthenticated ? children : null;
 }

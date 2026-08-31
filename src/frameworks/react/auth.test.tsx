@@ -2,7 +2,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, act, cleanup } from "@testing-library/react";
 import { useState } from "react";
-import { Provider, SignedIn, SignedOut, useAuthState } from "./index";
+import {
+  Authenticated,
+  AuthResolved,
+  Provider,
+  SignedIn,
+  SignedOut,
+  useAuthState,
+} from "./index";
 import { useProviderAuthState } from "./auth";
 import type { AuthState, EnvConfig } from "@/types";
 
@@ -245,5 +252,204 @@ describe("useAuthState outside a Provider", () => {
     } finally {
       window.removeEventListener("error", swallow);
     }
+  });
+});
+
+describe("Authenticated", () => {
+  it("renders the loading slot until the session resolves, and does not redirect", () => {
+    const onRedirect = vi.fn();
+
+    render(
+      <Provider env={ENV}>
+        <Authenticated loading={<span>checking…</span>} onRedirect={onRedirect}>
+          <span>secret</span>
+        </Authenticated>
+      </Provider>,
+    );
+
+    expect(screen.getByText("checking…")).toBeTruthy();
+    expect(screen.queryByText("secret")).toBeNull();
+
+    // The interim answer is "signed out". Acting on it sends every reload and
+    // every post-sign-in return straight back to the sign-in page.
+    expect(onRedirect).not.toHaveBeenCalled();
+  });
+
+  it("renders the children for a signed-in visitor, without redirecting", () => {
+    const onRedirect = vi.fn();
+
+    render(
+      <Provider env={ENV}>
+        <Authenticated onRedirect={onRedirect}>
+          <span>secret</span>
+        </Authenticated>
+      </Provider>,
+    );
+
+    publishAuth({ isAuthenticated: true, resolved: true });
+
+    expect(screen.getByText("secret")).toBeTruthy();
+    expect(onRedirect).not.toHaveBeenCalled();
+  });
+
+  it("redirects everyone else to env.signinUrl, and shows them nothing", () => {
+    const onRedirect = vi.fn();
+
+    render(
+      <Provider env={ENV}>
+        <Authenticated onRedirect={onRedirect}>
+          <span>secret</span>
+        </Authenticated>
+      </Provider>,
+    );
+
+    publishAuth({ isAuthenticated: false, resolved: true });
+
+    expect(onRedirect).toHaveBeenCalledWith("/signin");
+    expect(screen.queryByText("secret")).toBeNull();
+  });
+
+  it("prefers an explicit redirectUrl", () => {
+    const onRedirect = vi.fn();
+
+    render(
+      <Provider env={ENV}>
+        <Authenticated redirectUrl="/members-only" onRedirect={onRedirect}>
+          <span>secret</span>
+        </Authenticated>
+      </Provider>,
+    );
+
+    publishAuth({ isAuthenticated: false, resolved: true });
+
+    expect(onRedirect).toHaveBeenCalledWith("/members-only");
+  });
+
+  it("redirects once, however many times it re-renders", () => {
+    const onRedirect = vi.fn();
+
+    render(
+      <Provider env={ENV}>
+        <Authenticated onRedirect={onRedirect}>
+          <span>secret</span>
+        </Authenticated>
+      </Provider>,
+    );
+
+    // A redirect is not idempotent, and the browser has not navigated yet — the
+    // component goes on rendering in the meantime.
+    publishAuth({ isAuthenticated: false, resolved: true });
+    publishAuth({ isAuthenticated: false, resolved: true });
+    publishAuth({ isAuthenticated: false, resolved: true });
+
+    expect(onRedirect).toHaveBeenCalledTimes(1);
+  });
+
+  it("says so when there is nowhere to redirect to", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { signinUrl, ...withoutSigninUrl } = ENV;
+
+    render(
+      <Provider env={withoutSigninUrl as typeof ENV}>
+        <Authenticated>
+          <span>secret</span>
+        </Authenticated>
+      </Provider>,
+    );
+
+    publishAuth({ isAuthenticated: false, resolved: true });
+
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("nobody to redirect to"),
+    );
+  });
+
+  it("keeps the children out of custody", () => {
+    render(
+      <Provider env={ENV}>
+        <main>
+          <Authenticated>
+            <span>secret</span>
+          </Authenticated>
+        </main>
+      </Provider>,
+    );
+
+    publishAuth({ isAuthenticated: true, resolved: true });
+
+    expect(document.querySelector("sb-authenticated")).toBeNull();
+    expect(screen.getByText("secret").parentElement?.tagName).toBe("MAIN");
+  });
+});
+
+describe("AuthResolved", () => {
+  it("shows the placeholder until the session is known", () => {
+    render(
+      <Provider env={ENV}>
+        <AuthResolved fallback={<span>skeleton</span>}>
+          <span>navbar</span>
+        </AuthResolved>
+      </Provider>,
+    );
+
+    expect(screen.getByText("skeleton")).toBeTruthy();
+    expect(screen.queryByText("navbar")).toBeNull();
+  });
+
+  it("shows the children once it is, whichever way the answer went", () => {
+    render(
+      <Provider env={ENV}>
+        <AuthResolved fallback={<span>skeleton</span>}>
+          <span>navbar</span>
+        </AuthResolved>
+      </Provider>,
+    );
+
+    // Signed out is still an answer. This gates on `resolved` alone — picking a
+    // branch is what SignedIn and SignedOut are for.
+    publishAuth({ isAuthenticated: false, resolved: true });
+
+    expect(screen.getByText("navbar")).toBeTruthy();
+    expect(screen.queryByText("skeleton")).toBeNull();
+  });
+
+  it("covers a group with one placeholder instead of one per child", () => {
+    render(
+      <Provider env={ENV}>
+        <AuthResolved fallback={<span>skeleton</span>}>
+          <SignedIn>member</SignedIn>
+          <SignedOut>stranger</SignedOut>
+        </AuthResolved>
+      </Provider>,
+    );
+
+    expect(screen.getByText("skeleton")).toBeTruthy();
+
+    publishAuth({ isAuthenticated: true, resolved: true });
+
+    expect(screen.getByText("member")).toBeTruthy();
+    expect(screen.queryByText("stranger")).toBeNull();
+    expect(screen.queryByText("skeleton")).toBeNull();
+  });
+
+  it("renders no element, so nothing prunes or relocates the children", () => {
+    render(
+      <Provider env={ENV}>
+        <nav>
+          <AuthResolved>
+            <SignedOut>
+              <a href="/signin">Sign in</a>
+            </SignedOut>
+          </AuthResolved>
+        </nav>
+      </Provider>,
+    );
+
+    publishAuth({ isAuthenticated: false, resolved: true });
+
+    // sb-auth-state wrapped its children in a <div> and removed the branch that
+    // did not apply. Neither happens now: the link is where it was written.
+    expect(document.querySelector("sb-auth-state")).toBeNull();
+    expect(screen.getByText("Sign in").parentElement?.tagName).toBe("NAV");
   });
 });

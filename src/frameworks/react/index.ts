@@ -12,7 +12,7 @@ import {
   AccountSettingsProps,
   MemberManagementProps,
 } from "@/types";
-import { createElement, forwardRef, useState } from "react";
+import { createElement, forwardRef, useMemo, useState } from "react";
 import { ensureCoreSdkLoaded, wrap } from "@/utils";
 import { AuthStateProvider, useProviderAuthState } from "./auth";
 import {
@@ -20,14 +20,12 @@ import {
   SbPreview,
   SbLayout,
   SbAccountSettings,
-  SbAuthenticated,
   SbSignUp,
   SbSignIn,
   SbAccountInfo,
   SbLocationInfo,
   SbUrlsInfo,
   SbPersonalInfo,
-  SbAuthState,
   SbNavUser,
   SbMemberManagement,
 } from "@/virtual-web-components";
@@ -108,9 +106,11 @@ const ProviderElement = wrap<SbProvider, ProviderProps>(
  * rendered.
  */
 export const Provider = forwardRef<SbProvider, ProviderProps>(
-  ({ children, ...props }, forwardedRef) => {
+    ({ children, ...props }, forwardedRef) => {
     const [element, setElement] = useState<SbProvider | null>(null);
     const auth = useProviderAuthState(element, "sb-provider");
+    const env = (props as ProviderProps).env ?? null;
+    const contextValue = useMemo(() => ({ auth, env }), [auth, env]);
 
     // State rather than a ref, because the subscription has to re-run when the
     // element arrives and a ref mutation does not re-render.
@@ -124,7 +124,7 @@ export const Provider = forwardRef<SbProvider, ProviderProps>(
     return createElement(
       ProviderElement,
       { ...(props as ProviderProps), ref: captureRef },
-      createElement(AuthStateProvider, { value: auth }, children),
+      createElement(AuthStateProvider, { value: contextValue }, children),
     );
   },
 );
@@ -133,11 +133,6 @@ export const Preview = wrap<SbPreview, PreviewProps>("sb-preview", SbPreview);
 export const Layout = wrap<SbLayout, LayoutProps>("sb-layout", SbLayout);
 export const Signin = wrap<SbSignIn, SignInProps>("sb-signin", SbSignIn);
 export const Signup = wrap<SbSignUp, SignUpProps>("sb-signup", SbSignUp);
-export const AuthState = wrap<SbAuthState>("sb-auth-state", SbAuthState);
-export const Authenticated = wrap<SbAuthenticated>(
-  "sb-authenticated",
-  SbAuthenticated,
-);
 export const AccountSettings = wrap<SbAccountSettings, AccountSettingsProps>(
   "sb-account-settings",
   SbAccountSettings,
@@ -172,5 +167,12 @@ export const PersonalInfo = wrap<SbPersonalInfo, PersonalInfoProps>(
  * and re-rendered them inside a `<div>` of their own — DOM React believed it
  * still owned. See ./auth.ts. The elements remain for the web-components entry.
  */
-export { SignedIn, SignedOut, useAuthState } from "./auth";
-export type { ControlProps } from "./auth";
+export {
+  Authenticated,
+  AuthResolved,
+  SignedIn,
+  SignedOut,
+  useAuthState,
+  useEnvConfig,
+} from "./auth";
+export type { AuthenticatedProps, ControlProps } from "./auth";
