@@ -1,4 +1,5 @@
 import { CORE_ELEMENTS_VERSION } from "./core-elements-version";
+import { fetchRuntimeConfig } from "./runtime-config";
 
 let coreSdk: any = null;
 
@@ -27,18 +28,21 @@ const CSS_TEMPLATES = [
   (v: string) => `https://esm.sh/${PACKAGE_NAME}@${v}/dist/styles.css`,
 ];
 
-// Which release loads is decided at BUILD time, never by asking a registry at
-// runtime. This package used to fetch jsDelivr's version list and take the
+// Which release loads is decided by the PLATFORM, and failing that at BUILD
+// time — never by asking a registry at runtime. This package used to fetch jsDelivr's version list and take the
 // newest entry of any major — the `1.x` filter had been commented out — with
 // `^1` as the fallback when the fetch failed, a different major from the 2.x
 // the wrappers target. Whatever npm happened to hold newest is not a version
 // anyone tested against, and a customer's page picked it up on the next reload
-// with nothing in their build having changed. CORE_ELEMENTS_VERSION is the
-// exact release this package was built and tested with; the platform's
-// runtime-config endpoint will override it at load once that ships
-// (saasbase-spec/21-element-versioning-and-compatibility.md §9), with this
-// value as the fallback.
-const RESOLVED_VERSION = CORE_ELEMENTS_VERSION;
+// with nothing in their build having changed.
+//
+// Now the project's auth server says which release its screens load
+// (GET /auth/v1/runtime-config, see ./runtime-config.ts), so an embedded widget
+// renders with the same bundle the hosted login pages do, and a canary or a
+// promotion reaches it without a rebuild. CORE_ELEMENTS_VERSION — the exact
+// release this package was built and tested with — is the fallback when that
+// endpoint cannot be read.
+const FALLBACK_VERSION = CORE_ELEMENTS_VERSION;
 
 function loadCss(url: string) {
   return new Promise<void>((resolve, reject) => {
@@ -86,10 +90,18 @@ export async function loadWebComponents(): Promise<any> {
 }
 
 async function loadFromCdn(): Promise<any> {
-  const resolvedVersion = RESOLVED_VERSION;
+  const runtime = await fetchRuntimeConfig();
+  const resolvedVersion = runtime?.core_elements_version ?? FALLBACK_VERSION;
 
   const CDN_SOURCES = CDN_TEMPLATES.map((fn) => fn(resolvedVersion));
   const CSS_SOURCES = CSS_TEMPLATES.map((fn) => fn(resolvedVersion));
+
+  // The platform's own asset location goes first when it names one; the public
+  // CDNs stay as the fallback list for the same version.
+  if (runtime?.assets) {
+    CDN_SOURCES.unshift(runtime.assets.js);
+    CSS_SOURCES.unshift(runtime.assets.css);
+  }
 
   let lastError: unknown = null;
 

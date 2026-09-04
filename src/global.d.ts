@@ -7,6 +7,12 @@ declare global {
     /** The load in flight, shared across copies of this package on one page. */
     __saasbaseElementsLoading?: Promise<any>;
     __saasbaseCoreSdk?: any;
+    /**
+     * Where to read the platform's runtime config from, when the defaults
+     * (`/__auth/auth/v1/runtime-config`, then `/auth/v1/runtime-config`) do not
+     * reach the project's auth server from this page.
+     */
+    __saasbaseRuntimeConfigUrl?: string;
   }
 
   /**
