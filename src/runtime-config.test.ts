@@ -91,6 +91,33 @@ describe("fetchRuntimeConfig", () => {
     expect(await fetchRuntimeConfig({ fetchImpl })).toBeNull();
   });
 
+  it("keeps integrity only as a well-formed pair", async () => {
+    const good = {
+      js: "sha384-3EC4aMhacJX+RavS3LKo36xK1TqaLyokBvfLuUpDUnCnjwIrT7L4Hrm1aTbap13s",
+      css: "sha384-MHNODXtGlRwZMbyYhTAPX1NrzfskSAsFgXT3bR1Vba0aDqjPLFWrWkI7YJz/BMDy",
+    };
+    const withPair = fetchAnswering({
+      [RUNTIME_CONFIG_PATHS[0]]: { ok: true, body: { core_elements_version: "2.16.5", integrity: good } },
+    });
+    expect((await fetchRuntimeConfig({ fetchImpl: withPair.fetchImpl }))?.integrity).toEqual(good);
+
+    const half = fetchAnswering({
+      [RUNTIME_CONFIG_PATHS[0]]: {
+        ok: true,
+        body: { core_elements_version: "2.16.5", integrity: { js: good.js } },
+      },
+    });
+    expect((await fetchRuntimeConfig({ fetchImpl: half.fetchImpl }))?.integrity).toBeUndefined();
+
+    const junk = fetchAnswering({
+      [RUNTIME_CONFIG_PATHS[0]]: {
+        ok: true,
+        body: { core_elements_version: "2.16.5", integrity: { js: "md5-abc", css: good.css } },
+      },
+    });
+    expect((await fetchRuntimeConfig({ fetchImpl: junk.fetchImpl }))?.integrity).toBeUndefined();
+  });
+
   it("drops assets that are not a pair of absolute URLs", async () => {
     const { fetchImpl } = fetchAnswering({
       [RUNTIME_CONFIG_PATHS[0]]: {

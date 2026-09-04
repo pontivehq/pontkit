@@ -44,15 +44,51 @@ const CSS_TEMPLATES = [
 // endpoint cannot be read.
 const FALLBACK_VERSION = CORE_ELEMENTS_VERSION;
 
-function loadCss(url: string) {
+function loadCss(url: string, integrity?: string) {
   return new Promise<void>((resolve, reject) => {
     const link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = url;
+    if (integrity) {
+      // SRI is only enforced on a CORS-mode fetch; the platform origin and the
+      // public CDNs all answer with Access-Control-Allow-Origin: *.
+      link.integrity = integrity;
+      link.crossOrigin = "anonymous";
+    }
     link.onload = () => resolve();
     link.onerror = (err) => reject(err);
     document.head.appendChild(link);
   });
+}
+
+// Loads the module through a <script type="module"> carrying the integrity
+// attribute, then imports it. A dynamic import() cannot carry SRI, but the
+// script element can, and once it has fetched and verified the module the
+// browser's module map holds it under that URL — the import() that follows
+// resolves from the map without a second fetch. A hash mismatch fails the
+// script's load, the promise rejects, and the loader moves to the next
+// source, which is the right outcome: bytes the platform did not gate must not
+// run, wherever they came from.
+function loadVerifiedModule(url: string, integrity: string): Promise<any> {
+  return new Promise<void>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.type = "module";
+    script.src = url;
+    script.integrity = integrity;
+    script.crossOrigin = "anonymous";
+    script.onload = () => resolve();
+    script.onerror = () =>
+      reject(new Error(`core-elements module at ${url} failed to load or did not match its integrity hash`));
+    document.head.appendChild(script);
+  }).then(
+    () =>
+      import(
+        /* webpackIgnore: true */
+        /* turbopackIgnore: true */
+        /* @vite-ignore */
+        url
+      ),
+  );
 }
 
 export async function loadWebComponents(): Promise<any> {
@@ -103,6 +139,11 @@ async function loadFromCdn(): Promise<any> {
     CSS_SOURCES.unshift(runtime.assets.css);
   }
 
+  // The hashes describe the npm release's bytes, which every source below
+  // serves verbatim, so they apply to all of them — not only to the
+  // platform's. A source whose bytes differ is a source that must not run.
+  const integrity = runtime?.integrity;
+
   let lastError: unknown = null;
 
   for (let i = 0; i < CDN_SOURCES.length; i++) {
@@ -111,7 +152,7 @@ async function loadFromCdn(): Promise<any> {
 
     try {
       // 2️⃣ Load CSS first
-      await loadCss(cssCdn);
+      await loadCss(cssCdn, integrity?.css);
 
       // 3️⃣ Load JS module
       //
@@ -128,12 +169,14 @@ async function loadFromCdn(): Promise<any> {
       // `@vite-ignore` alone covered only Vite. Each bundler reads its own
       // comment and ignores the others, so all three coexist and each one keeps
       // this a real runtime import.
-      const module: any = await import(
-        /* webpackIgnore: true */
-        /* turbopackIgnore: true */
-        /* @vite-ignore */
-        cdn
-      );
+      const module: any = integrity
+        ? await loadVerifiedModule(cdn, integrity.js)
+        : await import(
+            /* webpackIgnore: true */
+            /* turbopackIgnore: true */
+            /* @vite-ignore */
+            cdn
+          );
 
       // 4️⃣ Expose globally
       // Wrap Auth so calls made before `configure()` won't throw. Instead

@@ -19,6 +19,13 @@ export interface RuntimeConfig {
   catalog_revision?: number;
   source?: string;
   assets?: { js: string; css: string };
+  /**
+   * Subresource-integrity hashes ("sha384-…") of the release's module and
+   * stylesheet, recorded by the platform when the release was gated. When
+   * present the loader passes them to the browser, which refuses bytes that
+   * differ — from the platform origin or from any public CDN alike.
+   */
+  integrity?: { js: string; css: string };
 }
 
 export const RUNTIME_CONFIG_PATHS = [
@@ -44,6 +51,11 @@ export function isExactVersion(value: unknown): value is string {
 
 function isHttpUrl(value: unknown): value is string {
   return typeof value === "string" && /^https?:\/\//.test(value);
+}
+
+/** Whether `value` is a well-formed SRI value the browser will accept. */
+export function isSriHash(value: unknown): value is string {
+  return typeof value === "string" && /^sha(256|384|512)-[A-Za-z0-9+/]+=*$/.test(value);
 }
 
 /**
@@ -105,6 +117,12 @@ async function readOne(
     // "load from the CDN list by version".
     if (body.assets && isHttpUrl(body.assets.js) && isHttpUrl(body.assets.css)) {
       config.assets = { js: body.assets.js, css: body.assets.css };
+    }
+
+    // Half a pair is no pair: the browser would check one file and not the
+    // other, and nobody would notice the unchecked one.
+    if (body.integrity && isSriHash(body.integrity.js) && isSriHash(body.integrity.css)) {
+      config.integrity = { js: body.integrity.js, css: body.integrity.css };
     }
 
     return config;
