@@ -1,5 +1,14 @@
-let webComponentsLoaded = false;
+import { CORE_ELEMENTS_VERSION } from "./core-elements-version";
+
 let coreSdk: any = null;
+
+// The load in flight, if any. This is the guard, and it is a promise rather
+// than a boolean on purpose: a flag set before the first `await` let a second
+// concurrent caller return `coreSdk` while it was still null, log that the
+// SDK's modal functions were missing, and carry on as if it were ready. A
+// promise gives every caller the same eventual answer. It is cleared on failure
+// so a later call can retry rather than inherit a latched failure.
+let loadPromise: Promise<any> | null = null;
 
 const PACKAGE_NAME = "@saasbase-io/core-elements";
 
@@ -18,32 +27,18 @@ const CSS_TEMPLATES = [
   (v: string) => `https://esm.sh/${PACKAGE_NAME}@${v}/dist/styles.css`,
 ];
 
-// Fallback (old behavior)
-const FALLBACK_VERSION = "^1";
-
-/**
- * Resolve latest compatible 1.x.x version via jsDelivr metadata
- */
-async function resolveLatestV1Version(): Promise<string | null> {
-  try {
-    const res = await fetch(
-      `https://data.jsdelivr.com/v1/package/npm/${PACKAGE_NAME}`,
-      { cache: "no-cache" },
-    );
-
-    if (!res.ok) return null;
-
-    const data = await res.json();
-
-    // const versions: string[] = data.versions.filter((v: string) =>
-    //   v.startsWith("1.")
-    // );
-
-    return data.versions.length ? data.versions[0] : null;
-  } catch {
-    return null;
-  }
-}
+// Which release loads is decided at BUILD time, never by asking a registry at
+// runtime. This package used to fetch jsDelivr's version list and take the
+// newest entry of any major — the `1.x` filter had been commented out — with
+// `^1` as the fallback when the fetch failed, a different major from the 2.x
+// the wrappers target. Whatever npm happened to hold newest is not a version
+// anyone tested against, and a customer's page picked it up on the next reload
+// with nothing in their build having changed. CORE_ELEMENTS_VERSION is the
+// exact release this package was built and tested with; the platform's
+// runtime-config endpoint will override it at load once that ships
+// (saasbase-spec/21-element-versioning-and-compatibility.md §9), with this
+// value as the fallback.
+const RESOLVED_VERSION = CORE_ELEMENTS_VERSION;
 
 function loadCss(url: string) {
   return new Promise<void>((resolve, reject) => {
@@ -56,28 +51,42 @@ function loadCss(url: string) {
   });
 }
 
-export async function loadWebComponents() {
+export async function loadWebComponents(): Promise<any> {
   // No DOM means no custom elements to define and no CDN to fetch from.
   //
   // Returning rather than throwing matters because src/index.ts calls this at
   // module scope: under a server renderer the rejection surfaced as a console
   // error on every render, reporting a failure that is not one. Checked before
-  // the flag below so the browser still loads normally after hydration.
+  // the guards below so the browser still loads normally after hydration.
   if (typeof window === "undefined" || typeof document === "undefined") {
     return null;
   }
 
-  if (webComponentsLoaded) return coreSdk;
-  webComponentsLoaded = true;
-
+  // Another copy of this package on the same page already finished loading.
   if (window.__saasbaseElementsLoaded) {
     return window.__saasbaseCoreSdk;
   }
 
-  window.__saasbaseElementsLoaded = true;
+  // Another copy of this package on the same page is loading right now.
+  if (window.__saasbaseElementsLoading) {
+    return window.__saasbaseElementsLoading;
+  }
 
-  // 1️⃣ Try resolving exact version
-  const resolvedVersion = (await resolveLatestV1Version()) ?? FALLBACK_VERSION;
+  if (!loadPromise) {
+    loadPromise = loadFromCdn().catch((err) => {
+      loadPromise = null;
+      window.__saasbaseElementsLoading = undefined;
+      throw err;
+    });
+
+    window.__saasbaseElementsLoading = loadPromise;
+  }
+
+  return loadPromise;
+}
+
+async function loadFromCdn(): Promise<any> {
+  const resolvedVersion = RESOLVED_VERSION;
 
   const CDN_SOURCES = CDN_TEMPLATES.map((fn) => fn(resolvedVersion));
   const CSS_SOURCES = CSS_TEMPLATES.map((fn) => fn(resolvedVersion));
@@ -355,6 +364,11 @@ export async function loadWebComponents() {
       };
 
       coreSdk = window.__saasbaseCoreSdk;
+
+      // Set only once the SDK is actually on the window, so a copy of this
+      // package that sees the flag can trust what it reads next to it.
+      window.__saasbaseElementsLoaded = true;
+      window.__saasbaseElementsLoading = undefined;
 
       // Patch known elements that may start flows on connect so they wait
       // for Auth to be configured instead of throwing. This avoids noisy
