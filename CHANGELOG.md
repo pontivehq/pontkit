@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.7](https://github.com/revotech-group/saasbase-elements/compare/v2.10.6...v2.10.7) (2026-09-04)
+
+
+### Bug Fixes
+
+* runtime-config read, SRI loading ([fc17439](https://github.com/revotech-group/saasbase-elements/commit/fc17439d96b403636ac61a8565bc2e5aa75ee008))
+
 ## [2.10.6](https://github.com/revotech-group/saasbase-elements/compare/v2.10.5...v2.10.6) (2026-09-04)
 
 
