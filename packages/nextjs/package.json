@@ -37,6 +37,7 @@
     "react-dom": "^18 || ^19"
   },
   "dependencies": {
+    "@pontive/pontkit-loader": "^1.0.1",
     "@pontive/pontkit-react": "^1.0.1"
   }
 }
