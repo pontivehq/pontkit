@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.2](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.0.1...pontkit-react-v1.0.2) (2026-09-06)
+
+
+### Bug Fixes
+
+* the loader issue ([cd54ca6](https://github.com/revotech-group/pontkit/commit/cd54ca6a7a50e8a301342b5e01565e910994aaa6))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.0.1 to ^1.0.2
+
 ## [1.0.1](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.0.0...pontkit-react-v1.0.1) (2026-09-06)
 
 

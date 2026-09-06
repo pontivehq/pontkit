@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.0.1...pontkit-loader-v1.0.2) (2026-09-06)
+
+
+### Bug Fixes
+
+* the loader issue ([cd54ca6](https://github.com/revotech-group/pontkit/commit/cd54ca6a7a50e8a301342b5e01565e910994aaa6))
+
 ## [1.0.1](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.0.0...pontkit-loader-v1.0.1) (2026-09-06)
 
 
