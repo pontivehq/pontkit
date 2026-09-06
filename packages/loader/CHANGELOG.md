@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.0.0...pontkit-loader-v1.0.1) (2026-09-06)
+
+
+### Bug Fixes
+
+* add vue ([ae570d9](https://github.com/revotech-group/pontkit/commit/ae570d93f867a3ad68b2731e18c3bee4891a8cc9))
+
 ## 1.0.0 (2026-09-06)
 
 
