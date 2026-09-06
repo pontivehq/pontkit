@@ -1,4 +1,4 @@
-name: Publish @saasbase-io/elements sdk
+name: Publish @pontive/pontkit-react sdk
 
 on:
   push:

@@ -46,7 +46,7 @@ export default defineConfig({
         // touches `document`. Never re-export this from the root.
         proxy: resolve(__dirname, "src/proxy/index.ts"),
       },
-      name: "SaasbaseElements",
+      name: "PontKitElements",
       fileName: (format, entryName) =>
         `${entryName}.${format === "es" ? "mjs" : "cjs"}`,
       formats: ["es", "cjs"],

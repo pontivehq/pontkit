@@ -1,0 +1,32 @@
+{
+  "name": "@pontive/pontkit-loader",
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Loads @pontive/pontkit-core from the CDN at the release the platform decides.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@pontive/pontkit-core": "1.1.1"
+  }
+}

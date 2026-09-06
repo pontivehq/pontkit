@@ -26,7 +26,7 @@ https://app.acme.com/__auth/oauth2/token  →  https://<auth-host>/oauth2/token
 <Provider env={{ domain: "/__auth", appId, signinUrl, signupUrl }} />
 ```
 
-Those two values have to agree, and `@saasbase-io/core-elements/proxy` exists so
+Those two values have to agree, and `@pontive/pontkit-core/proxy` exists so
 that they are derived from one place rather than typed twice.
 
 ## Vite
@@ -36,7 +36,7 @@ Vite has a proxy of its own; what it does not have is the two prefixes and
 
 ```ts
 // vite.config.ts
-import { viteAuthProxy } from "@saasbase-io/core-elements/proxy";
+import { viteAuthProxy } from "@pontive/pontkit-core/proxy";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
@@ -63,7 +63,7 @@ auth server needs, so there is no header to configure.
 
 ```js
 // next.config.js
-const { authProxyRewrites } = require("@saasbase-io/core-elements/proxy");
+const { authProxyRewrites } = require("@pontive/pontkit-core/proxy");
 
 module.exports = {
   rewrites: async () => authProxyRewrites({ authHost: process.env.SB_AUTH_DOMAIN }),
@@ -75,7 +75,7 @@ to resolve, a path decided at runtime:
 
 ```ts
 // middleware.ts
-import { createAuthProxy } from "@saasbase-io/core-elements/proxy";
+import { createAuthProxy } from "@pontive/pontkit-core/proxy";
 import { NextResponse } from "next/server";
 
 const authProxy = createAuthProxy({ authHost: process.env.SB_AUTH_DOMAIN! });
