@@ -15,26 +15,30 @@ import {
 import { createElement, forwardRef, useMemo, useState } from "react";
 import { ensureCoreSdkLoaded } from "@pontive/pontkit-loader";
 import { wrap } from "./wrap";
+import type { PontProvider } from "@pontive/pontkit-core";
+
+// The element wrappers, generated from core's custom-elements.json by
+// tools/gen-wrappers. `npm run gen` rewrites it; `npm run gen -- --check`
+// fails when it has drifted from the installed core.
+export {
+  Preview,
+  Layout,
+  Signin,
+  Signup,
+  AccountSettings,
+  MemberManagement,
+  NavUser,
+  AccountInfo,
+  LocationInfo,
+  UrlsInfo,
+  PersonalInfo,
+} from "./elements.generated";
+import { ProviderElement } from "./elements.generated";
 import { AuthStateProvider, useProviderAuthState } from "./auth";
 // The element classes, for typing only. `import type` matters: this package
 // must never BUNDLE core — the loader fetches it from the CDN at a release the
 // platform picks, so a value import here would ship a second, pinned copy.
 import type { AuthService } from "@pontive/oidc-client";
-
-import type {
-  PontProvider,
-  PreviewComponent as PontPreview,
-  PontKitLayout as PontLayout,
-  PontAccountSettings,
-  PontSignUp,
-  PontSignIn,
-  PontAccountInfo,
-  PontLocationInfo,
-  PontUrlsInfo,
-  PontPersonalInfo,
-  PontNavUser,
-  PontMemberManagement,
-} from "@pontive/pontkit-core";
 
 /**
  * The loaded SDK, or undefined when there is no browser to have loaded it.
@@ -114,8 +118,6 @@ export function useAuthProvider() {
   return sdk.Auth;
 }
 
-const ProviderElement = wrap<PontProvider, ProviderProps>("pont-provider");
-
 /**
  * Configures the SDK, and publishes the session to React.
  *
@@ -153,19 +155,8 @@ export const Provider = forwardRef<PontProvider, ProviderProps>(
   },
 );
 
-export const Preview = wrap<PontPreview, PreviewProps>("pont-preview");
-export const Layout = wrap<PontLayout, LayoutProps>("pont-layout");
-export const Signin = wrap<PontSignIn, SignInProps>("pont-signin");
-export const Signup = wrap<PontSignUp, SignUpProps>("pont-signup");
-export const AccountSettings = wrap<PontAccountSettings, AccountSettingsProps>("pont-account-settings");
 
-export const MemberManagement = wrap<PontMemberManagement, MemberManagementProps>("pont-member-management");
 
-export const NavUser = wrap<PontNavUser, NavUserProps>("pont-nav-user");
-export const AccountInfo = wrap<PontAccountInfo, AccountInfoProps>("pont-account-info");
-export const LocationInfo = wrap<PontLocationInfo, LocationInfoProps>("pont-location-info");
-export const UrlsInfo = wrap<PontUrlsInfo, UrlsInfoProps>("pont-urls-info");
-export const PersonalInfo = wrap<PontPersonalInfo, PersonalInfoProps>("pont-personal-info");
 
 /**
  * `<SignedIn>` and `<SignedOut>` are React components rather than wrappers over

@@ -44,6 +44,13 @@ jobs:
       - name: Test
         run: npm test
 
+      # The wrappers are generated from core's custom-elements.json. This fails
+      # when the checked-in output no longer matches the installed core — which
+      # is how a renamed or removed element gets noticed, rather than by a
+      # binding that still compiles and mounts a tag nothing defines.
+      - name: Generated bindings are current
+        run: npm run gen:check
+
       - name: Build
         run: npm run build
 

@@ -1,0 +1,17 @@
+{
+  "name": "@pontive/pontkit-gen-wrappers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Generates the framework wrappers from @pontive/pontkit-core's custom-elements.json.",
+  "type": "module",
+  "bin": {
+    "gen-wrappers": "./src/index.mjs"
+  },
+  "scripts": {
+    "gen": "node src/index.mjs",
+    "gen:check": "node src/index.mjs --check"
+  },
+  "devDependencies": {
+    "@pontive/pontkit-core": "1.1.1"
+  }
+}

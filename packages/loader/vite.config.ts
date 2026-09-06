@@ -1,8 +1,17 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 import dts from "vite-plugin-dts";
+import { coreElementsVersion } from "./scripts/core-elements-version.mjs";
 
 export default defineConfig({
+  define: {
+    // The exact @pontive/pontkit-core release this build loads from the CDN,
+    // read from the installed dev dependency. Without this the constant reaches
+    // the shipped bundle as a bare identifier and throws ReferenceError on
+    // import — which is what happened when the per-package configs were split
+    // out of the old root one and this was left behind.
+    __CORE_ELEMENTS_VERSION__: JSON.stringify(coreElementsVersion()),
+  },
   build: {
     lib: {
       entry: { index: resolve(__dirname, "src/index.ts") },
