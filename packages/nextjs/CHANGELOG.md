@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.1](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.0.0...pontkit-nextjs-v1.0.1) (2026-09-06)
+
+
+### Bug Fixes
+
+* add vue ([ae570d9](https://github.com/revotech-group/pontkit/commit/ae570d93f867a3ad68b2731e18c3bee4891a8cc9))
+* build error ([8f051ca](https://github.com/revotech-group/pontkit/commit/8f051cad64fc4f2c21271dc87b5e53fec1b54b8a))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-react bumped from ^1.0.0 to ^1.0.1
+
 ## 1.0.0 (2026-09-06)
 
 
