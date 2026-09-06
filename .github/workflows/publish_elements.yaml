@@ -1,4 +1,4 @@
-name: Publish @pontive/pontkit-react sdk
+name: Publish PontKit packages
 
 on:
   push:
@@ -52,8 +52,10 @@ jobs:
     runs-on: ubuntu-latest-m
     needs: build
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      # Manifest mode sets `releases_created` (plural) — one release per
+      # package in release-please-config.json. The singular `release_created`
+      # is only set in the old single-package mode and is always empty here.
+      releases_created: ${{ steps.release.outputs.releases_created }}
     steps:
       # GH_PAT, not GITHUB_TOKEN — same as the Go services. GitHub suppresses
       # workflow runs for pushes made with GITHUB_TOKEN, so a release PR merged
@@ -64,7 +66,12 @@ jobs:
         id: release
         with:
           token: ${{ secrets.GH_PAT }}
-          release-type: node
+          # Manifest mode: the three workspace packages, their versions and
+          # their lockstep grouping all live in release-please-config.json and
+          # .release-please-manifest.json. No release-type here — the root
+          # package.json is private and is never released on its own.
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
 
       # release-please gates every release behind a "chore(main): release X.Y.Z"
       # PR carrying the version bump and changelog, and merging that PR is what
@@ -107,7 +114,7 @@ jobs:
     # Compared against the literal string, not just truthiness: GitHub coerces
     # any non-empty string to true, so an output of 'false' would run this job
     # on every push to main and try to publish a version already on npm.
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    if: ${{ needs.release-please.outputs.releases_created == 'true' }}
     runs-on: ubuntu-latest-m
     steps:
       - uses: actions/checkout@v5
@@ -129,7 +136,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      # --workspaces: the root package is private and unpublishable, so the
+      # three workspace packages are the publish targets. Their inter-package
+      # dependency ranges were rewritten to the released version by the
+      # node-workspace plugin in the release PR this run is building from.
       - name: Publish to npm
-        run: npm publish --access public
+        run: npm publish --workspaces --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

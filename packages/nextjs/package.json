@@ -1,6 +1,6 @@
 {
   "name": "@pontive/pontkit-nextjs",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "license": "MIT",
   "description": "The React bindings plus the server-side auth proxy for Next.js.",
   "type": "module",
@@ -37,6 +37,6 @@
     "react-dom": "^18 || ^19"
   },
   "dependencies": {
-    "@pontive/pontkit-react": "*"
+    "@pontive/pontkit-react": "^1.0.0"
   }
 }
