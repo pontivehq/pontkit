@@ -10,7 +10,8 @@
   "packages": {
     "packages/loader": {},
     "packages/react": {},
-    "packages/nextjs": {}
+    "packages/nextjs": {},
+    "packages/vue": {}
   },
   "plugins": [
     {
@@ -19,7 +20,8 @@
       "components": [
         "@pontive/pontkit-loader",
         "@pontive/pontkit-react",
-        "@pontive/pontkit-nextjs"
+        "@pontive/pontkit-nextjs",
+        "@pontive/pontkit-vue"
       ],
       "merge": false
     },

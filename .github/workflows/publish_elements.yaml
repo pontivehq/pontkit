@@ -73,8 +73,9 @@ jobs:
         id: release
         with:
           token: ${{ secrets.GH_PAT }}
-          # Manifest mode: the three workspace packages, their versions and
-          # their lockstep grouping all live in release-please-config.json and
+          # Manifest mode: the four published workspace packages, their
+          # versions and their lockstep grouping all live in
+          # release-please-config.json and
           # .release-please-manifest.json. No release-type here — the root
           # package.json is private and is never released on its own.
           config-file: release-please-config.json
@@ -143,11 +144,30 @@ jobs:
       - name: Build
         run: npm run build
 
-      # --workspaces: the root package is private and unpublishable, so the
-      # three workspace packages are the publish targets. Their inter-package
+      # One publish per workspace rather than `npm publish --workspaces`, which
+      # aborts the whole job the moment any one package's version is already on
+      # the registry — and does so AFTER publishing the ones ahead of it in the
+      # order, leaving a red run over a release that actually went out. That is
+      # not hypothetical: packages/vue sat outside release-please, so its
+      # version never moved and every run tried to republish 1.0.0 over itself.
+      # It is inside the linked-versions group now, but skipping what is
+      # already published keeps a future unmanaged package from doing it again.
+      #
+      # The root package is private and unpublishable, as is tools/*; the
+      # `.private != true` filter is what leaves them out. Inter-package
       # dependency ranges were rewritten to the released version by the
       # node-workspace plugin in the release PR this run is building from.
       - name: Publish to npm
-        run: npm publish --workspaces --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          npm query '.workspace' > /tmp/workspaces.json
+          while read -r name version; do
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "$name@$version is already on the registry - skipping."
+              continue
+            fi
+            echo "Publishing $name@$version"
+            npm publish -w "$name" --access public
+          done < <(jq -r '.[] | select(.private != true) | "\(.name) \(.version)"' /tmp/workspaces.json)
