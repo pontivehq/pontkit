@@ -1,5 +1,7 @@
 # Changelog
 
+## [1.0.3](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.0.2...pontkit-loader-v1.0.3) (2026-09-06)
+
 ## [1.0.2](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.0.1...pontkit-loader-v1.0.2) (2026-09-06)
 
 
