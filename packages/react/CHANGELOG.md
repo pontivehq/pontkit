@@ -1,0 +1,9 @@
+# Changelog
+
+## 1.0.0 (2026-09-06)
+
+
+### Bug Fixes
+
+* add pontkir-loader, pontkit-react and pontkit-nextjs ([e0009e1](https://github.com/revotech-group/pontkit/commit/e0009e18eee64b1ff9e5d812b954d878d9ebcbba))
+* deploy ([2cc5a92](https://github.com/revotech-group/pontkit/commit/2cc5a929c2c814337dfd0012c30b65933ce3e3e6))
