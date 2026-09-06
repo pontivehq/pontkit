@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.10.7](https://github.com/revotech-group/pontkit/compare/v2.10.6...v2.10.7) (2026-09-06)
+
+
+### Bug Fixes
+
+* add pontkir-loader, pontkit-react and pontkit-nextjs ([e0009e1](https://github.com/revotech-group/pontkit/commit/e0009e18eee64b1ff9e5d812b954d878d9ebcbba))
+* runtime-config read, SRI loading ([fc17439](https://github.com/revotech-group/pontkit/commit/fc17439d96b403636ac61a8565bc2e5aa75ee008))
+
 ## [2.10.6](https://github.com/revotech-group/saasbase-elements/compare/v2.10.5...v2.10.6) (2026-09-04)
 
 
