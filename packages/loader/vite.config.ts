@@ -14,7 +14,12 @@ export default defineConfig({
   },
   build: {
     lib: {
-      entry: { index: resolve(__dirname, "src/index.ts") },
+      entry: {
+        index: resolve(__dirname, "src/index.ts"),
+        // The auth proxy, as its own subpath: a Vite config imports it at
+        // build time and should not pull the CDN loader in with it.
+        proxy: resolve(__dirname, "src/proxy/index.ts"),
+      },
       formats: ["es", "cjs"],
       fileName: (format, name) => `${name}.${format === "es" ? "js" : "cjs"}`,
     },

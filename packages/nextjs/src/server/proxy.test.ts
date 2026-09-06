@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
 import { createAuthProxy } from "./proxy";
-import { viteAuthProxy } from "./vite";
 import { authProxyRewrites } from "./next";
 
 // A proxy is judged by what it leaves alone.
@@ -262,25 +261,8 @@ describe("configuration", () => {
   });
 });
 
-describe("the config generators agree with the handler", () => {
-  it("vite proxies the same prefixes, and changes the origin", () => {
-    const proxy = viteAuthProxy({ authHost: AUTH_HOST });
+describe("the next.js rewrites agree with the handler", () => {
 
-    expect(Object.keys(proxy)).toEqual(["/__auth/auth/v1", "/__auth/oauth2"]);
-
-    for (const entry of Object.values(proxy)) {
-      expect(entry.target).toBe(`https://${AUTH_HOST}`);
-      expect(entry.changeOrigin).toBe(true);
-      expect(entry.rewrite("/__auth/oauth2/token")).toBe("/oauth2/token");
-    }
-  });
-
-  it("vite mounted at the root rewrites nothing", () => {
-    const proxy = viteAuthProxy({ authHost: AUTH_HOST, basePath: "/" });
-
-    expect(Object.keys(proxy)).toEqual(["/auth/v1", "/oauth2"]);
-    expect(Object.values(proxy)[0].rewrite("/oauth2/token")).toBe("/oauth2/token");
-  });
 
   it("next rewrites map the base path onto the auth origin", () => {
     expect(authProxyRewrites({ authHost: AUTH_HOST })).toEqual([

@@ -5,7 +5,7 @@ import {
   authOrigin,
   isUnder,
   normaliseBasePath,
-} from "./target";
+} from "@pontive/pontkit-loader/proxy";
 
 export interface AuthProxyOptions {
   /**

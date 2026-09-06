@@ -3,7 +3,7 @@ import {
   DEFAULT_FORWARDED_PATHS,
   authOrigin,
   normaliseBasePath,
-} from "./target";
+} from "@pontive/pontkit-loader/proxy";
 
 export interface NextRewrite {
   source: string;

@@ -17,6 +17,13 @@ import { ensureCoreSdkLoaded } from "@pontive/pontkit-loader";
 import { wrap } from "./wrap";
 import type { PontProvider } from "@pontive/pontkit-core";
 
+// Re-exported for consumers. A host constructing the `env` object needs
+// EnvConfig, and useAuthState returns AuthState — without these the only way to
+// name either type is to install @pontive/pontkit-core, which is exactly what
+// this package exists to avoid: core is fetched from the CDN at a release the
+// platform picks, not installed and bundled by the app.
+export type { EnvConfig, AuthState } from "@pontive/pontkit-core";
+
 // The element wrappers, generated from core's custom-elements.json by
 // tools/gen-wrappers. `npm run gen` rewrites it; `npm run gen -- --check`
 // fails when it has drifted from the installed core.
