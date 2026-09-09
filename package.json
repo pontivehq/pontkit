@@ -15,7 +15,7 @@
     "gen:check": "npm run gen:check -w @pontive/pontkit-gen-wrappers"
   },
   "devDependencies": {
-    "@pontive/pontkit-core": "1.1.1",
+    "@pontive/pontkit-core": "1.1.4",
     "@types/node": "^24.0.0",
     "typescript": "^5.8.3",
     "vite": "^7.2.6",
