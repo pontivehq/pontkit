@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.0.4](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.0.3...pontkit-react-v1.0.4) (2026-09-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* `NavUser` and `NavUserProps` are gone from @pontive/pontkit-react, @pontive/pontkit-nextjs and @pontive/pontkit-vue — import `AccountMenu` and `AccountMenuProps`. The `accountSettingsPath` prop is unchanged.
+
+### Code Refactoring
+
+* rename the NavUser binding to AccountMenu ([#79](https://github.com/revotech-group/pontkit/issues/79)) ([fd6af83](https://github.com/revotech-group/pontkit/commit/fd6af83e3dcaefa77ef79c761f79156f22114381))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.0.3 to ^1.0.4
+
 ## [1.0.3](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.0.2...pontkit-react-v1.0.3) (2026-09-06)
 
 
