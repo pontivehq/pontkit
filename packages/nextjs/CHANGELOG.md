@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.4](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.0.3...pontkit-nextjs-v1.0.4) (2026-09-09)
+
+
+### Miscellaneous Chores
+
+* **pontkit-nextjs:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.0.3 to ^1.0.4
+    * @pontive/pontkit-react bumped from ^1.0.3 to ^1.0.4
+
 ## [1.0.3](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.0.2...pontkit-nextjs-v1.0.3) (2026-09-06)
 
 
