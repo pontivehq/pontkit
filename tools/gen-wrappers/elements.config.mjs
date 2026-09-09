@@ -22,7 +22,7 @@ export const WRAPPED = [
   { tag: "pont-signup", name: "Signup", props: "SignUpProps" },
   { tag: "pont-account-settings", name: "AccountSettings", props: "AccountSettingsProps" },
   { tag: "pont-member-management", name: "MemberManagement", props: "MemberManagementProps" },
-  { tag: "pont-nav-user", name: "NavUser", props: "NavUserProps" },
+  { tag: "pont-account-menu", name: "AccountMenu", props: "AccountMenuProps" },
   { tag: "pont-account-info", name: "AccountInfo", props: "AccountInfoProps" },
   { tag: "pont-location-info", name: "LocationInfo", props: "LocationInfoProps" },
   { tag: "pont-urls-info", name: "UrlsInfo", props: "UrlsInfoProps" },

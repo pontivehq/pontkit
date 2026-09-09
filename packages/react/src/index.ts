@@ -8,7 +8,7 @@ import {
   SignInProps,
   SignUpProps,
   UrlsInfoProps,
-  NavUserProps,
+  AccountMenuProps,
   AccountSettingsProps,
   MemberManagementProps,
 } from "./types";
@@ -34,7 +34,7 @@ export {
   Signup,
   AccountSettings,
   MemberManagement,
-  NavUser,
+  AccountMenu,
   AccountInfo,
   LocationInfo,
   UrlsInfo,

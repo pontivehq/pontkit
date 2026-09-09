@@ -55,7 +55,7 @@ export interface SignInProps extends WithChildren {}
 
 export interface SignUpProps extends WithChildren {}
 
-export interface NavUserProps extends WithChildren {
+export interface AccountMenuProps extends WithChildren {
   accountSettingsPath?: string;
   menuItems?: MenuItem[];
 }
