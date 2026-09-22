@@ -43,7 +43,7 @@ describe("which requests are carried", () => {
       "/__auth/auth/v1/apps/app_1/branding.css",
       "/__auth/oauth2/token",
       "/__auth/oauth2/userinfo",
-      "/__auth/oauth2/end_session",
+      "/__auth/oauth2/logout",
     ]) {
       expect(proxy.handles(new Request(`${APP}${path}`)), path).toBe(true);
     }
@@ -82,10 +82,10 @@ describe("what reaches the auth server", () => {
   it("strips the base path and keeps the query", async () => {
     const { fetch, sent } = upstream();
 
-    await proxyTo(fetch).forward(new Request(`${APP}/__auth/oauth2/end_session?client_id=app_1`));
+    await proxyTo(fetch).forward(new Request(`${APP}/__auth/oauth2/logout?client_id=app_1`));
 
     expect(sent[0].url.href).toBe(
-      `https://${AUTH_HOST}/oauth2/end_session?client_id=app_1`,
+      `https://${AUTH_HOST}/oauth2/logout?client_id=app_1`,
     );
   });
 
@@ -217,7 +217,7 @@ describe("what reaches the browser", () => {
     );
 
     const response = await proxyTo(fetch).forward(
-      new Request(`${APP}/__auth/oauth2/end_session`),
+      new Request(`${APP}/__auth/oauth2/logout`),
     );
 
     expect(response.status).toBe(302);

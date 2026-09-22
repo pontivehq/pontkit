@@ -19,7 +19,7 @@
  * `SameSite=Lax`.
  *
  * Everything else on the auth server is a top-level navigation — `/authorize`,
- * the hosted sign-in page, `/end_session` as a redirect — and a `Lax` cookie is
+ * the hosted sign-in page, `/logout` as a redirect — and a `Lax` cookie is
  * sent on those already, whatever origin they are served from. Proxying them
  * would not help, and it would break: the authorization server builds those
  * URLs absolute, on its own hostname, so the browser leaves the proxy at the

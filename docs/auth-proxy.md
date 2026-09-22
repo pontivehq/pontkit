@@ -137,7 +137,7 @@ persist:
 ## What is deliberately not proxied
 
 Only the endpoints the browser calls with `fetch`. `/authorize`, the hosted
-sign-in page and a redirect-mode `/end_session` are top-level navigations, and a
+sign-in page and a redirect-mode `/logout` are top-level navigations, and a
 `SameSite=Lax` cookie is sent on those from any origin — so proxying them buys
 nothing, and would break: the authorization server builds those URLs on its own
 hostname, so the browser leaves the proxy at the first redirect regardless.
