@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.4](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.0.4...pontkit-nextjs-v1.0.4) (2026-09-22)
+
+
+### Bug Fixes
+
+* update ([#83](https://github.com/revotech-group/pontkit/issues/83)) ([2a0c600](https://github.com/revotech-group/pontkit/commit/2a0c600e7795ef50dddda183ddff90586680867a))
+
 ## [1.0.4](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.0.3...pontkit-nextjs-v1.0.4) (2026-09-09)
 
 
