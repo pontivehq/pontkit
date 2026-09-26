@@ -332,6 +332,13 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
       const stored = await readStored(cookies);
       if (!stored) return unchanged(null);
 
+      // The SDK's own routes manage the session themselves. Refreshing ahead of
+      // them only spends a refresh token that sign-out is about to discard, and
+      // puts a second session cookie on the response it clears.
+      if (new URL(request.url).pathname.startsWith(`${cfg.basePath}/`)) {
+        return unchanged(Date.now() < stored.expiresAt ? publicSession(stored) : null);
+      }
+
       if (Date.now() < stored.expiresAt - cfg.refreshSkewSeconds * 1000) return unchanged(publicSession(stored));
 
       const signOutNow = (): RefreshOutcome => {
