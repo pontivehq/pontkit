@@ -37,6 +37,12 @@ jobs:
             npm install
           fi
 
+      # Every package is released at one version. This fails on anything that
+      # would let one drift: differing versions, a release-as pin, a package
+      # outside the linked group. See scripts/check-lockstep.mjs.
+      - name: Packages are in lockstep
+        run: npm run check:lockstep
+
       # Runs from source, ahead of the build, so a broken proxy or a stripped
       # bundler directive fails here rather than after a full library build.
       # The publish job is gated on this one through release-please, so nothing

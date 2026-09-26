@@ -16,7 +16,8 @@
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "gen": "npm run gen -w @pontive/pontkit-gen-wrappers",
-    "gen:check": "npm run gen:check -w @pontive/pontkit-gen-wrappers"
+    "gen:check": "npm run gen:check -w @pontive/pontkit-gen-wrappers",
+    "check:lockstep": "node scripts/check-lockstep.mjs"
   },
   "devDependencies": {
     "@pontive/pontkit-core": "1.1.4",
