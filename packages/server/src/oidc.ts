@@ -187,30 +187,34 @@ export function refreshTokens(client: ClientCredentials, fetchImpl: Fetch, refre
 }
 
 /**
- * Verifies an id_token's signature, issuer, audience and nonce. A key the
- * cached set does not know refetches the set once, which is how a key rotation
- * at the issuer is picked up without waiting out the cache.
+ * Verifies a JWT the issuer signed for this app: signature, issuer, audience
+ * and expiry. A key the cached set does not know refetches the set once, which
+ * is how a key rotation at the issuer is picked up without waiting out the
+ * cache.
  */
+export async function verifyJwt(client: ClientCredentials, fetchImpl: Fetch, token: string): Promise<JWTPayload> {
+  const disc = await discover(client.issuer, fetchImpl);
+  const options = { issuer: disc.issuer, audience: client.clientId };
+
+  try {
+    return (await jwtVerify(token, await jwks(disc.jwks_uri, fetchImpl, false), options)).payload;
+  } catch (err) {
+    if ((err as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") throw err;
+    return (await jwtVerify(token, await jwks(disc.jwks_uri, fetchImpl, true), options)).payload;
+  }
+}
+
+/** Verifies an id_token as verifyJwt does, plus the nonce of the sign-in it answers. */
 export async function verifyIdToken(
   client: ClientCredentials,
   fetchImpl: Fetch,
   idToken: string,
   nonce: string,
 ): Promise<JWTPayload> {
-  const disc = await discover(client.issuer, fetchImpl);
-  const options = { issuer: disc.issuer, audience: client.clientId };
+  const payload = await verifyJwt(client, fetchImpl, idToken);
+  if (payload.nonce !== nonce) throw new Error("id_token nonce does not match the sign-in request");
 
-  let result;
-  try {
-    result = await jwtVerify(idToken, await jwks(disc.jwks_uri, fetchImpl, false), options);
-  } catch (err) {
-    if ((err as { code?: string }).code !== "ERR_JWKS_NO_MATCHING_KEY") throw err;
-    result = await jwtVerify(idToken, await jwks(disc.jwks_uri, fetchImpl, true), options);
-  }
-
-  if (result.payload.nonce !== nonce) throw new Error("id_token nonce does not match the sign-in request");
-
-  return result.payload;
+  return payload;
 }
 
 /** RP-initiated logout (OIDC RP-Initiated Logout 1.0), or null when the issuer offers none. */

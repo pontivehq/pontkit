@@ -1,0 +1,97 @@
+import type { JWTPayload } from "jose";
+
+import type { ResolvedConfig } from "./config";
+import { parseCookies } from "./cookies";
+import { verifyJwt, type ClientCredentials } from "./oidc";
+import type { RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
+
+/**
+ * Server-side sessions for an app whose browser holds the session: a regular
+ * app, or a public oauth app, on the browser SDK.
+ *
+ * The browser SDK signs the user in and is the only thing that ever spends the
+ * refresh token. The auth server, reached through the auth proxy on this app's
+ * origin, keeps an HttpOnly cookie holding the current access token. The server
+ * reads and verifies that cookie, and nothing more — so there is exactly one
+ * refresher per session, and rotation never sees a token spent twice.
+ *
+ * When a page navigation arrives with no live access token but with the
+ * session marker, the access token has lapsed while the user is still signed
+ * in (the tab was closed, or idle past its refresh). The browser is sent
+ * through the auth server's session handshake, which renews the cookies and
+ * brings it straight back.
+ */
+
+/** The access token, written by the auth server wherever it writes the refresh cookie. */
+export const ACCESS_COOKIE = "__Host-pontive_access";
+/** The readable marker: the browser holds a refresh token. */
+export const SESSION_HINT_COOKIE = "__Secure-pontive_session_state";
+
+function userFrom(claims: JWTPayload): SessionUser {
+  const str = (key: string) => (typeof claims[key] === "string" ? (claims[key] as string) : undefined);
+
+  return {
+    id: claims.sub ?? "",
+    email: str("email"),
+    name: str("name") ?? str("email"),
+    username: str("preferred_username"),
+    picture: str("picture"),
+    emailVerified: claims.email_verified === true,
+  };
+}
+
+export function createBrowserAuth(cfg: ResolvedConfig): ServerAuth {
+  const client: ClientCredentials = { issuer: cfg.issuer, clientId: cfg.clientId };
+
+  async function read(cookieHeader: string | null | undefined): Promise<Session | null> {
+    const token = parseCookies(cookieHeader).get(ACCESS_COOKIE);
+    if (!token) return null;
+
+    let claims: JWTPayload;
+    try {
+      claims = await verifyJwt(client, cfg.fetch, token);
+    } catch (err) {
+      // An expired token is the ordinary case — the handshake renews it — and
+      // not worth a warning. Anything else is.
+      if ((err as { code?: string }).code !== "ERR_JWT_EXPIRED") {
+        cfg.logger.warn("[pontive] access token cookie refused:", err instanceof Error ? err.message : String(err));
+      }
+
+      return null;
+    }
+
+    return {
+      user: userFrom(claims),
+      accessToken: token,
+      expiresAt: (claims.exp ?? 0) * 1000,
+      sessionId: typeof claims.sid === "string" ? claims.sid : undefined,
+    };
+  }
+
+  return {
+    // Sign-in and sign-out belong to the browser SDK's widgets in this mode.
+    async handle() {
+      return null;
+    },
+
+    getSession: read,
+
+    async refresh(request) {
+      const cookieHeader = request.headers.get("cookie");
+      const session = await read(cookieHeader);
+      const outcome: RefreshOutcome = { session, setCookies: [], cookieHeader: cookieHeader ?? "" };
+
+      if (session || !parseCookies(cookieHeader).has(SESSION_HINT_COOKIE)) return outcome;
+
+      // Signed in, but the access token has lapsed. Never refreshed here: the
+      // browser goes through the handshake, so the browser stays the only
+      // thing that spends the refresh token.
+      const url = new URL(request.url);
+      const handshake = new URL(`${cfg.authPath}/oauth2/session`, url.origin);
+      handshake.searchParams.set("client_id", cfg.clientId);
+      handshake.searchParams.set("return_to", url.pathname + url.search);
+
+      return { ...outcome, handshake: handshake.pathname + handshake.search };
+    },
+  };
+}

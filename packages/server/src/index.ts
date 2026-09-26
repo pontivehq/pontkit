@@ -8,5 +8,6 @@
  * directly in anything else that speaks Request and Response.
  */
 export { createServerAuth } from "./server-auth";
+export { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";
 export type { RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
 export type { ServerAuthConfig } from "./config";

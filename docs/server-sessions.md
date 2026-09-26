@@ -1,15 +1,55 @@
 # Server-side sessions
 
 For an app whose server needs to know who is signed in, or call APIs as them:
-server components, route handlers, server actions. The SDK signs the user in,
-keeps the session in an encrypted cookie, and keeps its access token current.
-Your code asks for the session and gets one.
+server components, route handlers, server actions. Your code asks for the
+session and gets one; the SDK decides how it is kept, from one thing — whether
+you give it a client secret.
 
-This is for an app registered in **oauth mode as a confidential client**: its
-code exchange and refreshes run on its server, which holds a client secret.
-(A regular app's widgets sign in from the browser and need none of this.)
+| Your app | Configure | Who signs in and refreshes | What the server reads |
+| --- | --- | --- | --- |
+| Regular app (embedded widgets), or public oauth app | no client secret | the browser SDK | the access token cookie the auth server keeps current |
+| Confidential oauth app | `clientSecret` + `sessionSecret` | the SDK, on your server | an encrypted session cookie it keeps |
 
-## Next.js
+Either way `auth()` returns the same session, and either way exactly one thing
+spends the refresh token, so refresh-token rotation never signs anyone out.
+
+## Browser-SDK apps
+
+The widgets sign the user in and the browser refreshes, as they always have.
+What this adds is the server's view of that session. It needs the auth proxy
+(see [auth-proxy.md](auth-proxy.md)): through it the auth server's cookies are
+first-party on your origin, including an HttpOnly `__Host-pontive_access`
+holding the current access token.
+
+```ts
+// lib/pontive.ts
+import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
+
+export const pontive = pontiveAuth({
+  issuer: process.env.PONTIVE_ISSUER!,       // your auth domain
+  clientId: process.env.PONTIVE_CLIENT_ID!,  // the app's id
+  // authPath: "/__auth",                    // where the auth proxy is mounted
+});
+```
+
+```ts
+// proxy.ts (middleware.ts before Next 16)
+import type { NextRequest } from "next/server";
+import { pontive } from "@/lib/pontive";
+
+export function proxy(req: NextRequest) {
+  return pontive.middleware(req);
+}
+```
+
+`pontive.auth()` then verifies the access token cookie and returns the user and
+token. The middleware never refreshes: when a signed-in user loads a page after
+the access token has lapsed (they came back to a closed tab, say), it sends the
+browser through the auth server's session handshake, which renews the cookies
+and returns straight to the page. Fetches and client-side navigations are never
+redirected; the browser SDK renews the token for those on its own.
+
+## Confidential oauth apps
 
 ```ts
 // lib/pontive.ts
@@ -56,7 +96,7 @@ Register `https://<your origin>/api/auth/callback` as a redirect URI and
 `https://<your origin>/login` as a post-logout redirect URI on the app. Sign-in
 starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
 
-## What it handles for you
+## What the confidential mode handles for you
 
 - **Refresh.** The middleware refreshes the access token shortly before it
   expires, before anything renders, and hands the refreshed session to the page
