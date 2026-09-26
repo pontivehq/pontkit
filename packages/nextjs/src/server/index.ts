@@ -26,3 +26,7 @@ export { authProxyRewrites } from "./next";
 export type { AuthProxyRewritesOptions, NextRewrite } from "./next";
 
 export { DEFAULT_BASE_PATH, DEFAULT_FORWARDED_PATHS } from "@pontive/pontkit-loader/proxy";
+
+// Server-side sessions: sign-in routes, auth() and a refreshing middleware.
+export { pontiveAuth } from "./auth";
+export type { MiddlewareDecision, PontiveAuth, ServerAuthConfig, Session, SessionUser } from "./auth";

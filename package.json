@@ -4,7 +4,11 @@
   "description": "PontKit framework bindings: the CDN loader and the per-framework wrappers over @pontive/pontkit-core.",
   "type": "module",
   "workspaces": [
-    "packages/*",
+    "packages/loader",
+    "packages/server",
+    "packages/react",
+    "packages/nextjs",
+    "packages/vue",
     "tools/*"
   ],
   "scripts": {
