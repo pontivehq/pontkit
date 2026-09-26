@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.1](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.2.0...pontkit-nextjs-v1.2.1) (2026-09-26)
+
+
+### Bug Fixes
+
+* the handshake redirect works in a real Next.js middleware ([#94](https://github.com/revotech-group/pontkit/issues/94)) ([6830b08](https://github.com/revotech-group/pontkit/commit/6830b08f74ef9789ffefccbcc0e0cf10e7594e17))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.2.0 to ^1.2.1
+    * @pontive/pontkit-react bumped from ^1.2.0 to ^1.2.1
+    * @pontive/pontkit-server bumped from ^1.2.0 to ^1.2.1
+
 ## [1.2.0](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.1.1...pontkit-nextjs-v1.2.0) (2026-09-26)
 
 
