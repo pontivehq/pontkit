@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.0](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.1.1...pontkit-nextjs-v1.2.0) (2026-09-26)
+
+
+### Features
+
+* server-side sessions for browser-SDK apps ([#92](https://github.com/revotech-group/pontkit/issues/92)) ([4189f74](https://github.com/revotech-group/pontkit/commit/4189f74fb229310d3694c35a977db6aca37a581f))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.1.1 to ^1.2.0
+    * @pontive/pontkit-react bumped from ^1.1.1 to ^1.2.0
+    * @pontive/pontkit-server bumped from ^1.1.1 to ^1.2.0
+
 ## [1.1.1](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.1.0...pontkit-nextjs-v1.1.1) (2026-09-26)
 
 
