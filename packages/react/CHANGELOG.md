@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.1.1...pontkit-react-v1.2.0) (2026-09-26)
+
+
+### Miscellaneous Chores
+
+* **pontkit-react:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.1.1 to ^1.2.0
+
 ## [1.1.1](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.1.0...pontkit-react-v1.1.1) (2026-09-26)
 
 

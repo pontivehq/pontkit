@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.1.1...pontkit-server-v1.2.0) (2026-09-26)
+
+
+### Features
+
+* server-side sessions for browser-SDK apps ([#92](https://github.com/revotech-group/pontkit/issues/92)) ([4189f74](https://github.com/revotech-group/pontkit/commit/4189f74fb229310d3694c35a977db6aca37a581f))
+
 ## [1.1.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.1.0...pontkit-server-v1.1.1) (2026-09-26)
 
 
