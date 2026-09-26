@@ -270,6 +270,17 @@ describe("refresh", () => {
     expect(issuer.refreshCalls).toBe(2);
   });
 
+  it("leaves its own routes alone, so sign-out does not spend a refresh first", async () => {
+    issuer.accessTtl = 30; // due for refresh
+    const jar = new Jar();
+    await signIn(jar);
+
+    const out = await auth.refresh(request("/api/auth/logout", jar, "POST"));
+    expect(issuer.refreshCalls).toBe(0);
+    expect(out.setCookies).toEqual([]);
+    expect(out.session?.accessToken).toBe("at_1");
+  });
+
   it("stores the rotated refresh token, so the next refresh spends the new one", async () => {
     issuer.accessTtl = 30;
     const jar = new Jar();
