@@ -114,7 +114,10 @@ export function pontiveAuth(config: ServerAuthConfig): PontiveAuth {
       if (outcome.handshake && isPageNavigation(request)) {
         return new Response(null, {
           status: 302,
-          headers: { location: outcome.handshake, "cache-control": "no-store" },
+          // Absolute: Next parses a middleware redirect's Location as a URL and
+          // refuses a bare path. It relativizes it again on the way out, so the
+          // browser still gets a path on the origin it asked.
+          headers: { location: new URL(outcome.handshake, request.url).toString(), "cache-control": "no-store" },
         });
       }
 
