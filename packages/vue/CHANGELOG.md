@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.4](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.0.4...pontkit-vue-v1.0.4) (2026-09-22)
+
+
+### Miscellaneous Chores
+
+* **pontkit-vue:** Synchronize pontkit versions
+
 ## [1.0.4](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.0.1...pontkit-vue-v1.0.4) (2026-09-09)
 
 

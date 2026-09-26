@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.4](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.0.4...pontkit-react-v1.0.4) (2026-09-22)
+
+
+### Miscellaneous Chores
+
+* **pontkit-react:** Synchronize pontkit versions
+
 ## [1.0.4](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.0.3...pontkit-react-v1.0.4) (2026-09-09)
 
 
