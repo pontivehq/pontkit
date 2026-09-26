@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.1.0...pontkit-server-v1.1.1) (2026-09-26)
+
+
+### Bug Fixes
+
+* the session middleware leaves the SDK's own routes alone ([#90](https://github.com/revotech-group/pontkit/issues/90)) ([05520e4](https://github.com/revotech-group/pontkit/commit/05520e46d083fbe700424fb0709c5ef6534524c5))
+
 ## [1.1.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.0.4...pontkit-server-v1.1.0) (2026-09-26)
 
 
