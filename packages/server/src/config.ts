@@ -1,9 +1,18 @@
 /**
  * What an app tells the SDK, and the defaults for everything it doesn't.
  *
- * Only the first five matter in practice. Everything else exists for the rare
- * app that must differ, and its default is the decision the SDK makes for
- * everyone else.
+ * Whether `clientSecret` is set picks the mode, and nothing else does:
+ *
+ * - **With a secret** (a confidential oauth app): the server holds the whole
+ *   session in a sealed cookie, signs users in through its own routes, and
+ *   refreshes in middleware. Needs `sessionSecret`.
+ * - **Without one** (a regular app, or a public oauth app): the browser SDK
+ *   signs users in and is the only thing that refreshes. The server reads the
+ *   access token cookie the auth server keeps current, through the auth proxy,
+ *   and sends a lapsed navigation through the auth server's session handshake.
+ *
+ * Everything beyond the first few fields exists for the rare app that must
+ * differ, and its default is the decision the SDK makes for everyone else.
  */
 export interface ServerAuthConfig {
   /** The Pontive auth domain, e.g. `https://acme.auth.us.pontive.com`. */
@@ -15,8 +24,12 @@ export interface ServerAuthConfig {
    * lets the app hold its refresh token on its server at all.
    */
   clientSecret?: string;
-  /** Encrypts the session cookie. At least 32 characters; rotating it signs everyone out. */
-  sessionSecret: string;
+  /**
+   * Encrypts the session cookie. At least 32 characters; rotating it signs
+   * everyone out. Required with a `clientSecret`; unused without one, where the
+   * server stores nothing.
+   */
+  sessionSecret?: string;
   /**
    * The app's public origin, e.g. `https://app.acme.com`. Set it for any
    * deployment behind a proxy or in a container, where the request's own URL
@@ -25,6 +38,12 @@ export interface ServerAuthConfig {
    * then the request URL.
    */
   baseUrl?: string;
+
+  /**
+   * Without a `clientSecret`: where the auth proxy serves the auth server on
+   * this app's origin. Default `/__auth`, the auth proxy's own default.
+   */
+  authPath?: string;
 
   /** Default `openid email profile offline_access`. */
   scopes?: string;
@@ -53,6 +72,9 @@ export interface ServerAuthConfig {
 }
 
 export interface ResolvedConfig {
+  /** `server`: a confidential app holding its own session. `browser`: the browser SDK's session, read. */
+  mode: "server" | "browser";
+  authPath: string;
   issuer: string;
   clientId: string;
   clientSecret?: string;
@@ -75,12 +97,15 @@ export interface ResolvedConfig {
 const SEVEN_DAYS = 7 * 24 * 60 * 60;
 
 export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
-  const required: (keyof ServerAuthConfig)[] = ["issuer", "clientId", "sessionSecret"];
+  const mode = config.clientSecret ? "server" : "browser";
+
+  const required: (keyof ServerAuthConfig)[] = ["issuer", "clientId"];
+  if (mode === "server") required.push("sessionSecret");
   for (const key of required) {
     if (!config[key]) throw new Error(`@pontive/pontkit-server: ${key} is required`);
   }
 
-  if (config.sessionSecret.length < 32) {
+  if (mode === "server" && config.sessionSecret!.length < 32) {
     throw new Error("@pontive/pontkit-server: sessionSecret must be at least 32 characters");
   }
 
@@ -93,10 +118,12 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
   }
 
   return {
+    mode,
+    authPath: (config.authPath ?? "/__auth").replace(/\/+$/, ""),
     issuer: config.issuer.replace(/\/+$/, ""),
     clientId: config.clientId,
     clientSecret: config.clientSecret || undefined,
-    sessionSecret: config.sessionSecret,
+    sessionSecret: config.sessionSecret ?? "",
     baseUrl: config.baseUrl ? new URL(config.baseUrl).origin : undefined,
     scopes: config.scopes ?? "openid email profile offline_access",
     basePath: (config.basePath ?? "/api/auth").replace(/\/+$/, ""),

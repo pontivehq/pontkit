@@ -69,6 +69,49 @@ describe("pontiveAuth().middleware", () => {
   });
 });
 
+describe("pontiveAuth().middleware in browser mode", () => {
+  const handshake = "/__auth/oauth2/session?client_id=app_1&return_to=%2Fprojects";
+
+  function navigation(headers: Record<string, string>): Request {
+    return new Request("https://app.example/projects", { headers });
+  }
+
+  beforeEach(() => {
+    outcome.value = { session: null, setCookies: [], cookieHeader: "", handshake };
+  });
+
+  it("sends a page navigation through the handshake, before the app decides", async () => {
+    const decide = vi.fn();
+    const res = await pontiveAuth(config).middleware(navigation({ "sec-fetch-mode": "navigate" }), decide);
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe(handshake);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Accept when the browser sends no fetch metadata", async () => {
+    const res = await pontiveAuth(config).middleware(navigation({ accept: "text/html,application/xhtml+xml" }));
+    expect(res.status).toBe(302);
+  });
+
+  it("lets a fetch, a client-side navigation or a prefetch through without a session", async () => {
+    const cases: Record<string, string>[] = [
+      { "sec-fetch-mode": "cors", accept: "application/json" },
+      { rsc: "1", "sec-fetch-mode": "cors" },
+      { "next-router-prefetch": "1", accept: "text/html" },
+    ];
+
+    for (const headers of cases) {
+      const decide = vi.fn(() => undefined);
+      const res = await pontiveAuth(config).middleware(navigation(headers), decide);
+
+      expect(res.status).not.toBe(302);
+      expect(decide).toHaveBeenCalledWith(null, expect.anything());
+    }
+  });
+});
+
 describe("pontiveAuth().handlers", () => {
   it("serves the SDK's routes and 404s the rest", async () => {
     const { GET } = pontiveAuth(config).handlers;

@@ -45,6 +45,23 @@ export interface PontiveAuth {
 }
 
 /**
+ * Whether a request is the browser loading a page, the one kind of request a
+ * redirect through the handshake can serve. A fetch, a form post or a Next
+ * client-side navigation (an RSC request) would receive the handshake's HTML
+ * redirect chain instead of what it asked for; those proceed without a session
+ * while the browser SDK renews the token on its own.
+ */
+function isPageNavigation(request: Request): boolean {
+  if (request.method !== "GET") return false;
+  if (request.headers.get("rsc") || request.headers.get("next-router-prefetch")) return false;
+
+  const mode = request.headers.get("sec-fetch-mode");
+  if (mode) return mode === "navigate";
+
+  return (request.headers.get("accept") ?? "").includes("text/html");
+}
+
+/**
  * Adds `Set-Cookie` values to a response. Some responses have immutable
  * headers — `Response.redirect()`'s, for one — so those are copied into one
  * that can take them. A NextResponse keeps its instructions (next, rewrite) in
@@ -91,6 +108,15 @@ export function pontiveAuth(config: ServerAuthConfig): PontiveAuth {
     async middleware(request, decide) {
       const { NextResponse } = await import("next/server");
       const outcome = await core.refresh(request);
+
+      // Browser mode: a signed-in page navigation whose access token lapsed
+      // goes through the auth server's handshake and comes straight back.
+      if (outcome.handshake && isPageNavigation(request)) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: outcome.handshake, "cache-control": "no-store" },
+        });
+      }
 
       let response = decide ? await decide(outcome.session, request) : undefined;
       if (!response) {

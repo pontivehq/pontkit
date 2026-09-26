@@ -1,0 +1,145 @@
+import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";
+import { resetOidcCaches } from "./oidc";
+import { createServerAuth, type ServerAuth } from "./server-auth";
+
+// Browser mode: no client secret. The browser SDK owns the session and is the
+// only refresher; the server reads the access token cookie and sends a lapsed
+// navigation through the handshake.
+
+const ISSUER = "https://acme.auth.example";
+const ORIGIN = "https://app.example";
+const CLIENT_ID = "app_1";
+
+let privateKey: CryptoKey;
+let publicJwk: JWK;
+
+beforeAll(async () => {
+  const pair = await generateKeyPair("RS256");
+  privateKey = pair.privateKey;
+  publicJwk = { ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
+});
+
+let tokenCalls: number;
+let warnings: string[];
+let auth: ServerAuth;
+
+const fakeFetch: typeof fetch = async (input) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+  if (url === `${ISSUER}/.well-known/openid-configuration`) {
+    return Response.json({
+      issuer: ISSUER,
+      authorization_endpoint: `${ISSUER}/oauth2/authorize`,
+      token_endpoint: `${ISSUER}/oauth2/token`,
+      jwks_uri: `${ISSUER}/jwks.json`,
+    });
+  }
+  if (url === `${ISSUER}/jwks.json`) return Response.json({ keys: [publicJwk] });
+  if (url === `${ISSUER}/oauth2/token`) tokenCalls++;
+
+  return new Response("not found", { status: 404 });
+};
+
+function accessToken(opts: { exp?: string | number; aud?: string; iss?: string } = {}): Promise<string> {
+  return new SignJWT({ email: "jane@acme.test", sid: "ses_1", scope: "openid" })
+    .setProtectedHeader({ alg: "RS256", kid: "k1" })
+    .setIssuer(opts.iss ?? ISSUER)
+    .setAudience(opts.aud ?? CLIENT_ID)
+    .setSubject("usr_1")
+    .setIssuedAt()
+    .setExpirationTime(opts.exp ?? "5m")
+    .sign(privateKey);
+}
+
+function request(path: string, cookies: Record<string, string>): Request {
+  const cookie = Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join("; ");
+  return new Request(`${ORIGIN}${path}`, { headers: { cookie } });
+}
+
+beforeEach(() => {
+  resetOidcCaches();
+  tokenCalls = 0;
+  warnings = [];
+  auth = createServerAuth({
+    issuer: ISSUER,
+    clientId: CLIENT_ID,
+    fetch: fakeFetch,
+    logger: { warn: (...args: unknown[]) => void warnings.push(args.join(" ")) },
+  });
+});
+
+describe("browser mode", () => {
+  it("needs no session secret and serves no routes", async () => {
+    expect(await auth.handle(new Request(`${ORIGIN}/api/auth/login`))).toBeNull();
+  });
+
+  it("reads the user and token from a valid access cookie, without refreshing", async () => {
+    const token = await accessToken();
+    const out = await auth.refresh(request("/projects", { [ACCESS_COOKIE]: token, [SESSION_HINT_COOKIE]: "1" }));
+
+    expect(out.session?.user).toMatchObject({ id: "usr_1", email: "jane@acme.test" });
+    expect(out.session?.accessToken).toBe(token);
+    expect(out.session?.sessionId).toBe("ses_1");
+    expect(out.handshake).toBeUndefined();
+    expect(out.setCookies).toEqual([]);
+    expect(tokenCalls).toBe(0);
+
+    expect((await auth.getSession(`${ACCESS_COOKIE}=${token}`))?.user.id).toBe("usr_1");
+  });
+
+  it("sends a signed-in browser with a lapsed token through the handshake, never refreshing itself", async () => {
+    const expired = await accessToken({ exp: Math.floor(Date.now() / 1000) - 10 });
+    const out = await auth.refresh(request("/projects?tab=1", { [ACCESS_COOKIE]: expired, [SESSION_HINT_COOKIE]: "1" }));
+
+    expect(out.session).toBeNull();
+    const handshake = new URL(out.handshake!, ORIGIN);
+    expect(handshake.pathname).toBe("/__auth/oauth2/session");
+    expect(handshake.searchParams.get("client_id")).toBe(CLIENT_ID);
+    expect(handshake.searchParams.get("return_to")).toBe("/projects?tab=1");
+    expect(tokenCalls).toBe(0);
+    // Expiry is the ordinary case, not worth a warning.
+    expect(warnings).toEqual([]);
+  });
+
+  it("does the same when the access cookie is gone but the marker is not", async () => {
+    const out = await auth.refresh(request("/projects", { [SESSION_HINT_COOKIE]: "1" }));
+    expect(out.handshake).toContain("/__auth/oauth2/session");
+  });
+
+  it("leaves a signed-out browser alone: no marker, no handshake", async () => {
+    const out = await auth.refresh(request("/projects", {}));
+    expect(out.session).toBeNull();
+    expect(out.handshake).toBeUndefined();
+  });
+
+  it("refuses a token for another app or another issuer, and says so", async () => {
+    for (const token of [await accessToken({ aud: "app_other" }), await accessToken({ iss: "https://evil.example" })]) {
+      expect(await auth.getSession(`${ACCESS_COOKIE}=${token}`)).toBeNull();
+    }
+    expect(warnings).toHaveLength(2);
+  });
+
+  it("refuses a tampered token", async () => {
+    const token = await accessToken();
+    const [h, p, s] = token.split(".");
+    const tampered = [h, p.slice(0, -2) + (p.endsWith("A") ? "BB" : "AA"), s].join(".");
+
+    expect(await auth.getSession(`${ACCESS_COOKIE}=${tampered}`)).toBeNull();
+  });
+
+  it("honours a custom auth proxy path", async () => {
+    auth = createServerAuth({ issuer: ISSUER, clientId: CLIENT_ID, fetch: fakeFetch, authPath: "/auth-proxy/" });
+    const out = await auth.refresh(request("/", { [SESSION_HINT_COOKIE]: "1" }));
+    expect(out.handshake?.startsWith("/auth-proxy/oauth2/session?")).toBe(true);
+  });
+});
+
+describe("mode selection", () => {
+  it("requires a session secret only with a client secret", () => {
+    expect(() => createServerAuth({ issuer: ISSUER, clientId: CLIENT_ID })).not.toThrow();
+    expect(() => createServerAuth({ issuer: ISSUER, clientId: CLIENT_ID, clientSecret: "cs" })).toThrow(/sessionSecret/);
+  });
+});

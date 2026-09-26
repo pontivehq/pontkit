@@ -1,5 +1,6 @@
 import type { JWTPayload } from "jose";
 
+import { createBrowserAuth } from "./browser-mode";
 import { resolveConfig, type ResolvedConfig, type ServerAuthConfig } from "./config";
 import {
   clearChunked,
@@ -70,6 +71,13 @@ export interface RefreshOutcome {
    * one the browser sent.
    */
   cookieHeader: string;
+  /**
+   * Set when a signed-in browser's access token has lapsed and it must go
+   * through the auth server's session handshake to renew it — browser mode
+   * only. A path on this app's origin. Send a page navigation there; any other
+   * request just proceeds without a session.
+   */
+  handshake?: string;
 }
 
 export interface ServerAuth {
@@ -147,6 +155,8 @@ function expiresAtFrom(token: TokenResponse): number {
 
 export function createServerAuth(config: ServerAuthConfig): ServerAuth {
   const cfg = resolveConfig(config);
+  if (cfg.mode === "browser") return createBrowserAuth(cfg);
+
   const client: ClientCredentials = { issuer: cfg.issuer, clientId: cfg.clientId, clientSecret: cfg.clientSecret };
   const txCookie = `${cfg.cookieName}_tx`;
   const coordinator = new RefreshCoordinator<StoredSession | null>();
