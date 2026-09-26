@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.2.1...pontkit-server-v1.3.0) (2026-09-26)
+
+
+### Features
+
+* browser-mode sessions carry the user's profile ([#96](https://github.com/revotech-group/pontkit/issues/96)) ([241cfed](https://github.com/revotech-group/pontkit/commit/241cfedcb99c792c4eb181ca79c9ba780d2575bf))
+
 ## [1.2.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.2.0...pontkit-server-v1.2.1) (2026-09-26)
 
 
