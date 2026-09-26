@@ -85,7 +85,9 @@ describe("pontiveAuth().middleware in browser mode", () => {
     const res = await pontiveAuth(config).middleware(navigation({ "sec-fetch-mode": "navigate" }), decide);
 
     expect(res.status).toBe(302);
-    expect(res.headers.get("location")).toBe(handshake);
+    // Absolute, because Next's middleware refuses a bare path as a redirect's
+    // Location — the bug a real Next server found and a Response did not.
+    expect(res.headers.get("location")).toBe(`https://app.example${handshake}`);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(decide).not.toHaveBeenCalled();
   });
