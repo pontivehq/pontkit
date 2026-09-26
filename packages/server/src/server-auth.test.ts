@@ -1,0 +1,331 @@
+import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { resetOidcCaches } from "./oidc";
+import { createServerAuth, type ServerAuth } from "./server-auth";
+
+const ISSUER = "https://acme.auth.example";
+const ORIGIN = "https://app.example";
+const CLIENT_ID = "app_1";
+const SECRET = "cs_secret";
+const SESSION_SECRET = "a".repeat(40);
+
+let privateKey: CryptoKey;
+let publicJwk: JWK;
+
+beforeAll(async () => {
+  const pair = await generateKeyPair("RS256");
+  privateKey = pair.privateKey;
+  publicJwk = { ...(await exportJWK(pair.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
+});
+
+/** A fake issuer: discovery, JWKS and a token endpoint that rotates refresh tokens. */
+class FakeIssuer {
+  nonce = "";
+  refreshCalls = 0;
+  tokenCalls: { body: URLSearchParams; authorization: string | null }[] = [];
+  generation = 0;
+  refreshStatus = 200;
+  accessTtl = 900;
+
+  fetch: typeof fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+    if (url === `${ISSUER}/.well-known/openid-configuration`) {
+      return Response.json({
+        issuer: ISSUER,
+        authorization_endpoint: `${ISSUER}/oauth2/authorize`,
+        token_endpoint: `${ISSUER}/oauth2/token`,
+        jwks_uri: `${ISSUER}/jwks.json`,
+        end_session_endpoint: `${ISSUER}/oauth2/logout`,
+      });
+    }
+
+    if (url === `${ISSUER}/jwks.json`) return Response.json({ keys: [publicJwk] });
+
+    if (url === `${ISSUER}/oauth2/token`) {
+      const body = new URLSearchParams(init?.body as URLSearchParams);
+      const authorization = new Headers(init?.headers).get("authorization");
+      this.tokenCalls.push({ body, authorization });
+
+      if (body.get("grant_type") === "authorization_code") return Response.json(await this.issue(true));
+
+      this.refreshCalls++;
+      // Let concurrent callers pile up behind the first before it answers.
+      await new Promise((r) => setTimeout(r, 20));
+      if (this.refreshStatus !== 200) {
+        return Response.json({ error: "invalid_grant", error_description: "nope" }, { status: this.refreshStatus });
+      }
+
+      return Response.json(await this.issue(false));
+    }
+
+    return new Response("not found", { status: 404 });
+  };
+
+  private async issue(withIdToken: boolean) {
+    this.generation++;
+    const out: Record<string, unknown> = {
+      access_token: `at_${this.generation}`,
+      refresh_token: `rt_${this.generation}`,
+      token_type: "Bearer",
+      expires_in: this.accessTtl,
+    };
+
+    if (withIdToken) {
+      out.id_token = await new SignJWT({ nonce: this.nonce, email: "jane@acme.test", name: "Jane", email_verified: true, sid: "ses_1" })
+        .setProtectedHeader({ alg: "RS256", kid: "k1" })
+        .setIssuer(ISSUER)
+        .setAudience(CLIENT_ID)
+        .setSubject("usr_1")
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(privateKey);
+    }
+
+    return out;
+  }
+}
+
+/** A browser's cookie jar, applying Set-Cookie headers the way a browser would. */
+class Jar {
+  cookies = new Map<string, string>();
+
+  apply(setCookies: string[]) {
+    for (const header of setCookies) {
+      const [pair, ...attrs] = header.split("; ");
+      const eq = pair.indexOf("=");
+      const name = pair.slice(0, eq);
+      const maxAge = attrs.find((a) => a.startsWith("Max-Age="));
+      if (maxAge === "Max-Age=0") this.cookies.delete(name);
+      else this.cookies.set(name, pair.slice(eq + 1));
+    }
+  }
+
+  applyResponse(res: Response) {
+    this.apply(res.headers.getSetCookie());
+  }
+
+  header(): string {
+    return [...this.cookies].map(([n, v]) => `${n}=${v}`).join("; ");
+  }
+}
+
+function request(path: string, jar: Jar, method = "GET"): Request {
+  return new Request(`${ORIGIN}${path}`, { method, headers: { cookie: jar.header() } });
+}
+
+let issuer: FakeIssuer;
+let auth: ServerAuth;
+let warnings: string[];
+
+function makeAuth(extra: Partial<Parameters<typeof createServerAuth>[0]> = {}) {
+  return createServerAuth({
+    issuer: ISSUER,
+    clientId: CLIENT_ID,
+    clientSecret: SECRET,
+    sessionSecret: SESSION_SECRET,
+    baseUrl: ORIGIN,
+    fetch: issuer.fetch,
+    logger: { warn: (...args: unknown[]) => void warnings.push(args.join(" ")) },
+    ...extra,
+  });
+}
+
+async function signIn(jar: Jar, returnTo = "/projects"): Promise<Response> {
+  const start = await auth.handle(request(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`, jar));
+  jar.applyResponse(start!);
+
+  const authorize = new URL(start!.headers.get("location")!);
+  issuer.nonce = authorize.searchParams.get("nonce")!;
+
+  const cb = await auth.handle(request(`/api/auth/callback?code=c1&state=${authorize.searchParams.get("state")}`, jar));
+  jar.applyResponse(cb!);
+
+  return cb!;
+}
+
+beforeEach(() => {
+  resetOidcCaches();
+  issuer = new FakeIssuer();
+  warnings = [];
+  auth = makeAuth();
+});
+
+describe("sign-in", () => {
+  it("runs code + PKCE, authenticates with the secret, and seals a session", async () => {
+    const jar = new Jar();
+    const start = await auth.handle(request("/api/auth/login?returnTo=/projects", jar));
+
+    const authorize = new URL(start!.headers.get("location")!);
+    expect(authorize.origin + authorize.pathname).toBe(`${ISSUER}/oauth2/authorize`);
+    expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(authorize.searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback`);
+
+    const cb = await signIn(new Jar());
+    expect(cb.status).toBe(302);
+    expect(cb.headers.get("location")).toBe(`${ORIGIN}/projects`);
+
+    const exchange = issuer.tokenCalls.find((c) => c.body.get("grant_type") === "authorization_code")!;
+    expect(exchange.authorization).toBe(`Basic ${btoa(`${CLIENT_ID}:${SECRET}`)}`);
+    expect(exchange.body.get("code_verifier")).toBeTruthy();
+  });
+
+  it("gives the app the user and the access token, never the refresh token", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    const session = await auth.getSession(jar.header());
+    expect(session?.user).toMatchObject({ id: "usr_1", email: "jane@acme.test", name: "Jane", emailVerified: true });
+    expect(session?.accessToken).toBe("at_1");
+    expect(session?.sessionId).toBe("ses_1");
+    expect(session).not.toHaveProperty("refreshToken");
+
+    // Nothing readable in the cookie either.
+    expect(jar.header()).not.toContain("rt_1");
+    expect(jar.header()).not.toContain("at_1");
+  });
+
+  it("refuses a callback whose state does not match", async () => {
+    const jar = new Jar();
+    jar.applyResponse((await auth.handle(request("/api/auth/login", jar)))!);
+
+    const cb = await auth.handle(request("/api/auth/callback?code=c1&state=forged", jar));
+    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/login?error=invalid_state`);
+    expect(issuer.tokenCalls).toHaveLength(0);
+  });
+
+  it("never returns to another origin after sign-in", async () => {
+    const cb = await signIn(new Jar(), "//evil.example/steal");
+    expect(cb.headers.get("location")).toBe(`${ORIGIN}/`);
+  });
+});
+
+describe("refresh", () => {
+  it("leaves a fresh session alone", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    const out = await auth.refresh(request("/projects", jar));
+    expect(out.session?.accessToken).toBe("at_1");
+    expect(out.setCookies).toEqual([]);
+    expect(issuer.refreshCalls).toBe(0);
+  });
+
+  it("spends the refresh token once for any number of concurrent requests", async () => {
+    issuer.accessTtl = 30; // inside the 60 s skew: due for refresh at once
+    const jar = new Jar();
+    await signIn(jar);
+
+    const outcomes = await Promise.all(Array.from({ length: 5 }, () => auth.refresh(request("/projects", jar))));
+
+    expect(issuer.refreshCalls).toBe(1);
+    for (const out of outcomes) expect(out.session?.accessToken).toBe("at_2");
+
+    // The request's own view carries the new session, for the page it renders.
+    expect((await auth.getSession(outcomes[0].cookieHeader))?.accessToken).toBe("at_2");
+  });
+
+  it("hands a late request still holding the old cookie the same result", async () => {
+    issuer.accessTtl = 30;
+    const jar = new Jar();
+    await signIn(jar);
+    const staleCookie = jar.header();
+
+    const first = await auth.refresh(request("/projects", jar));
+    jar.apply(first.setCookies);
+
+    const late = await auth.refresh(new Request(`${ORIGIN}/projects`, { headers: { cookie: staleCookie } }));
+    expect(issuer.refreshCalls).toBe(1);
+    expect(late.session?.accessToken).toBe("at_2");
+  });
+
+  it("signs out when the issuer refuses the refresh token", async () => {
+    issuer.accessTtl = 30;
+    issuer.refreshStatus = 400;
+    const jar = new Jar();
+    await signIn(jar);
+
+    const out = await auth.refresh(request("/projects", jar));
+    jar.apply(out.setCookies);
+
+    expect(out.session).toBeNull();
+    expect(jar.cookies.has("pontive_session")).toBe(false);
+    expect(warnings.some((w) => w.includes("invalid_grant"))).toBe(true);
+  });
+
+  it("keeps the session through a transient failure and retries next time", async () => {
+    issuer.accessTtl = 30;
+    issuer.refreshStatus = 503;
+    const jar = new Jar();
+    await signIn(jar);
+
+    const failed = await auth.refresh(request("/projects", jar));
+    expect(failed.session?.accessToken).toBe("at_1"); // still inside its lifetime
+    expect(failed.setCookies).toEqual([]);
+
+    issuer.refreshStatus = 200;
+    const retried = await auth.refresh(request("/projects", jar));
+    expect(retried.session?.accessToken).toBe("at_2");
+    expect(issuer.refreshCalls).toBe(2);
+  });
+
+  it("stores the rotated refresh token, so the next refresh spends the new one", async () => {
+    issuer.accessTtl = 30;
+    const jar = new Jar();
+    await signIn(jar);
+
+    jar.apply((await auth.refresh(request("/projects", jar))).setCookies);
+    jar.apply((await auth.refresh(request("/projects", jar))).setCookies);
+
+    const presented = issuer.tokenCalls.filter((c) => c.body.get("grant_type") === "refresh_token").map((c) => c.body.get("refresh_token"));
+    expect(presented).toEqual(["rt_1", "rt_2"]);
+  });
+});
+
+describe("getSession", () => {
+  it("returns null, with a pointer to the middleware, once the access token has expired", async () => {
+    issuer.accessTtl = -1;
+    const jar = new Jar();
+    await signIn(jar);
+
+    expect(await auth.getSession(jar.header())).toBeNull();
+    expect(warnings.some((w) => w.includes("middleware"))).toBe(true);
+  });
+
+  it("reads a session sealed across several cookies", async () => {
+    const big = "x".repeat(9000);
+    const original = issuer.fetch;
+    issuer.fetch = async (input, init) => {
+      const res = await original(input, init);
+      if (typeof input === "string" && input.endsWith("/oauth2/token")) {
+        const body = await res.json();
+        return Response.json({ ...body, access_token: big });
+      }
+      return res;
+    };
+    auth = makeAuth();
+
+    const jar = new Jar();
+    await signIn(jar);
+
+    expect(jar.cookies.has("pontive_session.1")).toBe(true);
+    expect((await auth.getSession(jar.header()))?.accessToken).toBe(big);
+  });
+});
+
+describe("logout", () => {
+  it("clears the session and ends the issuer's session with its sid", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await auth.handle(request("/api/auth/logout", jar, "POST"));
+    jar.applyResponse(res!);
+
+    const location = new URL(res!.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe(`${ISSUER}/oauth2/logout`);
+    expect(location.searchParams.get("logout_hint")).toBe("ses_1");
+    expect(location.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/login`);
+    expect(jar.cookies.has("pontive_session")).toBe(false);
+  });
+});

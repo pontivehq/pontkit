@@ -1,0 +1,79 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { RefreshOutcome, Session } from "@pontive/pontkit-server";
+
+// The core is tested on its own; these tests cover only what the Next adapter
+// adds on top: forwarding the refreshed cookie to the request being handled,
+// appending Set-Cookie to whatever response goes out, and the app's decision.
+const outcome: { value: RefreshOutcome } = { value: { session: null, setCookies: [], cookieHeader: "" } };
+
+vi.mock("@pontive/pontkit-server", () => ({
+  createServerAuth: () => ({
+    handle: async (req: Request) =>
+      new URL(req.url).pathname === "/api/auth/login" ? new Response(null, { status: 302 }) : null,
+    getSession: async () => null,
+    refresh: async () => outcome.value,
+  }),
+}));
+
+const { pontiveAuth } = await import("./auth");
+
+const session: Session = {
+  user: { id: "usr_1", emailVerified: true },
+  accessToken: "at_2",
+  expiresAt: Date.now() + 900_000,
+};
+
+const config = { issuer: "https://i.example", clientId: "app_1", sessionSecret: "s".repeat(40) };
+
+function req(path: string): Request {
+  return new Request(`https://app.example${path}`, { headers: { cookie: "pontive_session=old" } });
+}
+
+beforeEach(() => {
+  outcome.value = { session, setCookies: [], cookieHeader: "pontive_session=old" };
+});
+
+describe("pontiveAuth().middleware", () => {
+  it("forwards the refreshed cookie to this request and sets it on the response", async () => {
+    outcome.value = {
+      session,
+      setCookies: ["pontive_session=new; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure"],
+      cookieHeader: "pontive_session=new",
+    };
+
+    const res = await pontiveAuth(config).middleware(req("/projects"));
+
+    // NextResponse.next({ request: { headers } }) carries the overridden
+    // request cookie to the page rendered for this request.
+    expect(res.headers.get("x-middleware-request-cookie")).toBe("pontive_session=new");
+    expect(res.headers.getSetCookie()).toEqual(outcome.value.setCookies);
+  });
+
+  it("adds its cookies to the response the app decides on", async () => {
+    outcome.value = { session: null, setCookies: ["pontive_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"], cookieHeader: "" };
+
+    const res = await pontiveAuth(config).middleware(req("/projects"), (s) =>
+      s ? undefined : Response.redirect("https://app.example/login", 307),
+    );
+
+    expect(res.status).toBe(307);
+    expect(res.headers.getSetCookie()).toEqual(outcome.value.setCookies);
+  });
+
+  it("lets the request through untouched when the app decides nothing", async () => {
+    const res = await pontiveAuth(config).middleware(req("/projects"), () => undefined);
+
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+});
+
+describe("pontiveAuth().handlers", () => {
+  it("serves the SDK's routes and 404s the rest", async () => {
+    const { GET } = pontiveAuth(config).handlers;
+
+    expect((await GET(req("/api/auth/login"))).status).toBe(302);
+    expect((await GET(req("/api/auth/unknown"))).status).toBe(404);
+  });
+});

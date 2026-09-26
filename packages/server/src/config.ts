@@ -1,0 +1,114 @@
+/**
+ * What an app tells the SDK, and the defaults for everything it doesn't.
+ *
+ * Only the first five matter in practice. Everything else exists for the rare
+ * app that must differ, and its default is the decision the SDK makes for
+ * everyone else.
+ */
+export interface ServerAuthConfig {
+  /** The Pontive auth domain, e.g. `https://acme.auth.us.pontive.com`. */
+  issuer: string;
+  /** The app's id. */
+  clientId: string;
+  /**
+   * Set for a confidential app. It is sent on every token call, and is what
+   * lets the app hold its refresh token on its server at all.
+   */
+  clientSecret?: string;
+  /** Encrypts the session cookie. At least 32 characters; rotating it signs everyone out. */
+  sessionSecret: string;
+  /**
+   * The app's public origin, e.g. `https://app.acme.com`. Set it for any
+   * deployment behind a proxy or in a container, where the request's own URL
+   * names the address the server binds to rather than the one a browser uses.
+   * Without it the origin comes from `x-forwarded-proto`/`x-forwarded-host`,
+   * then the request URL.
+   */
+  baseUrl?: string;
+
+  /** Default `openid email profile offline_access`. */
+  scopes?: string;
+  /** Where the SDK's sign-in routes live. Default `/api/auth`. */
+  basePath?: string;
+  /** Default `${origin}${basePath}/callback`; must be registered on the app verbatim. */
+  redirectUri?: string;
+  /** The app's own sign-in page: failed sign-ins and signed-out users land here. Default `/login`. */
+  signInPath?: string;
+  /** Where a sign-in lands when it did not start from a page. Default `/`. */
+  afterSignInPath?: string;
+  /** An OIDC `prompt` to send, e.g. `login`. */
+  prompt?: string;
+  /** Default `pontive_session`. */
+  cookieName?: string;
+  /** Default: whether the public origin is https. */
+  secureCookies?: boolean;
+  /** The session cookie's lifetime. Default 7 days. */
+  sessionMaxAgeSeconds?: number;
+  /** Refresh when fewer than this many seconds remain. Default 60. */
+  refreshSkewSeconds?: number;
+  /** Defaults to the global `fetch`. */
+  fetch?: typeof fetch;
+  /** Where the SDK reports a failed refresh or sign-in. Defaults to `console`. */
+  logger?: Pick<Console, "warn">;
+}
+
+export interface ResolvedConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret?: string;
+  sessionSecret: string;
+  baseUrl?: string;
+  scopes: string;
+  basePath: string;
+  redirectUri?: string;
+  signInPath: string;
+  afterSignInPath: string;
+  prompt?: string;
+  cookieName: string;
+  secureCookies?: boolean;
+  sessionMaxAgeSeconds: number;
+  refreshSkewSeconds: number;
+  fetch: typeof fetch;
+  logger: Pick<Console, "warn">;
+}
+
+const SEVEN_DAYS = 7 * 24 * 60 * 60;
+
+export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
+  const required: (keyof ServerAuthConfig)[] = ["issuer", "clientId", "sessionSecret"];
+  for (const key of required) {
+    if (!config[key]) throw new Error(`@pontive/pontkit-server: ${key} is required`);
+  }
+
+  if (config.sessionSecret.length < 32) {
+    throw new Error("@pontive/pontkit-server: sessionSecret must be at least 32 characters");
+  }
+
+  if (config.baseUrl) {
+    try {
+      new URL(config.baseUrl);
+    } catch {
+      throw new Error(`@pontive/pontkit-server: baseUrl "${config.baseUrl}" is not an absolute URL`);
+    }
+  }
+
+  return {
+    issuer: config.issuer.replace(/\/+$/, ""),
+    clientId: config.clientId,
+    clientSecret: config.clientSecret || undefined,
+    sessionSecret: config.sessionSecret,
+    baseUrl: config.baseUrl ? new URL(config.baseUrl).origin : undefined,
+    scopes: config.scopes ?? "openid email profile offline_access",
+    basePath: (config.basePath ?? "/api/auth").replace(/\/+$/, ""),
+    redirectUri: config.redirectUri,
+    signInPath: config.signInPath ?? "/login",
+    afterSignInPath: config.afterSignInPath ?? "/",
+    prompt: config.prompt,
+    cookieName: config.cookieName ?? "pontive_session",
+    secureCookies: config.secureCookies,
+    sessionMaxAgeSeconds: config.sessionMaxAgeSeconds ?? SEVEN_DAYS,
+    refreshSkewSeconds: config.refreshSkewSeconds ?? 60,
+    fetch: config.fetch ?? ((...args) => fetch(...args)),
+    logger: config.logger ?? console,
+  };
+}

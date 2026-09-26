@@ -11,7 +11,8 @@
     "packages/loader": { "release-as": "1.0.4" },
     "packages/react": { "release-as": "1.0.4" },
     "packages/nextjs": { "release-as": "1.0.4" },
-    "packages/vue": { "release-as": "1.0.4" }
+    "packages/vue": { "release-as": "1.0.4" },
+    "packages/server": { "release-as": "1.0.4" }
   },
   "plugins": [
     {
@@ -21,7 +22,8 @@
         "pontkit-loader",
         "pontkit-react",
         "pontkit-nextjs",
-        "pontkit-vue"
+        "pontkit-vue",
+        "pontkit-server"
       ],
       "merge": false
     },
