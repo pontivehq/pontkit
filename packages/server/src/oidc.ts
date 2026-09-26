@@ -10,6 +10,7 @@ export interface Discovery {
   authorization_endpoint: string;
   token_endpoint: string;
   jwks_uri: string;
+  userinfo_endpoint?: string;
   end_session_endpoint?: string;
 }
 
@@ -215,6 +216,25 @@ export async function verifyIdToken(
   if (payload.nonce !== nonce) throw new Error("id_token nonce does not match the sign-in request");
 
   return payload;
+}
+
+/**
+ * The user's profile claims (OIDC Core §5.3), for an access token that carries
+ * none of its own. Null when the issuer offers no userinfo endpoint; throws
+ * when it refuses.
+ */
+export async function userInfo(
+  client: ClientCredentials,
+  fetchImpl: Fetch,
+  accessToken: string,
+): Promise<Record<string, unknown> | null> {
+  const disc = await discover(client.issuer, fetchImpl);
+  if (!disc.userinfo_endpoint) return null;
+
+  const res = await fetchImpl(disc.userinfo_endpoint, { headers: { authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) throw new Error(`userinfo ${res.status}`);
+
+  return (await res.json()) as Record<string, unknown>;
 }
 
 /** RP-initiated logout (OIDC RP-Initiated Logout 1.0), or null when the issuer offers none. */

@@ -2,7 +2,7 @@ import type { JWTPayload } from "jose";
 
 import type { ResolvedConfig } from "./config";
 import { parseCookies } from "./cookies";
-import { verifyJwt, type ClientCredentials } from "./oidc";
+import { sha256Hex, userInfo, verifyJwt, type ClientCredentials } from "./oidc";
 import type { RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
 
 /**
@@ -27,11 +27,11 @@ export const ACCESS_COOKIE = "__Host-pontive_access";
 /** The readable marker: the browser holds a refresh token. */
 export const SESSION_HINT_COOKIE = "__Secure-pontive_session_state";
 
-function userFrom(claims: JWTPayload): SessionUser {
+function userFrom(claims: Record<string, unknown>): SessionUser {
   const str = (key: string) => (typeof claims[key] === "string" ? (claims[key] as string) : undefined);
 
   return {
-    id: claims.sub ?? "",
+    id: str("sub") ?? "",
     email: str("email"),
     name: str("name") ?? str("email"),
     username: str("preferred_username"),
@@ -42,6 +42,38 @@ function userFrom(claims: JWTPayload): SessionUser {
 
 export function createBrowserAuth(cfg: ResolvedConfig): ServerAuth {
   const client: ClientCredentials = { issuer: cfg.issuer, clientId: cfg.clientId };
+
+  // Profiles by access token, until the token expires. An access token carries
+  // who the user is (sub) but not their email or name, so the profile comes
+  // from userinfo — once per token per process, not once per request. Keyed by
+  // a hash so the map never holds a live credential.
+  const profiles = new Map<string, { expiresAt: number; profile: Promise<Record<string, unknown> | null> }>();
+
+  function sweep(now: number) {
+    for (const [key, entry] of profiles) {
+      if (entry.expiresAt <= now) profiles.delete(key);
+    }
+  }
+
+  async function profileFor(token: string, expiresAt: number): Promise<Record<string, unknown> | null> {
+    const now = Date.now();
+    sweep(now);
+
+    const key = await sha256Hex(token);
+    const cached = profiles.get(key);
+    if (cached) return cached.profile;
+
+    const profile = userInfo(client, cfg.fetch, token).catch((err: unknown) => {
+      // The session is valid without a profile: fall back to what the token
+      // says, and let the next request try again.
+      profiles.delete(key);
+      cfg.logger.warn("[pontive] could not read the user's profile:", err instanceof Error ? err.message : String(err));
+      return null;
+    });
+    profiles.set(key, { expiresAt, profile });
+
+    return profile;
+  }
 
   async function read(cookieHeader: string | null | undefined): Promise<Session | null> {
     const token = parseCookies(cookieHeader).get(ACCESS_COOKIE);
@@ -60,10 +92,15 @@ export function createBrowserAuth(cfg: ResolvedConfig): ServerAuth {
       return null;
     }
 
+    const expiresAt = (claims.exp ?? 0) * 1000;
+    const profile = await profileFor(token, expiresAt);
+
     return {
-      user: userFrom(claims),
+      // The token's own claims win for sub: the profile describes the user the
+      // token names, never another one.
+      user: userFrom({ ...profile, ...claims, sub: claims.sub }),
       accessToken: token,
-      expiresAt: (claims.exp ?? 0) * 1000,
+      expiresAt,
       sessionId: typeof claims.sid === "string" ? claims.sid : undefined,
     };
   }

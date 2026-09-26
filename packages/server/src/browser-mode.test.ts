@@ -23,6 +23,9 @@ beforeAll(async () => {
 });
 
 let tokenCalls: number;
+let userinfoCalls: number;
+let userinfoStatus: number;
+let userinfoSub: string;
 let warnings: string[];
 let auth: ServerAuth;
 
@@ -35,7 +38,13 @@ const fakeFetch: typeof fetch = async (input) => {
       authorization_endpoint: `${ISSUER}/oauth2/authorize`,
       token_endpoint: `${ISSUER}/oauth2/token`,
       jwks_uri: `${ISSUER}/jwks.json`,
+      userinfo_endpoint: `${ISSUER}/oauth2/userinfo`,
     });
+  }
+  if (url === `${ISSUER}/oauth2/userinfo`) {
+    userinfoCalls++;
+    if (userinfoStatus !== 200) return new Response("nope", { status: userinfoStatus });
+    return Response.json({ sub: userinfoSub, email: "jane@acme.test", name: "Jane Doe", email_verified: true });
   }
   if (url === `${ISSUER}/jwks.json`) return Response.json({ keys: [publicJwk] });
   if (url === `${ISSUER}/oauth2/token`) tokenCalls++;
@@ -44,7 +53,8 @@ const fakeFetch: typeof fetch = async (input) => {
 };
 
 function accessToken(opts: { exp?: string | number; aud?: string; iss?: string } = {}): Promise<string> {
-  return new SignJWT({ email: "jane@acme.test", sid: "ses_1", scope: "openid" })
+  // As Pontive issues them: who (sub) and what (scope, sid), no profile.
+  return new SignJWT({ sid: "ses_1", scope: "openid", jti: Math.random().toString(36) })
     .setProtectedHeader({ alg: "RS256", kid: "k1" })
     .setIssuer(opts.iss ?? ISSUER)
     .setAudience(opts.aud ?? CLIENT_ID)
@@ -62,6 +72,9 @@ function request(path: string, cookies: Record<string, string>): Request {
 beforeEach(() => {
   resetOidcCaches();
   tokenCalls = 0;
+  userinfoCalls = 0;
+  userinfoStatus = 200;
+  userinfoSub = "usr_1";
   warnings = [];
   auth = createServerAuth({
     issuer: ISSUER,
@@ -80,7 +93,7 @@ describe("browser mode", () => {
     const token = await accessToken();
     const out = await auth.refresh(request("/projects", { [ACCESS_COOKIE]: token, [SESSION_HINT_COOKIE]: "1" }));
 
-    expect(out.session?.user).toMatchObject({ id: "usr_1", email: "jane@acme.test" });
+    expect(out.session?.user).toMatchObject({ id: "usr_1", email: "jane@acme.test", name: "Jane Doe", emailVerified: true });
     expect(out.session?.accessToken).toBe(token);
     expect(out.session?.sessionId).toBe("ses_1");
     expect(out.handshake).toBeUndefined();
@@ -113,6 +126,35 @@ describe("browser mode", () => {
     const out = await auth.refresh(request("/projects", {}));
     expect(out.session).toBeNull();
     expect(out.handshake).toBeUndefined();
+  });
+
+  it("reads the profile once per token, not once per request", async () => {
+    const token = await accessToken();
+    for (let i = 0; i < 3; i++) await auth.getSession(`${ACCESS_COOKIE}=${token}`);
+    expect(userinfoCalls).toBe(1);
+
+    // A new token (after a refresh) is a new lookup.
+    await auth.getSession(`${ACCESS_COOKIE}=${await accessToken()}`);
+    expect(userinfoCalls).toBe(2);
+  });
+
+  it("keeps the session when the profile cannot be read, and tries again next time", async () => {
+    userinfoStatus = 503;
+    const token = await accessToken();
+
+    const session = await auth.getSession(`${ACCESS_COOKIE}=${token}`);
+    expect(session?.user.id).toBe("usr_1");
+    expect(session?.user.email).toBeUndefined();
+    expect(warnings.some((w) => w.includes("profile"))).toBe(true);
+
+    userinfoStatus = 200;
+    expect((await auth.getSession(`${ACCESS_COOKIE}=${token}`))?.user.email).toBe("jane@acme.test");
+  });
+
+  it("names the user the token names, whatever the profile says", async () => {
+    userinfoSub = "usr_someone_else";
+    const session = await auth.getSession(`${ACCESS_COOKIE}=${await accessToken()}`);
+    expect(session?.user.id).toBe("usr_1");
   });
 
   it("refuses a token for another app or another issuer, and says so", async () => {
