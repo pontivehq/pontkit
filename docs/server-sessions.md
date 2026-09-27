@@ -115,13 +115,13 @@ starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
 ## Organizations (B2B)
 
 A session can act in one organization. Its access token then says so (`org_id`)
-along with the user's effective `role`, `roles` and `permissions` there, which
+along with the user's effective `roles` and `permissions` there, which
 the auth server re-reads on every refresh, and `session.organization` exposes
 them:
 
 ```ts
 const session = await pontive.auth();
-session?.organization; // { id, role, roles, permissions } | null
+session?.organization; // { id, roles, permissions } | null
 ```
 
 The user is never asked to pick one. A sign-in starts in the organization the

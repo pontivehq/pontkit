@@ -190,11 +190,11 @@ describe("mode selection", () => {
 
 describe("browser mode organizations", () => {
   it("reads the organization from the access token", async () => {
-    const token = await accessToken({ claims: { org_id: "org_a", role: "admin", roles: ["admin"], permissions: ["member:manage"] } });
+    const token = await accessToken({ claims: { org_id: "org_a", roles: ["admin"], permissions: ["member:manage"] } });
 
     const session = await auth.getSession(`${ACCESS_COOKIE}=${token}`);
 
-    expect(session?.organization).toEqual({ id: "org_a", role: "admin", roles: ["admin"], permissions: ["member:manage"] });
+    expect(session?.organization).toEqual({ id: "org_a", roles: ["admin"], permissions: ["member:manage"] });
   });
 
   it("has no organization when the token names none", async () => {
