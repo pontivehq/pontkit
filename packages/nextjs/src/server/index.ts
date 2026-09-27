@@ -30,3 +30,8 @@ export { DEFAULT_BASE_PATH, DEFAULT_FORWARDED_PATHS } from "@pontive/pontkit-loa
 // Server-side sessions: sign-in routes, auth() and a refreshing middleware.
 export { pontiveAuth } from "./auth";
 export type { MiddlewareDecision, PontiveAuth, ServerAuthConfig, Session, SessionUser } from "./auth";
+
+// Organization-scoped sessions: `session.organization`, and the route that
+// switches it (link or redirect to switchOrganizationPath).
+export { ORGANIZATION_ERROR_PARAM, switchOrganizationPath } from "@pontive/pontkit-server";
+export type { Organization } from "@pontive/pontkit-server";

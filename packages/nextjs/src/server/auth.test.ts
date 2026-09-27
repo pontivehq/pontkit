@@ -22,6 +22,7 @@ const session: Session = {
   user: { id: "usr_1", emailVerified: true },
   accessToken: "at_2",
   expiresAt: Date.now() + 900_000,
+  organization: null,
 };
 
 const config = { issuer: "https://i.example", clientId: "app_1", sessionSecret: "s".repeat(40) };

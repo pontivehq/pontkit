@@ -27,6 +27,8 @@ class FakeIssuer {
   generation = 0;
   refreshStatus = 200;
   accessTtl = 900;
+  /** Organizations the user can act in, with their roles there. */
+  memberships: Record<string, string[]> = {};
 
   fetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -57,11 +59,36 @@ class FakeIssuer {
         return Response.json({ error: "invalid_grant", error_description: "nope" }, { status: this.refreshStatus });
       }
 
+      const organization = body.get("organization_id");
+      if (organization) {
+        const roles = this.memberships[organization];
+        if (!roles) {
+          return Response.json(
+            { error: "invalid_request", error_description: "the user is not a member of that organization" },
+            { status: 400 },
+          );
+        }
+
+        return Response.json({ ...(await this.issue(false)), access_token: await this.orgToken(organization, roles) });
+      }
+
       return Response.json(await this.issue(false));
     }
 
     return new Response("not found", { status: 404 });
   };
+
+  /** An access token acting in an organization, the shape identity-svc issues. */
+  async orgToken(organization: string, roles: string[]) {
+    return new SignJWT({ org_id: organization, role: roles[0], roles, permissions: ["member:manage"] })
+      .setProtectedHeader({ alg: "RS256", kid: "k1" })
+      .setIssuer(ISSUER)
+      .setAudience(CLIENT_ID)
+      .setSubject("usr_1")
+      .setIssuedAt()
+      .setExpirationTime("15m")
+      .sign(privateKey);
+  }
 
   private async issue(withIdToken: boolean) {
     this.generation++;
@@ -338,5 +365,64 @@ describe("logout", () => {
     expect(location.searchParams.get("logout_hint")).toBe("ses_1");
     expect(location.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/login`);
     expect(jar.cookies.has("pontive_session")).toBe(false);
+  });
+});
+
+describe("organizations", () => {
+  it("has no organization until one is chosen", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    expect((await auth.getSession(jar.header()))?.organization).toBeNull();
+  });
+
+  it("passes the organization a sign-in should start in to the issuer", async () => {
+    const start = await auth.handle(request("/api/auth/login?organization_id=org_a", new Jar()));
+    const authorize = new URL(start!.headers.get("location")!);
+
+    expect(authorize.searchParams.get("organization_id")).toBe("org_a");
+  });
+
+  it("switches with a refresh that names the organization, and returns", async () => {
+    issuer.memberships = { org_a: ["admin", "viewer"] };
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await auth.handle(request("/api/auth/switch-organization?organization_id=org_a&returnTo=/projects", jar));
+    jar.applyResponse(res!);
+
+    expect(res!.status).toBe(302);
+    expect(res!.headers.get("location")).toBe(`${ORIGIN}/projects`);
+    expect(issuer.tokenCalls.at(-1)?.body.get("organization_id")).toBe("org_a");
+    expect((await auth.getSession(jar.header()))?.organization).toEqual({
+      id: "org_a",
+      role: "admin",
+      roles: ["admin", "viewer"],
+      permissions: ["member:manage"],
+    });
+  });
+
+  // A refused switch is not a sign-out: the session stays as it was and the app
+  // is told why on its return path.
+  it("keeps the session when the switch is refused", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+    const before = jar.header();
+
+    const res = await auth.handle(request("/api/auth/switch-organization?organization_id=org_x&returnTo=/projects", jar));
+
+    expect(res!.headers.get("location")).toBe(`${ORIGIN}/projects?organization_error=not_a_member`);
+    expect(res!.headers.getSetCookie()).toEqual([]);
+    expect((await auth.getSession(before))?.accessToken).toBe("at_1");
+  });
+
+  it("never returns to another origin after a switch", async () => {
+    issuer.memberships = { org_a: ["admin"] };
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await auth.handle(request("/api/auth/switch-organization?organization_id=org_a&returnTo=//evil.example", jar));
+
+    expect(new URL(res!.headers.get("location")!).origin).toBe(ORIGIN);
   });
 });

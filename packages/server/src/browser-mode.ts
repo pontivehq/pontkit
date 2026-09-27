@@ -3,6 +3,7 @@ import type { JWTPayload } from "jose";
 import type { ResolvedConfig } from "./config";
 import { parseCookies } from "./cookies";
 import { sha256Hex, userInfo, verifyJwt, type ClientCredentials } from "./oidc";
+import { organizationFromClaims, SWITCH_ORGANIZATION_ROUTE } from "./organization";
 import type { RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
 
 /**
@@ -102,13 +103,33 @@ export function createBrowserAuth(cfg: ResolvedConfig): ServerAuth {
       accessToken: token,
       expiresAt,
       sessionId: typeof claims.sid === "string" ? claims.sid : undefined,
+      organization: organizationFromClaims(claims),
     };
   }
 
   return {
     // Sign-in and sign-out belong to the browser SDK's widgets in this mode.
-    async handle() {
-      return null;
+    // Switching organization is the one route: the browser is sent through
+    // the auth server's session handshake with the organization, which renews
+    // its cookies into it — the browser stays the only thing that spends the
+    // refresh token. A refused switch comes back with organization_error.
+    async handle(request) {
+      const url = new URL(request.url);
+      if (url.pathname !== `${cfg.basePath}/${SWITCH_ORGANIZATION_ROUTE}`) return null;
+
+      const organizationId = url.searchParams.get("organization_id");
+      const returnTo = safeReturnPath(url.searchParams.get("returnTo"));
+
+      if (!organizationId) {
+        return redirectTo(new URL(`${returnTo}`, url.origin).toString());
+      }
+
+      const handshake = new URL(`${cfg.authPath}/oauth2/session`, url.origin);
+      handshake.searchParams.set("client_id", cfg.clientId);
+      handshake.searchParams.set("return_to", returnTo);
+      handshake.searchParams.set("organization_id", organizationId);
+
+      return redirectTo(handshake.toString());
     },
 
     getSession: read,
@@ -131,4 +152,14 @@ export function createBrowserAuth(cfg: ResolvedConfig): ServerAuth {
       return { ...outcome, handshake: handshake.pathname + handshake.search };
     },
   };
+}
+
+/** Only a same-origin path may be returned to: no open redirect. */
+function safeReturnPath(value: string | null): string {
+  if (value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) return value;
+  return "/";
+}
+
+function redirectTo(location: string): Response {
+  return new Response(null, { status: 302, headers: { location, "cache-control": "no-store" } });
 }
