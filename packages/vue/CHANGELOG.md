@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.4.1](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.4.0...pontkit-vue-v1.4.1) (2026-09-27)
+
+
+### Miscellaneous Chores
+
+* **pontkit-vue:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.4.0 to ^1.4.1
+
 ## [1.4.0](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.3.0...pontkit-vue-v1.4.0) (2026-09-27)
 
 
