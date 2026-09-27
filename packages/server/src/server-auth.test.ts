@@ -80,7 +80,7 @@ class FakeIssuer {
 
   /** An access token acting in an organization, the shape identity-svc issues. */
   async orgToken(organization: string, roles: string[]) {
-    return new SignJWT({ org_id: organization, role: roles[0], roles, permissions: ["member:manage"] })
+    return new SignJWT({ org_id: organization, roles, permissions: ["member:manage"] })
       .setProtectedHeader({ alg: "RS256", kid: "k1" })
       .setIssuer(ISSUER)
       .setAudience(CLIENT_ID)
@@ -396,7 +396,6 @@ describe("organizations", () => {
     expect(issuer.tokenCalls.at(-1)?.body.get("organization_id")).toBe("org_a");
     expect((await auth.getSession(jar.header()))?.organization).toEqual({
       id: "org_a",
-      role: "admin",
       roles: ["admin", "viewer"],
       permissions: ["member:manage"],
     });

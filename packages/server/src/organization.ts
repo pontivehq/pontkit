@@ -7,8 +7,11 @@ import { decodeJwt } from "jose";
  */
 export interface Organization {
   id: string;
-  /** The first of `roles`, in the order the instance declares its roles. */
-  role?: string;
+  /**
+   * Every role the user effectively holds there. There is no single "role":
+   * a member can hold several and roles have no precedence, so check for the
+   * one you need.
+   */
   roles: string[];
   permissions: string[];
 }
@@ -32,7 +35,6 @@ export function organizationFromClaims(claims: Record<string, unknown>): Organiz
 
   return {
     id,
-    role: typeof claims.role === "string" ? claims.role : undefined,
     roles: strings(claims.roles),
     permissions: strings(claims.permissions),
   };
