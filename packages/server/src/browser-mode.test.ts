@@ -209,8 +209,11 @@ describe("browser mode organizations", () => {
     );
 
     expect(res?.status).toBe(302);
-    const handshake = new URL(res!.headers.get("location")!);
-    expect(handshake.origin + handshake.pathname).toBe(`${ORIGIN}/__auth/oauth2/session`);
+    // A path, not an absolute URL: request.url behind a proxy is the server's
+    // own address, which the browser cannot reach.
+    const location = res!.headers.get("location")!;
+    expect(location.startsWith("/__auth/oauth2/session?")).toBe(true);
+    const handshake = new URL(location, ORIGIN);
     expect(handshake.searchParams.get("client_id")).toBe(CLIENT_ID);
     expect(handshake.searchParams.get("organization_id")).toBe("org_b");
     expect(handshake.searchParams.get("return_to")).toBe("/projects?tab=1");
@@ -220,6 +223,12 @@ describe("browser mode organizations", () => {
   it("never returns to another origin after a switch", async () => {
     const res = await auth.handle(new Request(`${ORIGIN}/api/auth/switch-organization?organization_id=org_b&returnTo=//evil.example`));
 
-    expect(new URL(res!.headers.get("location")!).searchParams.get("return_to")).toBe("/");
+    expect(new URL(res!.headers.get("location")!, ORIGIN).searchParams.get("return_to")).toBe("/");
+  });
+
+  it("redirects to a path even when the request arrives on the server's internal address", async () => {
+    const res = await auth.handle(new Request("https://0.0.0.0:3000/api/auth/switch-organization?organization_id=org_b&returnTo=/server"));
+
+    expect(res!.headers.get("location")).toMatch(/^\/__auth\/oauth2\/session\?/);
   });
 });

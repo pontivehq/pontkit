@@ -120,16 +120,18 @@ export function createBrowserAuth(cfg: ResolvedConfig): ServerAuth {
       const organizationId = url.searchParams.get("organization_id");
       const returnTo = safeReturnPath(url.searchParams.get("returnTo"));
 
-      if (!organizationId) {
-        return redirectTo(new URL(`${returnTo}`, url.origin).toString());
-      }
+      // Same-origin paths, never absolute URLs built from request.url: behind a
+      // proxy or in a container that is the server's own address (0.0.0.0:3000),
+      // not the host the browser used. A route handler may answer with a
+      // relative Location; the browser resolves it against the page it is on.
+      if (!organizationId) return redirectTo(returnTo);
 
       const handshake = new URL(`${cfg.authPath}/oauth2/session`, url.origin);
       handshake.searchParams.set("client_id", cfg.clientId);
       handshake.searchParams.set("return_to", returnTo);
       handshake.searchParams.set("organization_id", organizationId);
 
-      return redirectTo(handshake.toString());
+      return redirectTo(handshake.pathname + handshake.search);
     },
 
     getSession: read,
