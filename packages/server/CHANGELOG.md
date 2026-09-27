@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.4.0...pontkit-server-v1.4.1) (2026-09-27)
+
+
+### Bug Fixes
+
+* session.organization no longer reports a single role ([#100](https://github.com/revotech-group/pontkit/issues/100)) ([a4b4fe0](https://github.com/revotech-group/pontkit/commit/a4b4fe0dc553e79e05e041ac9b6c450d48d62818))
+
 ## [1.4.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.3.0...pontkit-server-v1.4.0) (2026-09-27)
 
 
