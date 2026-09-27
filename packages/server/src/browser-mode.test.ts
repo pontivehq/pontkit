@@ -52,9 +52,11 @@ const fakeFetch: typeof fetch = async (input) => {
   return new Response("not found", { status: 404 });
 };
 
-function accessToken(opts: { exp?: string | number; aud?: string; iss?: string } = {}): Promise<string> {
+function accessToken(
+  opts: { exp?: string | number; aud?: string; iss?: string; claims?: Record<string, unknown> } = {},
+): Promise<string> {
   // As Pontive issues them: who (sub) and what (scope, sid), no profile.
-  return new SignJWT({ sid: "ses_1", scope: "openid", jti: Math.random().toString(36) })
+  return new SignJWT({ sid: "ses_1", scope: "openid", jti: Math.random().toString(36), ...opts.claims })
     .setProtectedHeader({ alg: "RS256", kid: "k1" })
     .setIssuer(opts.iss ?? ISSUER)
     .setAudience(opts.aud ?? CLIENT_ID)
@@ -85,7 +87,7 @@ beforeEach(() => {
 });
 
 describe("browser mode", () => {
-  it("needs no session secret and serves no routes", async () => {
+  it("needs no session secret and serves no routes but switching organization", async () => {
     expect(await auth.handle(new Request(`${ORIGIN}/api/auth/login`))).toBeNull();
   });
 
@@ -183,5 +185,41 @@ describe("mode selection", () => {
   it("requires a session secret only with a client secret", () => {
     expect(() => createServerAuth({ issuer: ISSUER, clientId: CLIENT_ID })).not.toThrow();
     expect(() => createServerAuth({ issuer: ISSUER, clientId: CLIENT_ID, clientSecret: "cs" })).toThrow(/sessionSecret/);
+  });
+});
+
+describe("browser mode organizations", () => {
+  it("reads the organization from the access token", async () => {
+    const token = await accessToken({ claims: { org_id: "org_a", role: "admin", roles: ["admin"], permissions: ["member:manage"] } });
+
+    const session = await auth.getSession(`${ACCESS_COOKIE}=${token}`);
+
+    expect(session?.organization).toEqual({ id: "org_a", role: "admin", roles: ["admin"], permissions: ["member:manage"] });
+  });
+
+  it("has no organization when the token names none", async () => {
+    expect((await auth.getSession(`${ACCESS_COOKIE}=${await accessToken()}`))?.organization).toBeNull();
+  });
+
+  // The server never spends the refresh token in this mode: a switch sends the
+  // browser through the auth server's handshake with the organization.
+  it("switches by sending the browser through the handshake", async () => {
+    const res = await auth.handle(
+      new Request(`${ORIGIN}/api/auth/switch-organization?organization_id=org_b&returnTo=/projects?tab=1`),
+    );
+
+    expect(res?.status).toBe(302);
+    const handshake = new URL(res!.headers.get("location")!);
+    expect(handshake.origin + handshake.pathname).toBe(`${ORIGIN}/__auth/oauth2/session`);
+    expect(handshake.searchParams.get("client_id")).toBe(CLIENT_ID);
+    expect(handshake.searchParams.get("organization_id")).toBe("org_b");
+    expect(handshake.searchParams.get("return_to")).toBe("/projects?tab=1");
+    expect(tokenCalls).toBe(0);
+  });
+
+  it("never returns to another origin after a switch", async () => {
+    const res = await auth.handle(new Request(`${ORIGIN}/api/auth/switch-organization?organization_id=org_b&returnTo=//evil.example`));
+
+    expect(new URL(res!.headers.get("location")!).searchParams.get("return_to")).toBe("/");
   });
 });

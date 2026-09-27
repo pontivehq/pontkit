@@ -24,6 +24,12 @@ import {
 } from "./oidc";
 import { RefreshCoordinator } from "./refresh";
 import { seal, unseal } from "./seal";
+import {
+  ORGANIZATION_ERROR_PARAM,
+  organizationFromToken,
+  SWITCH_ORGANIZATION_ROUTE,
+  type Organization,
+} from "./organization";
 
 export interface SessionUser {
   id: string;
@@ -43,10 +49,16 @@ export interface Session {
   expiresAt: number;
   /** The issuer's session id (`sid`), when it sent one. */
   sessionId?: string;
+  /**
+   * The organization the session acts in, or null for none: every B2C
+   * session, and a B2B one whose app has not picked an organization. Move it
+   * with the `switch-organization` route (`switchOrganizationPath`).
+   */
+  organization: Organization | null;
 }
 
 /** What the cookie holds: the session plus the refresh token, which the app never sees. */
-interface StoredSession extends Session {
+interface StoredSession extends Omit<Session, "organization"> {
   refreshToken?: string;
 }
 
@@ -185,9 +197,11 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
     return writeChunked(cookies, cfg.cookieName, sealed, { maxAge: cfg.sessionMaxAgeSeconds, secure: secure(request) });
   }
 
+  // The organization is read from the access token each time rather than
+  // stored beside it, so the two can never disagree.
   function publicSession(stored: StoredSession): Session {
     const { refreshToken: _refreshToken, ...session } = stored;
-    return session;
+    return { ...session, organization: organizationFromToken(stored.accessToken) };
   }
 
   async function signIn(request: Request): Promise<Response> {
@@ -206,6 +220,9 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
       nonce: tx.nonce,
       codeChallenge: await pkceChallenge(tx.verifier),
       prompt: cfg.prompt,
+      // The organization the app wants this sign-in to start in; the user is
+      // never asked to pick one.
+      organizationId: url.searchParams.get("organization_id") ?? undefined,
     });
 
     const sealed = await seal({ ...tx }, cfg.sessionSecret, TRANSACTION_MAX_AGE);
@@ -277,6 +294,55 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
     return redirect(location, setCookies);
   }
 
+  function renewed(stored: StoredSession, tokens: TokenResponse): StoredSession {
+    return {
+      ...stored,
+      accessToken: tokens.access_token,
+      // A response without one means rotation is off: the token in hand is still current.
+      refreshToken: tokens.refresh_token ?? stored.refreshToken,
+      expiresAt: expiresAtFrom(tokens),
+    };
+  }
+
+  /**
+   * Moves the session to another organization: a refresh that names it. The
+   * user must be able to act there; a refusal leaves the session exactly as it
+   * was and tells the app why on its return path, because a refused switch is
+   * not a sign-out.
+   */
+  async function switchOrganization(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    const cookies = parseCookies(request.headers.get("cookie"));
+    const returnTo = safePath(url.searchParams.get("returnTo"), cfg.afterSignInPath);
+    const organizationId = url.searchParams.get("organization_id");
+    const back = (error?: string) => {
+      const target = new URL(returnTo, publicOrigin(cfg, request));
+      if (error) target.searchParams.set(ORGANIZATION_ERROR_PARAM, error);
+      return target.toString();
+    };
+
+    const stored = await readStored(cookies);
+    if (!stored?.refreshToken) return redirect(toSignIn(request));
+    if (!organizationId) return redirect(back("invalid_request"));
+
+    let tokens: TokenResponse;
+    try {
+      // Not through the coordinator: a switch is not interchangeable with a
+      // plain refresh another request may be running for the same token. Both
+      // spending it at once is what the auth server's reuse grace is for.
+      tokens = await refreshTokens(client, cfg.fetch, stored.refreshToken, organizationId);
+    } catch (err) {
+      if (err instanceof TokenEndpointError && err.code === "invalid_request") {
+        return redirect(back("not_a_member"));
+      }
+
+      cfg.logger.warn("[pontive] organization switch failed:", err instanceof Error ? err.message : String(err));
+      return redirect(back("switch_failed"));
+    }
+
+    return redirect(back(), await writeStored(cookies, renewed(stored, tokens), request));
+  }
+
   /**
    * Spends the refresh token once, returning the refreshed session, or null
    * when the issuer refused it for good. Anything transient throws instead, so
@@ -286,13 +352,7 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
     try {
       const tokens = await refreshTokens(client, cfg.fetch, stored.refreshToken!);
 
-      return {
-        ...stored,
-        accessToken: tokens.access_token,
-        // A response without one means rotation is off: the token in hand is still current.
-        refreshToken: tokens.refresh_token ?? stored.refreshToken,
-        expiresAt: expiresAtFrom(tokens),
-      };
+      return renewed(stored, tokens);
     } catch (err) {
       if (err instanceof TokenEndpointError && err.status >= 400 && err.status < 500) {
         cfg.logger.warn("[pontive] refresh refused; signing out:", err.message);
@@ -312,6 +372,9 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
       if (route === "login" && request.method === "GET") return signIn(request);
       if (route === "callback" && request.method === "GET") return callback(request);
       if (route === "logout" && (request.method === "GET" || request.method === "POST")) return signOut(request);
+      if (route === SWITCH_ORGANIZATION_ROUTE && (request.method === "GET" || request.method === "POST")) {
+        return switchOrganization(request);
+      }
 
       return null;
     },

@@ -10,4 +10,10 @@
 export { createServerAuth } from "./server-auth";
 export { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";
 export type { RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
+export {
+  ORGANIZATION_ERROR_PARAM,
+  SWITCH_ORGANIZATION_ROUTE,
+  switchOrganizationPath,
+  type Organization,
+} from "./organization";
 export type { ServerAuthConfig } from "./config";

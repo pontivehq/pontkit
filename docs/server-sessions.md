@@ -112,6 +112,37 @@ starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
 - **Nothing in the page.** Both tokens live only in an HttpOnly cookie,
   encrypted with your session secret. Page JavaScript never sees either.
 
+## Organizations (B2B)
+
+A session can act in one organization. Its access token then says so (`org_id`)
+along with the user's effective `role`, `roles` and `permissions` there, which
+the auth server re-reads on every refresh, and `session.organization` exposes
+them:
+
+```ts
+const session = await pontive.auth();
+session?.organization; // { id, role, roles, permissions } | null
+```
+
+The user is never asked to pick one. A sign-in starts in the organization the
+app names (`/api/auth/login?organization_id=…`, or `organization_id` on
+`/authorize`), otherwise in the user's only organization, otherwise in none.
+B2C apps never see one: `organization` is `null`.
+
+To move a session, send the browser to the switch route. Both modes support it:
+a confidential app refreshes into the organization on its server; a browser-SDK
+app goes through the auth server's session handshake, so the browser stays the
+only thing that spends its refresh token.
+
+```tsx
+import { switchOrganizationPath } from "@pontive/pontkit-nextjs/server";
+
+<a href={switchOrganizationPath("/api/auth", org.id, "/dashboard")}>{org.name}</a>
+```
+
+A switch the user cannot make (not a member) returns to `returnTo` with
+`?organization_error=not_a_member` and leaves the session exactly as it was.
+
 ## Other frameworks
 
 `@pontive/pontkit-server` is the same thing on plain Web `Request`/`Response`:

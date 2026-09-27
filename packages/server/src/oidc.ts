@@ -113,7 +113,15 @@ export async function sha256Hex(value: string): Promise<string> {
 export async function authorizationUrl(
   client: ClientCredentials,
   fetchImpl: Fetch,
-  input: { redirectUri: string; scopes: string; state: string; nonce: string; codeChallenge: string; prompt?: string },
+  input: {
+    redirectUri: string;
+    scopes: string;
+    state: string;
+    nonce: string;
+    codeChallenge: string;
+    prompt?: string;
+    organizationId?: string;
+  },
 ): Promise<string> {
   const disc = await discover(client.issuer, fetchImpl);
   const url = new URL(disc.authorization_endpoint);
@@ -127,6 +135,7 @@ export async function authorizationUrl(
   url.searchParams.set("code_challenge", input.codeChallenge);
   url.searchParams.set("code_challenge_method", "S256");
   if (input.prompt) url.searchParams.set("prompt", input.prompt);
+  if (input.organizationId) url.searchParams.set("organization_id", input.organizationId);
 
   return url.toString();
 }
@@ -183,8 +192,18 @@ export function exchangeCode(
   });
 }
 
-export function refreshTokens(client: ClientCredentials, fetchImpl: Fetch, refreshToken: string): Promise<TokenResponse> {
-  return tokenRequest(client, fetchImpl, { grant_type: "refresh_token", refresh_token: refreshToken });
+export function refreshTokens(
+  client: ClientCredentials,
+  fetchImpl: Fetch,
+  refreshToken: string,
+  organizationId?: string,
+): Promise<TokenResponse> {
+  return tokenRequest(client, fetchImpl, {
+    grant_type: "refresh_token",
+    refresh_token: refreshToken,
+    // Switches the session to that organization; see switchOrganization.
+    ...(organizationId ? { organization_id: organizationId } : {}),
+  });
 }
 
 /**
