@@ -1,6 +1,6 @@
 {
   "name": "@pontive/pontkit-react",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "license": "MIT",
   "description": "React components over the pont-* custom elements.",
   "type": "module",
@@ -31,7 +31,7 @@
     "react-dom": "^18 || ^19"
   },
   "dependencies": {
-    "@pontive/pontkit-loader": "^1.3.0"
+    "@pontive/pontkit-loader": "^1.4.0"
   },
   "devDependencies": {
     "@pontive/oidc-client": "^1.0.0",

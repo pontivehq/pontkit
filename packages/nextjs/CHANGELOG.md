@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.4.0](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.3.0...pontkit-nextjs-v1.4.0) (2026-09-27)
+
+
+### Features
+
+* organization-scoped sessions in the server SDK ([#98](https://github.com/revotech-group/pontkit/issues/98)) ([3380e4f](https://github.com/revotech-group/pontkit/commit/3380e4f8adbe220bfbdb8d6d13953d6eafb263ca))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.3.0 to ^1.4.0
+    * @pontive/pontkit-react bumped from ^1.3.0 to ^1.4.0
+    * @pontive/pontkit-server bumped from ^1.3.0 to ^1.4.0
+
 ## [1.3.0](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.2.1...pontkit-nextjs-v1.3.0) (2026-09-26)
 
 
