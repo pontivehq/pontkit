@@ -1,6 +1,6 @@
 {
   "name": "@pontive/pontkit-server",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "license": "MIT",
   "description": "Server-side sessions for Pontive apps: sign-in, a sealed session cookie and safe token refresh, on Web Request/Response.",
   "type": "module",

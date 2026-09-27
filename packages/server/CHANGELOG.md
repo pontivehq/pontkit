@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.2](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.4.1...pontkit-server-v1.4.2) (2026-09-27)
+
+
+### Bug Fixes
+
+* browser-mode organization switch redirects to a path ([#102](https://github.com/revotech-group/pontkit/issues/102)) ([088eb89](https://github.com/revotech-group/pontkit/commit/088eb893f5cc9497d93dac4fc7639ae0e473e1cd))
+
 ## [1.4.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.4.0...pontkit-server-v1.4.1) (2026-09-27)
 
 
