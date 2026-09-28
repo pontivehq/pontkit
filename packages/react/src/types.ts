@@ -60,6 +60,29 @@ export interface AccountMenuProps extends WithChildren {
   menuItems?: MenuItem[];
 }
 
+/** What a switch reports: the organization and what the user holds there. */
+export interface OrganizationChangedDetail {
+  organizationId: string;
+  roles: string[];
+  permissions: string[];
+}
+
+/**
+ * Props for `<OrganizationSwitcher>`, a menu of the organizations the signed-in
+ * user belongs to. Choosing one moves the session there (new tokens, no
+ * sign-in). Renders nothing for a signed-out user or one with no organizations.
+ */
+export interface OrganizationSwitcherProps extends WithChildren {
+  /** Reload the page after a switch — for server-rendered pages. */
+  reloadOnSwitch?: boolean;
+  /** Trigger label while the session acts in no organization. */
+  emptyLabel?: string;
+  /** Called after a switch; refetch whatever depends on the organization. */
+  onOrganizationChanged?: (detail: OrganizationChangedDetail) => void;
+  /** Called when a switch is refused; the session is unchanged. */
+  onSwitchFailed?: (detail: { organizationId: string; error: unknown }) => void;
+}
+
 export interface AccountSettingsProps extends WithChildren {
   showAvatarMenu?: boolean;
   orientation?:

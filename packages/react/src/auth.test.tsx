@@ -30,7 +30,6 @@ import type { AuthState, EnvConfig } from "@pontive/pontkit-core";
 const ENV: EnvConfig = {
   domain: "/__auth",
   appId: "test-app",
-  projectId: "test-project",
   apiBaseUrl: "/__auth",
   signinUrl: "/signin",
   signupUrl: "/signup",
