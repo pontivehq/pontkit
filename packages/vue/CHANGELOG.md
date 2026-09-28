@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.5.0](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.4.2...pontkit-vue-v1.5.0) (2026-09-28)
+
+
+### Features
+
+* OrganizationSwitcher binding ([#104](https://github.com/revotech-group/pontkit/issues/104)) ([5859f33](https://github.com/revotech-group/pontkit/commit/5859f33846c3f84b27760d351e374fd9198ca867))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.4.2 to ^1.5.0
+
 ## [1.4.2](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.4.1...pontkit-vue-v1.4.2) (2026-09-27)
 
 
