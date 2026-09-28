@@ -9,6 +9,8 @@ import {
   SignUpProps,
   UrlsInfoProps,
   AccountMenuProps,
+  OrganizationSwitcherProps,
+  OrganizationChangedDetail,
   AccountSettingsProps,
   MemberManagementProps,
 } from "./types";
@@ -35,6 +37,7 @@ export {
   AccountSettings,
   MemberManagement,
   AccountMenu,
+  OrganizationSwitcher,
   AccountInfo,
   LocationInfo,
   UrlsInfo,
