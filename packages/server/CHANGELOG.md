@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.5.0...pontkit-server-v1.5.1) (2026-10-06)
+
+
+### Bug Fixes
+
+* invitation ([0efc7ec](https://github.com/revotech-group/pontkit/commit/0efc7ecb5b2b247d80dfc7c5589e9a0f43dfba77))
+
 ## [1.5.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.4.2...pontkit-server-v1.5.0) (2026-09-28)
 
 
