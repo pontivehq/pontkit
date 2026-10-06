@@ -121,6 +121,7 @@ export async function authorizationUrl(
     codeChallenge: string;
     prompt?: string;
     organizationId?: string;
+    loginHint?: string;
   },
 ): Promise<string> {
   const disc = await discover(client.issuer, fetchImpl);
@@ -136,6 +137,7 @@ export async function authorizationUrl(
   url.searchParams.set("code_challenge_method", "S256");
   if (input.prompt) url.searchParams.set("prompt", input.prompt);
   if (input.organizationId) url.searchParams.set("organization_id", input.organizationId);
+  if (input.loginHint) url.searchParams.set("login_hint", input.loginHint);
 
   return url.toString();
 }

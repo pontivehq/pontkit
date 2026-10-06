@@ -223,6 +223,9 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
       // The organization the app wants this sign-in to start in; the user is
       // never asked to pick one.
       organizationId: url.searchParams.get("organization_id") ?? undefined,
+      // Pre-fills the sign-in page with the address the user is expected to
+      // sign in with — an accepted invitation sends its invitee here with it.
+      loginHint: url.searchParams.get("login_hint") ?? undefined,
     });
 
     const sealed = await seal({ ...tx }, cfg.sessionSecret, TRANSACTION_MAX_AGE);

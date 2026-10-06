@@ -383,6 +383,18 @@ describe("organizations", () => {
     expect(authorize.searchParams.get("organization_id")).toBe("org_a");
   });
 
+  // Where an accepted invitation lands: the app's login route, with the
+  // organization joined and the address invited.
+  it("passes login_hint on to the issuer", async () => {
+    const start = await auth.handle(
+      request("/api/auth/login?organization_id=org_a&login_hint=alice%40example.com", new Jar()),
+    );
+    const authorize = new URL(start!.headers.get("location")!);
+
+    expect(authorize.searchParams.get("organization_id")).toBe("org_a");
+    expect(authorize.searchParams.get("login_hint")).toBe("alice@example.com");
+  });
+
   it("switches with a refresh that names the organization, and returns", async () => {
     issuer.memberships = { org_a: ["admin", "viewer"] };
     const jar = new Jar();
