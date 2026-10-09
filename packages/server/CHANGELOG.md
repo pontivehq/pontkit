@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.2](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.5.1...pontkit-server-v1.5.2) (2026-10-09)
+
+
+### Bug Fixes
+
+* the auth proxy mounts at /__pontive by default ([aea7e5e](https://github.com/revotech-group/pontkit/commit/aea7e5e4aa8d6545ec1965076604fa0bd10627e0))
+
 ## [1.5.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.5.0...pontkit-server-v1.5.1) (2026-10-06)
 
 

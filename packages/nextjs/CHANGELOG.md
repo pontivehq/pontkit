@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.2](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.5.1...pontkit-nextjs-v1.5.2) (2026-10-09)
+
+
+### Bug Fixes
+
+* the auth proxy mounts at /__pontive by default ([aea7e5e](https://github.com/revotech-group/pontkit/commit/aea7e5e4aa8d6545ec1965076604fa0bd10627e0))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.5.1 to ^1.5.2
+    * @pontive/pontkit-react bumped from ^1.5.1 to ^1.5.2
+    * @pontive/pontkit-server bumped from ^1.5.1 to ^1.5.2
+
 ## [1.5.1](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.5.0...pontkit-nextjs-v1.5.1) (2026-10-06)
 
 
