@@ -9,7 +9,7 @@
 // (CORE_ELEMENTS_VERSION) is the fallback when the answer cannot be read.
 //
 // The endpoint is reached through the app's own origin when the SDK's proxy is
-// mounted (`/__auth/auth/v1/...`), and directly on `/auth/v1/...` when the app
+// mounted (`/__pontive/auth/v1/...`), and directly on `/auth/v1/...` when the app
 // itself runs on the auth domain. Both are tried; a host page can name a URL
 // outright with `window.__pontRuntimeConfigUrl`.
 
@@ -29,7 +29,7 @@ export interface RuntimeConfig {
 }
 
 export const RUNTIME_CONFIG_PATHS = [
-  "/__auth/auth/v1/runtime-config",
+  "/__pontive/auth/v1/runtime-config",
   "/auth/v1/runtime-config",
 ] as const;
 

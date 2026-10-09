@@ -38,12 +38,12 @@ describe("which requests are carried", () => {
     const proxy = proxyTo(upstream().fetch);
 
     for (const path of [
-      "/__auth/auth/v1/authflows/signin/start",
-      "/__auth/auth/v1/webauthn/login/options",
-      "/__auth/auth/v1/apps/app_1/branding.css",
-      "/__auth/oauth2/token",
-      "/__auth/oauth2/userinfo",
-      "/__auth/oauth2/logout",
+      "/__pontive/auth/v1/authflows/signin/start",
+      "/__pontive/auth/v1/webauthn/login/options",
+      "/__pontive/auth/v1/apps/app_1/branding.css",
+      "/__pontive/oauth2/token",
+      "/__pontive/oauth2/userinfo",
+      "/__pontive/oauth2/logout",
     ]) {
       expect(proxy.handles(new Request(`${APP}${path}`)), path).toBe(true);
     }
@@ -52,7 +52,7 @@ describe("which requests are carried", () => {
   it("leaves the app's own routes alone", () => {
     const proxy = proxyTo(upstream().fetch);
 
-    for (const path of ["/", "/signin", "/api/orders", "/__authz/anything"]) {
+    for (const path of ["/", "/signin", "/api/orders", "/__pontivez/anything"]) {
       expect(proxy.handles(new Request(`${APP}${path}`)), path).toBe(false);
     }
   });
@@ -63,7 +63,7 @@ describe("which requests are carried", () => {
     const { fetch, sent } = upstream();
     const proxy = proxyTo(fetch);
 
-    const climbing = new Request(`${APP}/__auth/oauth2/../admin/keys`);
+    const climbing = new Request(`${APP}/__pontive/oauth2/../admin/keys`);
 
     expect(proxy.handles(climbing)).toBe(false);
     expect((await proxy.forward(climbing)).status).toBe(404);
@@ -82,7 +82,7 @@ describe("what reaches the auth server", () => {
   it("strips the base path and keeps the query", async () => {
     const { fetch, sent } = upstream();
 
-    await proxyTo(fetch).forward(new Request(`${APP}/__auth/oauth2/logout?client_id=app_1`));
+    await proxyTo(fetch).forward(new Request(`${APP}/__pontive/oauth2/logout?client_id=app_1`));
 
     expect(sent[0].url.href).toBe(
       `https://${AUTH_HOST}/oauth2/logout?client_id=app_1`,
@@ -97,7 +97,7 @@ describe("what reaches the auth server", () => {
     const { fetch, sent } = upstream();
 
     await proxyTo(fetch).forward(
-      new Request(`${APP}/__auth/oauth2/token`, {
+      new Request(`${APP}/__pontive/oauth2/token`, {
         method: "POST",
         headers: { host: "app.acme.com" },
       }),
@@ -111,7 +111,7 @@ describe("what reaches the auth server", () => {
     const { fetch, sent } = upstream();
 
     await proxyTo(fetch).forward(
-      new Request(`${APP}/__auth/oauth2/token`, {
+      new Request(`${APP}/__pontive/oauth2/token`, {
         method: "POST",
         headers: { cookie: "__Host-sb_refresh=abc; sb_session_state=1" },
       }),
@@ -128,7 +128,7 @@ describe("what reaches the auth server", () => {
   it("tells the auth server which scheme the browser used", async () => {
     const { fetch, sent } = upstream();
 
-    await proxyTo(fetch).forward(new Request("http://localhost:5173/__auth/oauth2/token"));
+    await proxyTo(fetch).forward(new Request("http://localhost:5173/__pontive/oauth2/token"));
 
     expect(headersOf(sent[0].init).get("x-forwarded-proto")).toBe("http");
   });
@@ -139,7 +139,7 @@ describe("what reaches the auth server", () => {
     const { fetch, sent } = upstream();
 
     await proxyTo(fetch).forward(
-      new Request(`${APP}/__auth/oauth2/token`, {
+      new Request(`${APP}/__pontive/oauth2/token`, {
         headers: { "x-forwarded-for": "203.0.113.7, 198.51.100.1" },
       }),
     );
@@ -153,7 +153,7 @@ describe("what reaches the auth server", () => {
     const { fetch, sent } = upstream();
 
     await proxyTo(fetch).forward(
-      new Request(`${APP}/__auth/oauth2/token`, {
+      new Request(`${APP}/__pontive/oauth2/token`, {
         headers: { connection: "keep-alive", "keep-alive": "timeout=5" },
       }),
     );
@@ -165,7 +165,7 @@ describe("what reaches the auth server", () => {
   it("does not resolve redirects on the browser's behalf", async () => {
     const { fetch, sent } = upstream();
 
-    await proxyTo(fetch).forward(new Request(`${APP}/__auth/oauth2/token`));
+    await proxyTo(fetch).forward(new Request(`${APP}/__pontive/oauth2/token`));
 
     expect(sent[0].init.redirect).toBe("manual");
   });
@@ -188,7 +188,7 @@ describe("what reaches the browser", () => {
     );
 
     const { fetch } = upstream(answered);
-    const response = await proxyTo(fetch).forward(new Request(`${APP}/__auth/oauth2/token`));
+    const response = await proxyTo(fetch).forward(new Request(`${APP}/__pontive/oauth2/token`));
 
     const cookies = response.headers.getSetCookie();
 
@@ -206,7 +206,7 @@ describe("what reaches the browser", () => {
     answered.headers.append("set-cookie", written);
 
     const { fetch } = upstream(answered);
-    const response = await proxyTo(fetch).forward(new Request(`${APP}/__auth/oauth2/token`));
+    const response = await proxyTo(fetch).forward(new Request(`${APP}/__pontive/oauth2/token`));
 
     expect(response.headers.getSetCookie()).toEqual([written]);
   });
@@ -217,7 +217,7 @@ describe("what reaches the browser", () => {
     );
 
     const response = await proxyTo(fetch).forward(
-      new Request(`${APP}/__auth/oauth2/logout`),
+      new Request(`${APP}/__pontive/oauth2/logout`),
     );
 
     expect(response.status).toBe(302);
@@ -229,7 +229,7 @@ describe("what reaches the browser", () => {
       new Response("{}", { status: 200, headers: { "content-encoding": "gzip", "content-length": "17" } }),
     );
 
-    const response = await proxyTo(fetch).forward(new Request(`${APP}/__auth/oauth2/token`));
+    const response = await proxyTo(fetch).forward(new Request(`${APP}/__pontive/oauth2/token`));
 
     expect(response.headers.get("content-encoding")).toBeNull();
     expect(response.headers.get("content-length")).toBeNull();
@@ -242,7 +242,7 @@ describe("what reaches the browser", () => {
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    const response = await proxyTo(fetch).forward(new Request(`${APP}/__auth/oauth2/token`));
+    const response = await proxyTo(fetch).forward(new Request(`${APP}/__pontive/oauth2/token`));
 
     expect(response.status).toBe(502);
   });
@@ -250,7 +250,7 @@ describe("what reaches the browser", () => {
 
 describe("configuration", () => {
   it("refuses an authHost carrying a path, which would be prepended to every endpoint", () => {
-    expect(() => createAuthProxy({ authHost: `${AUTH_HOST}/__auth` })).toThrow(TypeError);
+    expect(() => createAuthProxy({ authHost: `${AUTH_HOST}/__pontive` })).toThrow(TypeError);
   });
 
   // The one hop the refresh token would travel in the clear, and invisible from
@@ -267,11 +267,11 @@ describe("the next.js rewrites agree with the handler", () => {
   it("next rewrites map the base path onto the auth origin", () => {
     expect(authProxyRewrites({ authHost: AUTH_HOST })).toEqual([
       {
-        source: "/__auth/auth/v1/:path*",
+        source: "/__pontive/auth/v1/:path*",
         destination: `https://${AUTH_HOST}/auth/v1/:path*`,
       },
       {
-        source: "/__auth/oauth2/:path*",
+        source: "/__pontive/oauth2/:path*",
         destination: `https://${AUTH_HOST}/oauth2/:path*`,
       },
     ]);

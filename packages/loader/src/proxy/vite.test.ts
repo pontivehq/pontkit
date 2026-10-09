@@ -15,12 +15,12 @@ describe("the vite dev-server config", () => {
   it("vite proxies the same prefixes, and changes the origin", () => {
     const proxy = viteAuthProxy({ authHost: AUTH_HOST });
 
-    expect(Object.keys(proxy)).toEqual(["/__auth/auth/v1", "/__auth/oauth2"]);
+    expect(Object.keys(proxy)).toEqual(["/__pontive/auth/v1", "/__pontive/oauth2"]);
 
     for (const entry of Object.values(proxy)) {
       expect(entry.target).toBe(`https://${AUTH_HOST}`);
       expect(entry.changeOrigin).toBe(true);
-      expect(entry.rewrite("/__auth/oauth2/token")).toBe("/oauth2/token");
+      expect(entry.rewrite("/__pontive/oauth2/token")).toBe("/oauth2/token");
     }
   });
 

@@ -71,7 +71,7 @@ describe("pontiveAuth().middleware", () => {
 });
 
 describe("pontiveAuth().middleware in browser mode", () => {
-  const handshake = "/__auth/oauth2/session?client_id=app_1&return_to=%2Fprojects";
+  const handshake = "/__pontive/oauth2/session?client_id=app_1&return_to=%2Fprojects";
 
   function navigation(headers: Record<string, string>): Request {
     return new Request("https://app.example/projects", { headers });

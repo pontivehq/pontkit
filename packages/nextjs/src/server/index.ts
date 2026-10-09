@@ -5,7 +5,7 @@
  * the base path rather than the auth hostname:
  *
  * ```ts
- * <Provider env={{ domain: "/__auth", appId, ... }} />
+ * <Provider env={{ domain: "/__pontive", appId, ... }} />
  * ```
  *
  * - `authProxyRewrites` — Next.js, through `next.config.js` rewrites.

@@ -111,7 +111,7 @@ describe("browser mode", () => {
 
     expect(out.session).toBeNull();
     const handshake = new URL(out.handshake!, ORIGIN);
-    expect(handshake.pathname).toBe("/__auth/oauth2/session");
+    expect(handshake.pathname).toBe("/__pontive/oauth2/session");
     expect(handshake.searchParams.get("client_id")).toBe(CLIENT_ID);
     expect(handshake.searchParams.get("return_to")).toBe("/projects?tab=1");
     expect(tokenCalls).toBe(0);
@@ -121,7 +121,7 @@ describe("browser mode", () => {
 
   it("does the same when the access cookie is gone but the marker is not", async () => {
     const out = await auth.refresh(request("/projects", { [SESSION_HINT_COOKIE]: "1" }));
-    expect(out.handshake).toContain("/__auth/oauth2/session");
+    expect(out.handshake).toContain("/__pontive/oauth2/session");
   });
 
   it("leaves a signed-out browser alone: no marker, no handshake", async () => {
@@ -212,7 +212,7 @@ describe("browser mode organizations", () => {
     // A path, not an absolute URL: request.url behind a proxy is the server's
     // own address, which the browser cannot reach.
     const location = res!.headers.get("location")!;
-    expect(location.startsWith("/__auth/oauth2/session?")).toBe(true);
+    expect(location.startsWith("/__pontive/oauth2/session?")).toBe(true);
     const handshake = new URL(location, ORIGIN);
     expect(handshake.searchParams.get("client_id")).toBe(CLIENT_ID);
     expect(handshake.searchParams.get("organization_id")).toBe("org_b");
@@ -229,6 +229,6 @@ describe("browser mode organizations", () => {
   it("redirects to a path even when the request arrives on the server's internal address", async () => {
     const res = await auth.handle(new Request("https://0.0.0.0:3000/api/auth/switch-organization?organization_id=org_b&returnTo=/server"));
 
-    expect(res!.headers.get("location")).toMatch(/^\/__auth\/oauth2\/session\?/);
+    expect(res!.headers.get("location")).toMatch(/^\/__pontive\/oauth2\/session\?/);
   });
 });

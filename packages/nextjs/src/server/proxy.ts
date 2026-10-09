@@ -14,7 +14,7 @@ export interface AuthProxyOptions {
    */
   authHost: string;
   /**
-   * Where the endpoints hang off this app's origin. Defaults to `/__auth`; `"/"`
+   * Where the endpoints hang off this app's origin. Defaults to `/__pontive`; `"/"`
    * mounts them at the root, which is the shape a dev server uses.
    *
    * Whatever this is, it is also what the SDK's `domain` must be set to.
@@ -72,7 +72,7 @@ export function createAuthProxy(options: AuthProxyOptions): AuthProxy {
    * The upstream URL, or null when this is not a request to carry.
    *
    * Resolved through `URL` before the prefix check, not after, so a path that
-   * climbs out of the base — `/__auth/../admin` — is tested as what it actually
+   * climbs out of the base — `/__pontive/../admin` — is tested as what it actually
    * addresses rather than as what it looks like. It cannot leave the origin;
    * this is what stops it reaching a path the caller did not open up.
    */

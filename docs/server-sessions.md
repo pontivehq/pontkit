@@ -28,7 +28,7 @@ import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
 export const pontive = pontiveAuth({
   issuer: process.env.PONTIVE_ISSUER!,       // your auth domain
   clientId: process.env.PONTIVE_CLIENT_ID!,  // the app's id
-  // authPath: "/__auth",                    // where the auth proxy is mounted
+  // authPath: "/__pontive",                    // where the auth proxy is mounted
 });
 ```
 

@@ -41,7 +41,7 @@ export interface ServerAuthConfig {
 
   /**
    * Without a `clientSecret`: where the auth proxy serves the auth server on
-   * this app's origin. Default `/__auth`, the auth proxy's own default.
+   * this app's origin. Default `/__pontive`, the auth proxy's own default.
    */
   authPath?: string;
 
@@ -119,7 +119,7 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
 
   return {
     mode,
-    authPath: (config.authPath ?? "/__auth").replace(/\/+$/, ""),
+    authPath: (config.authPath ?? "/__pontive").replace(/\/+$/, ""),
     issuer: config.issuer.replace(/\/+$/, ""),
     clientId: config.clientId,
     clientSecret: config.clientSecret || undefined,

@@ -3,7 +3,7 @@
  *
  * Deliberately not shared with `resolveAuthBaseUrl` in the SDK, which answers a
  * different question. That one resolves what the BROWSER should call and its
- * most useful answer — a bare path like `/__auth` — is meaningless here: a
+ * most useful answer — a bare path like `/__pontive` — is meaningless here: a
  * proxy runs on a server, where there is no page origin for a path to be
  * relative to. Sharing them would mean one function with a mode flag, and the
  * mode that is wrong in either direction is silent.
@@ -39,7 +39,7 @@ export const DEFAULT_FORWARDED_PATHS = ["/auth/v1", "/oauth2"] as const;
  * `__`-prefixed by convention — Clerk uses `/__clerk`, Firebase `/__/auth` —
  * because it has to be a path no real route of the app will ever want.
  */
-export const DEFAULT_BASE_PATH = "/__auth";
+export const DEFAULT_BASE_PATH = "/__pontive";
 
 /**
  * The auth server, as an origin.

@@ -17,13 +17,13 @@ is configured where the app is configured.
 base path of your choosing:
 
 ```
-https://app.acme.com/__auth/oauth2/token  →  https://<auth-host>/oauth2/token
+https://app.acme.com/__pontive/oauth2/token  →  https://<auth-host>/oauth2/token
 ```
 
 **Point the SDK at the base path** instead of the auth hostname:
 
 ```ts
-<Provider env={{ domain: "/__auth", appId, signinUrl, signupUrl }} />
+<Provider env={{ domain: "/__pontive", appId, signinUrl, signupUrl }} />
 ```
 
 Those two values have to agree, and `@pontive/pontkit-core/proxy` exists so
@@ -48,7 +48,7 @@ export default defineConfig(({ mode }) => {
 ```
 
 Then set `VITE_SB_AUTH_DOMAIN` to the auth hostname for the proxy, and the SDK's
-`domain` to `/__auth`.
+`domain` to `/__pontive`.
 
 Worth doing even where the browser tolerates the cross-site setup: a dev server
 that proxies is rehearsing the topology production runs on, and one that does not
