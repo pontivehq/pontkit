@@ -5,16 +5,26 @@ page is on. An app on `app.acme.com` talking to an auth server on another
 hostname is cross-site, so the refresh cookie is a third-party cookie — blocked
 outright in Safari, and on borrowed time everywhere else.
 
-There are two ways to stop being cross-site. Put the auth server on a hostname
-under your own domain (a CNAME, and the certificate that goes with it), or proxy
-its endpoints under the origin your app is already served from. This is the
-second. It needs no DNS record, no certificate and no verification step, and it
-is configured where the app is configured.
+There are two ways to stop being cross-site, and either is fine in production:
+
+| | How | In Safari |
+|---|---|---|
+| **Proxy** (this page) | Forward two path prefixes from the origin your app is already served from to the auth server. No DNS record, no certificate, no verification; one rule wherever the app is hosted. | Sessions last as long as the app's refresh lifetime. |
+| **Custom auth domain** | `auth.acme.com`, a CNAME to Pontive, called directly. | Safari caps cookies set through a CNAME to another company's servers at 7 days, so a user away for more than 7 days signs in again. Active users stay signed in: every refresh resets the 7 days. |
+
+Prefer the proxy where your host can do it — almost all can, without any server
+code, as the recipes below show. Where it cannot (GitHub Pages, a bare S3
+website), use a custom auth domain. An app that signs people in on the hosted
+pages, rather than with embedded widgets, needs neither.
+
+The proxy carries only the endpoints that use the session's cookies. Everything
+else the SDK calls — account and organization management, billing — goes to the
+API host with a bearer token, and needs no proxy.
 
 ## The two halves
 
-**Route two prefixes to the auth server** — `/auth/v1` and `/oauth2`, under a
-base path of your choosing:
+**Forward two prefixes to the auth server** — `/auth/v1` and `/oauth2`, under a
+base path, `/__pontive` unless you choose another:
 
 ```
 https://app.acme.com/__pontive/oauth2/token  →  https://<auth-host>/oauth2/token
@@ -22,51 +32,46 @@ https://app.acme.com/__pontive/oauth2/token  →  https://<auth-host>/oauth2/tok
 
 **Point the SDK at the base path** instead of the auth hostname:
 
-```ts
+```tsx
 <Provider env={{ domain: "/__pontive", appId, signinUrl, signupUrl }} />
 ```
 
-Those two values have to agree, and `@pontive/pontkit-core/proxy` exists so
-that they are derived from one place rather than typed twice.
+Those two have to agree. The helpers below derive both from one setting where
+they can.
 
-## Vite
+If you mount the proxy anywhere but `/__pontive` or the root — your app runs
+under a sub-path, or your gateway already routes `/api/*` — register that path
+on the app (dashboard → the app's settings → **Proxy paths**). The links Pontive
+emails during sign-up and sign-in come back through it, and an unregistered path
+sends them to your bare origin instead. The dashboard tells you when that
+happens.
 
-Vite has a proxy of its own; what it does not have is the two prefixes and
-`changeOrigin`.
+## Every recipe, the same four rules
 
-```ts
-// vite.config.ts
-import { viteAuthProxy } from "@pontive/pontkit-core/proxy";
+Whatever does the forwarding:
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "");
+1. **Send the auth host as `Host`**, not your app's. The auth server resolves
+   which project it is answering as from `Host`; your hostname arrives as "no
+   such project".
+2. **Pass `Set-Cookie` through untouched** — every one of them, unscoped,
+   unrenamed, unfolded.
+3. **Allow every method** (`GET`, `POST`, `OPTIONS` at least) and **cache
+   nothing**.
+4. **Do not follow redirects** on the browser's behalf.
 
-  return {
-    server: { proxy: viteAuthProxy({ authHost: env.VITE_SB_AUTH_DOMAIN }) },
-  };
-});
-```
-
-Then set `VITE_SB_AUTH_DOMAIN` to the auth hostname for the proxy, and the SDK's
-`domain` to `/__pontive`.
-
-Worth doing even where the browser tolerates the cross-site setup: a dev server
-that proxies is rehearsing the topology production runs on, and one that does not
-is testing a configuration no user will ever have. It is also the only way an
-embedded sign-in flow works in Safari.
+The section at the end, *What the proxy must not do*, says why.
 
 ## Next.js
 
-A rewrite is enough, and is the first thing to reach for — a rewrite to an
-external destination sends the destination's Host upstream, which is what the
-auth server needs, so there is no header to configure.
+A rewrite is enough. A rewrite to an external destination sends the
+destination's `Host` upstream, which is what the auth server needs.
 
 ```js
-// next.config.js
-const { authProxyRewrites } = require("@pontive/pontkit-core/proxy");
+// next.config.mjs
+import { authProxyRewrites } from "@pontive/pontkit-nextjs/server";
 
-module.exports = {
-  rewrites: async () => authProxyRewrites({ authHost: process.env.SB_AUTH_DOMAIN }),
+export default {
+  rewrites: async () => authProxyRewrites({ authHost: process.env.PONTIVE_AUTH_HOST }),
 };
 ```
 
@@ -75,10 +80,10 @@ to resolve, a path decided at runtime:
 
 ```ts
 // middleware.ts
-import { createAuthProxy } from "@pontive/pontkit-core/proxy";
+import { createAuthProxy } from "@pontive/pontkit-nextjs/server";
 import { NextResponse } from "next/server";
 
-const authProxy = createAuthProxy({ authHost: process.env.SB_AUTH_DOMAIN! });
+const authProxy = createAuthProxy({ authHost: process.env.PONTIVE_AUTH_HOST! });
 
 export function middleware(request: Request) {
   return authProxy.handles(request) ? authProxy.forward(request) : NextResponse.next();
@@ -87,33 +92,164 @@ export function middleware(request: Request) {
 export const config = { matcher: authProxy.matcher };
 ```
 
-## Anywhere else `Request` and `Response` run
+## Vite (development)
 
-`createAuthProxy` is a plain Web-standard handler — Cloudflare Workers, Hono,
-Deno, Bun, a Next route handler:
+Vite has a proxy of its own; what it does not have is the two prefixes and
+`changeOrigin`.
 
 ```ts
+// vite.config.ts
+import { viteAuthProxy } from "@pontive/pontkit-loader/proxy";
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+
+  return {
+    server: { proxy: viteAuthProxy({ authHost: env.VITE_PONTIVE_AUTH_HOST }) },
+  };
+});
+```
+
+Worth doing even where the browser tolerates the cross-site setup: a dev server
+that proxies is rehearsing the topology production runs on. It is also the only
+way an embedded sign-in works in Safari against a shared Pontive domain.
+
+The Vite proxy runs only in development. In production, use the recipe for
+wherever the built app is hosted.
+
+## Vercel
+
+An external rewrite in `vercel.json`. Put the two auth rules before your SPA
+fallback, so they win.
+
+```json
+{
+  "rewrites": [
+    { "source": "/__pontive/auth/v1/:path*", "destination": "https://<auth-host>/auth/v1/:path*" },
+    { "source": "/__pontive/oauth2/:path*", "destination": "https://<auth-host>/oauth2/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
+```
+
+## Netlify
+
+Proxying rewrites (status `200`) in `_redirects`, again before the SPA fallback:
+
+```
+/__pontive/auth/v1/*  https://<auth-host>/auth/v1/:splat  200
+/__pontive/oauth2/*   https://<auth-host>/oauth2/:splat   200
+/*                    /index.html                         200
+```
+
+Or the same in `netlify.toml` as `[[redirects]]` entries with `status = 200`.
+
+## Cloudflare
+
+A Worker in front of the app, or the Worker that serves it. No dependency
+needed:
+
+```js
 export default {
-  fetch: (request: Request) =>
-    authProxy.handles(request) ? authProxy.forward(request) : serveTheApp(request),
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const auth = url.pathname.match(/^\/__pontive(\/(?:auth\/v1|oauth2)\/.*)$/);
+
+    // Not an auth path: serve the app as usual (static assets binding here).
+    if (!auth) return env.ASSETS.fetch(request);
+
+    const upstream = new URL(auth[1] + url.search, `https://${env.PONTIVE_AUTH_HOST}`);
+
+    // A new URL means a new Host — the auth host's. Redirects go back to the
+    // browser as they are.
+    return fetch(new Request(upstream, request), { redirect: "manual" });
+  },
 };
 ```
 
-## A static host with no runtime
+`createAuthProxy` (from `@pontive/pontkit-nextjs/server`) is a Web-standard
+handler and runs in Workers too, if you would rather use it.
 
-An SPA on S3 or GitHub Pages has nowhere to run a handler, so the rewrite has to
-come from whatever sits in front of it. On CloudFront that is a second origin
-pointing at the auth host, with a behaviour per prefix, `CachingDisabled`, and an
-origin request policy that forwards all cookies. CloudFront sends the origin's
-own Host by default, which is what you want.
+## AWS CloudFront (S3 or any origin)
 
-If the app is served under a subpath, the cheapest arrangement is to give the
-auth endpoints the distribution root — behaviours on `/auth/v1/*` and `/oauth2/*`
-with `basePath: "/"` and the SDK's `domain` set to `"/"` — because then nothing
-has to rewrite the URI. Any other base path needs a CloudFront Function to strip
-it, since `Origin path` prepends rather than removes.
+No code beyond a four-line function, because CloudFront's `Origin path` can only
+prepend.
 
-GitHub Pages can do none of this. Use a hostname.
+1. **Origin:** add one for `<auth-host>`, HTTPS only, origin path empty.
+2. **Function** (CloudFront Functions, viewer request, runtime
+   `cloudfront-js-2.0`), published:
+
+   ```js
+   function handler(event) {
+     var request = event.request;
+     request.uri = request.uri.replace(/^\/__pontive(?=\/|$)/, "");
+     return request;
+   }
+   ```
+
+3. **Behaviour** on `/__pontive/*` → that origin, with:
+   - viewer protocol policy: redirect HTTP to HTTPS
+   - allowed methods: GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE
+   - cache policy: **Managed-CachingDisabled**
+   - origin request policy: **Managed-AllViewerExceptHostHeader** — *not*
+     AllViewer, which forwards your app's `Host`
+   - function association: viewer request → the function above
+   - **precedence above** your app's own behaviours (e.g. `/*` or a sub-path
+     like `/portal*`), or they catch the request first and serve your
+     `index.html`
+
+An app served under a sub-path (`/portal`) uses `/portal/__pontive/*`, strips
+`/portal/__pontive` in the function, and registers `/portal/__pontive` as a
+proxy path.
+
+## nginx
+
+```nginx
+location ~ ^/__pontive/(auth/v1|oauth2)/ {
+    rewrite ^/__pontive/(.*)$ /$1 break;
+
+    proxy_pass https://<auth-host>;
+    proxy_set_header Host <auth-host>;
+    proxy_ssl_server_name on;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_redirect off;
+}
+```
+
+## Caddy
+
+```caddyfile
+handle_path /__pontive/* {
+    @auth path /auth/v1/* /oauth2/*
+    reverse_proxy @auth https://<auth-host> {
+        header_up Host {upstream_hostport}
+    }
+}
+```
+
+## Hosts that only serve files
+
+GitHub Pages, a bare S3 website and the like have nowhere to forward a request.
+Put CloudFront (or Cloudflare) in front of them and use that recipe, or use a
+custom auth domain and accept Safari's 7-day limit for users who are away
+longer.
+
+## Checking it works
+
+From a terminal, against the deployed app:
+
+```sh
+# 200, JSON — the request reached the auth server, as your project
+curl -s https://app.acme.com/__pontive/auth/v1/runtime-config
+
+# 400 "grant_type is required" — POST is forwarded, and answered by the auth server
+curl -s -X POST https://app.acme.com/__pontive/oauth2/token
+```
+
+An HTML page means your app's own routing caught the request: the rule is
+missing, or ordered after the SPA fallback. A 401 or "no such project" means
+your app's `Host` reached the auth server (rule 1).
 
 ## What the proxy must not do
 
@@ -136,11 +272,12 @@ persist:
 
 ## What is deliberately not proxied
 
-Only the endpoints the browser calls with `fetch`. `/authorize`, the hosted
-sign-in page and a redirect-mode `/logout` are top-level navigations, and a
-`SameSite=Lax` cookie is sent on those from any origin — so proxying them buys
-nothing, and would break: the authorization server builds those URLs on its own
-hostname, so the browser leaves the proxy at the first redirect regardless.
+Only the endpoints the browser calls with `fetch` for the session. `/authorize`,
+the hosted sign-in page and a redirect-mode `/logout` are top-level navigations,
+and a `SameSite=Lax` cookie is sent on those from any origin — so proxying them
+buys nothing, and would break: the authorization server builds those URLs on its
+own hostname, so the browser leaves the proxy at the first redirect regardless.
 
-`/me/*` is also not proxied. Those routes authenticate from the session cookie on
-the host that served the top-level flow, which is not this origin.
+Nor the platform API: account, organization and member management and billing
+are called on the API host with the user's access token as a bearer token. No
+cookie is involved, so there is nothing for a proxy to make first-party.
