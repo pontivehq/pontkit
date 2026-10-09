@@ -139,6 +139,10 @@ async function refresh(token: JWT, organizationId?: string): Promise<JWT> {
   });
 
   const tokens = await response.json();
+
+  // A refused switch is not a lapsed session: Pontive spent nothing, so keep
+  // the tokens as they were and say why.
+  if (!response.ok && organizationId) return { ...token, switchError: tokens.error_description ?? tokens.error };
   if (!response.ok) return { ...token, error: "RefreshTokenError" };
 
   return {
@@ -242,9 +246,10 @@ export function SwitchTo({ organizationId }: { organizationId: string }) {
 }
 ```
 
-The refresh moves the Pontive session to that organization; a user who is not a
-member gets `RefreshTokenError` with the session left as it was on Pontive's
-side.
+The refresh moves the Pontive session to that organization. A switch Pontive
+refuses — the user is not a member — spends nothing: the session stays where it
+was, and `token.switchError` says why (surface it from the `session` callback if
+the UI needs it).
 
 ## What not to do
 
