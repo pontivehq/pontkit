@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.6.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.5.2...pontkit-loader-v1.6.0) (2026-11-19)
+
+
+### Features
+
+* pont2 bindings under /pont2, beside the legacy ones ([b305fa0](https://github.com/revotech-group/pontkit/commit/b305fa062d100cd7213509d5069548612020511e))
+
+
+### Bug Fixes
+
+* build against @pontive/pontkit-core 1.41.0 ([c4d8783](https://github.com/revotech-group/pontkit/commit/c4d878338bd7600595c971abc9bd5b6a61f02a8f))
+* **loader:** fall back to @pontive/pontkit-core 1.39.0 ([76325a1](https://github.com/revotech-group/pontkit/commit/76325a11f0d610ac81b71f821f6241e2f8bf97f2))
+
 ## [1.5.2](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.5.1...pontkit-loader-v1.5.2) (2026-10-09)
 
 

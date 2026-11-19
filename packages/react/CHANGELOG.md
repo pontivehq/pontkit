@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.6.0](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.5.2...pontkit-react-v1.6.0) (2026-11-19)
+
+
+### Features
+
+* pont2 bindings under /pont2, beside the legacy ones ([b305fa0](https://github.com/revotech-group/pontkit/commit/b305fa062d100cd7213509d5069548612020511e))
+
+
+### Bug Fixes
+
+* build against @pontive/pontkit-core 1.41.0 ([c4d8783](https://github.com/revotech-group/pontkit/commit/c4d878338bd7600595c971abc9bd5b6a61f02a8f))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.5.2 to ^1.6.0
+
 ## [1.5.2](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.5.1...pontkit-react-v1.5.2) (2026-10-09)
 
 

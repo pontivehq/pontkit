@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.6.0](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.5.2...pontkit-nextjs-v1.6.0) (2026-11-19)
+
+
+### Features
+
+* pont2 bindings under /pont2, beside the legacy ones ([b305fa0](https://github.com/revotech-group/pontkit/commit/b305fa062d100cd7213509d5069548612020511e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.5.2 to ^1.6.0
+    * @pontive/pontkit-react bumped from ^1.5.2 to ^1.6.0
+    * @pontive/pontkit-server bumped from ^1.5.2 to ^1.6.0
+
 ## [1.5.2](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.5.1...pontkit-nextjs-v1.5.2) (2026-10-09)
 
 
