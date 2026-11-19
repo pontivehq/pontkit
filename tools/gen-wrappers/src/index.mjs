@@ -1,11 +1,21 @@
 #!/usr/bin/env node
 /**
- * Generates the per-framework element bindings from core's custom-elements.json.
+ * Generates the per-framework element bindings from core's custom-elements
+ * manifests.
  *
- * The manifest is the single source of truth for tag -> class. Everything a
- * generator could get wrong by guessing — a class whose name does not match its
- * tag, a tag that vanished in a core release — is read or checked here rather
- * than hand-maintained in each binding.
+ * The manifests are the single source of truth for tag -> class, and for
+ * pont2, for the events each element fires. Everything a generator could get
+ * wrong by guessing — a class whose name does not match its tag, a tag that
+ * vanished in a core release, an event that was renamed — is read or checked
+ * here rather than hand-maintained in each binding.
+ *
+ * Two manifests, two kits (pontkit-core migration plan, decision D4: one
+ * bundle registers both):
+ *
+ * - legacy `pont-*`: `@pontive/pontkit-core/custom-elements.json`, wrapped by
+ *   the packages' root entries;
+ * - pont2 `pont2-*`: `@pontive/pontkit-core/pont2/custom-elements.json`,
+ *   wrapped by their `/pont2` subpaths (and promoted to the root at S7).
  *
  *   npm run gen            # write
  *   npm run gen -- --check # fail if the checked-in output has drifted (CI)
@@ -15,48 +25,81 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { WRAPPED } from "../elements.config.mjs";
+import { WRAPPED, PONT2_WRAPPED } from "../elements.config.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const CHECK = process.argv.includes("--check");
 
 const require = createRequire(import.meta.url);
-const entry = require.resolve("@pontive/pontkit-core");
-const corePath = entry.slice(
-  0,
-  entry.indexOf("@pontive/pontkit-core") + "@pontive/pontkit-core".length,
-);
-const { version } = JSON.parse(readFileSync(`${corePath}/package.json`, "utf8"));
-const manifest = JSON.parse(
-  readFileSync(`${corePath}/custom-elements.json`, "utf8"),
-);
+const { version } = require("@pontive/pontkit-core/package.json");
 
-/** tag -> { className, layer } */
-const elements = new Map();
-for (const mod of manifest.modules ?? []) {
-  for (const decl of mod.declarations ?? []) {
-    if (decl.customElement && decl.tagName) {
-      elements.set(decl.tagName, {
-        className: decl.name,
-        layer: decl.pontkitLayer,
-      });
+/**
+ * The kits, each read from its own manifest (through core's `exports`).
+ *
+ * `prefix` is the tag prefix the kit's names are derived from; `types` is the
+ * module the element classes are imported from, as types only.
+ */
+const KITS = {
+  legacy: {
+    manifest: "@pontive/pontkit-core/custom-elements.json",
+    types: "@pontive/pontkit-core",
+    prefix: "pont-",
+    wrapped: WRAPPED,
+  },
+  pont2: {
+    manifest: "@pontive/pontkit-core/pont2/custom-elements.json",
+    types: "@pontive/pontkit-core/pont2",
+    prefix: "pont2-",
+    wrapped: PONT2_WRAPPED,
+  },
+};
+
+/** tag -> { className, layer, events } for one manifest. */
+function readManifest(specifier) {
+  const manifest = JSON.parse(readFileSync(require.resolve(specifier), "utf8"));
+  const elements = new Map();
+
+  for (const mod of manifest.modules ?? []) {
+    for (const decl of mod.declarations ?? []) {
+      if (decl.customElement && decl.tagName) {
+        elements.set(decl.tagName, {
+          className: decl.name,
+          layer: decl.pontkitLayer,
+          events: decl.events ?? [],
+        });
+      }
     }
   }
+
+  return elements;
 }
 
 // A tag in the config that core no longer defines is the failure this exists to
 // catch: without it the binding still compiles, and the element silently never
 // upgrades in the browser.
-const missing = WRAPPED.filter((w) => !elements.has(w.tag));
-if (missing.length) {
-  console.error(
-    `✗ @pontive/pontkit-core@${version} does not define:\n` +
-      missing.map((m) => `   ${m.tag}`).join("\n"),
-  );
-  process.exit(1);
+function resolveKit(kit) {
+  const elements = readManifest(kit.manifest);
+  const missing = kit.wrapped.filter((w) => !elements.has(w.tag));
+
+  if (missing.length) {
+    console.error(
+      `✗ @pontive/pontkit-core@${version} (${kit.manifest.replace("@pontive/pontkit-core/", "")}) does not define:\n` +
+        missing.map((m) => `   ${m.tag}`).join("\n"),
+    );
+    process.exit(1);
+  }
+
+  return kit.wrapped.map((w) => ({ ...w, ...elements.get(w.tag) }));
 }
 
-const resolved = WRAPPED.map((w) => ({ ...w, ...elements.get(w.tag) }));
+const resolved = resolveKit(KITS.legacy);
+const resolvedPont2 = resolveKit(KITS.pont2);
+
+/** `pont2-account-menu` -> `AccountMenu` (with the kit's prefix removed). */
+const pascal = (tag, prefix) =>
+  tag
+    .slice(prefix.length)
+    .replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
 
 // --- React -------------------------------------------------------------------
 
@@ -101,6 +144,88 @@ ${[...new Set(resolved.map((r) => r.props))].map((p) => `  ${p},`).join("\n")}
 ${wrappers}
 `;
 
+// --- React, pont2 ------------------------------------------------------------
+//
+// pont2 elements report through DOM events (`pont2-organization-changed` …)
+// where the legacy ones took callback properties, so each wrapper is given its
+// element's event map: prop name -> event name. `wrapPont2()` listens for those and
+// hands the callback the event itself, so a cancelable one can be cancelled.
+
+/** `pont2-organization-changed` -> `onOrganizationChanged`. */
+const eventProp = (event) => `on${pascal(event, KITS.pont2.prefix)}`;
+
+/** The `pont2-*` events an element fires, own and inherited, in manifest order. */
+const pont2Events = (events) => {
+  const seen = new Set();
+  return events.filter(
+    (e) => e.name.startsWith(KITS.pont2.prefix) && !seen.has(e.name) && seen.add(e.name),
+  );
+};
+
+/** One line of JSDoc, safe to embed. */
+const doc = (text) => text.replace(/\*\//g, "*\\/").replace(/\s+/g, " ").trim();
+
+const pont2React = resolvedPont2.filter((r) => r.react !== false);
+const pont2Local = (tag) => `${pascal(tag, "")}Element`;
+
+const pont2Imports = pont2React
+  .map(({ className, tag }) => `  ${className} as ${pont2Local(tag)},`)
+  .join("\n");
+
+const pont2Blocks = pont2React
+  .map(({ tag, name, props, events, fallback, provider }) => {
+    const own = pont2Events(events);
+    const eventsType = `${name}Events`;
+    const members = own
+      .map(
+        (e) =>
+          `  /** \`${e.name}\`${e.description ? `: ${doc(e.description)}` : ""} */\n` +
+          `  ${eventProp(e.name)}?: (event: Pont2Event<"${e.name}">) => void;`,
+      )
+      .join("\n");
+    const map = own.map((e) => `    ${eventProp(e.name)}: "${e.name}",`).join("\n");
+    const options = [
+      own.length ? `  events: {\n${map}\n  },` : "  events: {},",
+      `  fallback: ${fallback ? "true" : "false"},`,
+      ...(provider ? ["  provider: true,"] : []),
+    ].join("\n");
+
+    return (
+      `/** The \`${tag}\` events, as callback props. */\n` +
+      (own.length
+        ? `export interface ${eventsType} {\n${members}\n}\n\n`
+        : `export interface ${eventsType} {}\n\n`) +
+      `export const ${name} = /* @__PURE__ */ wrapPont2<${pont2Local(tag)}, ${props} & ${eventsType}>("${tag}", {\n${options}\n});`
+    );
+  })
+  .join("\n\n");
+
+const pont2ReactOut = `// GENERATED by tools/gen-wrappers — do not edit.
+//
+// Source: @pontive/pontkit-core@${version} pont2/custom-elements.json.
+// Which elements are wrapped, and under what name, is PONT2_WRAPPED in
+// tools/gen-wrappers/elements.config.mjs; the events are the manifest's.
+//
+// The element classes are imported as TYPES only. This package must never
+// bundle core: the loader fetches it from the CDN at a release the platform
+// decides, so a value import here would ship a second, pinned copy.
+import type {
+${pont2Imports}
+} from "${KITS.pont2.types}";
+
+import { wrapPont2 } from "../wrap";
+import type {
+  Pont2Event,
+${[...new Set(pont2React.map((r) => r.props))].map((p) => `  ${p},`).join("\n")}
+} from "./types";
+
+export type {
+${pont2React.map(({ tag }) => `  ${pont2Local(tag)},`).join("\n")}
+};
+
+${pont2Blocks}
+`;
+
 // --- Vue ---------------------------------------------------------------------
 //
 // Vue needs no wrapper components. `pont-*` elements are custom elements, so a
@@ -133,12 +258,48 @@ ${resolved.map(({ tag }) => `  "${tag}",`).join("\n")}
 export {};
 `;
 
+// pont2's class names (`Provider`, `SignIn` …) are generic, so they are
+// aliased the same way as in the React output.
+const vuePont2 = `// GENERATED by tools/gen-wrappers — do not edit.
+//
+// Source: @pontive/pontkit-core@${version} pont2/custom-elements.json.
+import type {
+${resolvedPont2.map(({ className, tag }) => `  ${className} as ${pont2Local(tag)},`).join("\n")}
+} from "${KITS.pont2.types}";
+
+declare module "vue" {
+  export interface GlobalComponents {
+${resolvedPont2.map(({ tag }) => `    "${tag}": typeof ${pont2Local(tag)};`).join("\n")}
+  }
+}
+
+/** The app-facing pont2 tags. Vue leaves every \`${KITS.pont2.prefix}*\` tag alone, not only these. */
+export const PONT2_ELEMENTS = [
+${resolvedPont2.map(({ tag }) => `  "${tag}",`).join("\n")}
+] as const;
+
+/** The pont2 tag prefix (renamed \`pont-\` at S7). */
+export const PONT2_PREFIX = "${KITS.pont2.prefix}";
+
+export {};
+`;
+
 const target = join(ROOT, "packages/react/src/elements.generated.ts");
 const vueTarget = join(ROOT, "packages/vue/src/elements.generated.ts");
 
 const outputs = [
   { path: target, contents: react, label: "React wrappers" },
   { path: vueTarget, contents: vue, label: "Vue types" },
+  {
+    path: join(ROOT, "packages/react/src/pont2/elements.generated.ts"),
+    contents: pont2ReactOut,
+    label: "React pont2 wrappers",
+  },
+  {
+    path: join(ROOT, "packages/vue/src/pont2.generated.ts"),
+    contents: vuePont2,
+    label: "Vue pont2 types",
+  },
 ];
 
 if (CHECK) {
@@ -165,7 +326,7 @@ if (CHECK) {
     writeFileSync(o.path, o.contents);
   }
   console.log(
-    `✓ ${resolved.length} elements -> React wrappers + Vue types, from @pontive/pontkit-core@${version}`,
+    `✓ ${resolved.length} legacy + ${resolvedPont2.length} pont2 elements -> React wrappers + Vue types, from @pontive/pontkit-core@${version}`,
   );
 
   // Only report classes a reader could not have guessed from the tag. A

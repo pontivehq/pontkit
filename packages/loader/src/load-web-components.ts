@@ -490,7 +490,11 @@ async function loadFromCdn(): Promise<any> {
           };
         };
 
-        // Elements known to start auth flows on connect
+        // Elements known to start auth flows on connect. Legacy only: the
+        // pont2 widgets (`pont2-signin` …) start a flow only once they have a
+        // client, and `<pont2-provider>` provides it only after it has called
+        // `configure()`, so they never meet an unconfigured Auth. At S7, when
+        // pont2 is renamed `pont-`, this goes (pontkit-core tracker E-3d).
         ["pont-signin", "pont-signup"].forEach(patchElement);
       } catch (e) {
         /* ignore patch errors */

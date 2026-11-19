@@ -64,3 +64,33 @@ describe("the browser-only helpers, called on a server", () => {
     await expect(react.closeMemberManagementModalAsync()).resolves.toBeUndefined();
   });
 });
+
+describe("the pont2 subpath, on a server", () => {
+  it("imports without a DOM", async () => {
+    const pont2 = await import("./pont2");
+
+    expect(pont2.Pont2Provider).toBeTypeOf("object");
+    expect(pont2.Signin).toBeTypeOf("object");
+    expect(pont2.AccountMenu).toBeTypeOf("object");
+  });
+
+  it("server-renders the provider and a widget as plain tags", async () => {
+    const { renderToString } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { Pont2Provider, Signin, SignedIn } = await import("./pont2");
+
+    const html = renderToString(
+      createElement(
+        Pont2Provider,
+        { appId: "app", domain: "/__pontive" },
+        createElement(Signin, { fallback: "loading" }),
+        createElement(SignedIn, null, "member"),
+      ),
+    );
+
+    expect(html).toContain("<pont2-provider>");
+    expect(html).toContain("<pont2-signin></pont2-signin>");
+    // Neither branch before the session is known; there is none on a server.
+    expect(html).not.toContain("member");
+  });
+});

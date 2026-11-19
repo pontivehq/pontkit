@@ -97,6 +97,8 @@ export function useEnvConfig(): EnvConfig | null {
 export function useProviderAuthState(
   element: HTMLElement | null,
   tagName: string,
+  // `pont2-auth-changed` for `<pont2-provider>` (pontkit-core decision D10).
+  eventName = "pont:auth-changed",
 ): AuthState {
   const [auth, setAuth] = useState<AuthState>(UNRESOLVED);
 
@@ -120,7 +122,7 @@ export function useProviderAuthState(
       accept((event as CustomEvent<AuthState>).detail);
     }
 
-    element.addEventListener("pont:auth-changed", onAuthChanged);
+    element.addEventListener(eventName, onAuthChanged);
 
     function seed() {
       accept((element as unknown as { auth?: AuthState } | null)?.auth);
@@ -131,9 +133,9 @@ export function useProviderAuthState(
 
     return () => {
       cancelled = true;
-      element.removeEventListener("pont:auth-changed", onAuthChanged);
+      element.removeEventListener(eventName, onAuthChanged);
     };
-  }, [element, tagName]);
+  }, [element, tagName, eventName]);
 
   return auth;
 }

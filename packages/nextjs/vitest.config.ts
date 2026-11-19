@@ -17,6 +17,10 @@ export default defineConfig({
         replacement: resolve(__dirname, "../server/src/index.ts"),
       },
       {
+        find: "@pontive/pontkit-react/pont2",
+        replacement: resolve(__dirname, "../react/src/pont2/index.ts"),
+      },
+      {
         find: "@pontive/pontkit-loader/proxy",
         replacement: resolve(__dirname, "../loader/src/proxy/index.ts"),
       },

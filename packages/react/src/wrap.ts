@@ -74,7 +74,42 @@ type UnknownProps = Record<string, unknown>;
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-export function wrap<T extends HTMLElement, P = {}>(tagName: string) {
+/**
+ * What a pont2 wrapper says about its element (generated, see
+ * tools/gen-wrappers). The legacy wrappers pass none.
+ */
+export interface WrapOptions {
+  /**
+   * Callback prop -> DOM event. pont2 elements report through events where
+   * the legacy ones took callback properties, so these props are listened
+   * for instead of assigned, and the callback gets the event itself (a
+   * cancelable one can be `preventDefault()`ed).
+   */
+  events?: Readonly<Record<string, string>>;
+  /** Whether the element honours the `[part="fallback"]` contract. */
+  fallback?: boolean;
+  /** Starts the CDN load on mount, as the legacy provider does. */
+  provider?: boolean;
+}
+
+/**
+ * A pont2 wrapper: `wrap()` with the element's options, typed by `P` alone.
+ * Children and `fallback` are whatever its props type says, because only the
+ * provider takes children and only the flow widgets honour a fallback.
+ */
+export function wrapPont2<T extends HTMLElement, P = {}>(
+  tagName: string,
+  options: WrapOptions,
+) {
+  return wrap<T, P>(tagName, options) as unknown as React.ForwardRefExoticComponent<
+    React.PropsWithoutRef<P> & React.RefAttributes<T>
+  >;
+}
+
+export function wrap<T extends HTMLElement, P = {}>(
+  tagName: string,
+  options?: WrapOptions,
+) {
   type Props = P &
     React.RefAttributes<T> &
     (P extends ReactProviderProps
@@ -84,11 +119,17 @@ export function wrap<T extends HTMLElement, P = {}>(tagName: string) {
           fallback?: React.ReactNode | null;
         });
 
-  const isProvider = tagName === "pont-provider";
+  const isProvider = tagName === "pont-provider" || !!options?.provider;
+  const events = options?.events ?? {};
+  const eventProps = new Set(Object.keys(events));
+  const fallbackAllowed = options ? !!options.fallback : true;
 
   return forwardRef<T, Props>((props, forwardedRef) => {
     const elementRef = useRef<T | null>(null);
     const assigned = useRef<UnknownProps>({});
+    // The latest callbacks, read when an event fires, so a new function on
+    // every render does not re-subscribe.
+    const callbacks = useRef<UnknownProps>({});
     const [fallbackHost, setFallbackHost] = useState<HTMLElement | null>(null);
 
     const { fallback, children, ...rest } = props as UnknownProps & {
@@ -99,9 +140,14 @@ export function wrap<T extends HTMLElement, P = {}>(tagName: string) {
     const domProps: UnknownProps = {};
     const elementProps: UnknownProps = {};
 
+    const eventCallbacks: UnknownProps = {};
+
     for (const [key, value] of Object.entries(rest)) {
-      (DOM_PROPS.has(key) ? domProps : elementProps)[key] = value;
+      if (eventProps.has(key)) eventCallbacks[key] = value;
+      else (DOM_PROPS.has(key) ? domProps : elementProps)[key] = value;
     }
+
+    callbacks.current = eventCallbacks;
 
     // The provider is the one component every app mounts, which makes it the
     // honest place to start the CDN fetch. Importing the root entry also kicks
@@ -159,6 +205,29 @@ export function wrap<T extends HTMLElement, P = {}>(tagName: string) {
     });
 
     /**
+     * The element's events, mapped to callback props (pont2 only).
+     *
+     * Subscribed in a layout effect, like the properties above, so an event
+     * fired during the element's first update is not missed. Listening needs
+     * no definition: an un-upgraded element is still an event target.
+     */
+    useIsomorphicLayoutEffect(() => {
+      const el = elementRef.current;
+      if (!el || eventProps.size === 0) return;
+
+      const listeners = Object.entries(events).map(([prop, type]) => {
+        const listener = (event: Event) => {
+          const callback = callbacks.current[prop];
+          if (typeof callback === "function") callback(event);
+        };
+        el.addEventListener(type, listener);
+        return () => el.removeEventListener(type, listener);
+      });
+
+      return () => listeners.forEach((remove) => remove());
+    }, []);
+
+    /**
      * The fallback is rendered through a portal into a node built by hand.
      *
      * Every widget looks for a `[part="fallback"]` child once it has something
@@ -192,7 +261,7 @@ export function wrap<T extends HTMLElement, P = {}>(tagName: string) {
      */
     useIsomorphicLayoutEffect(() => {
       const el = elementRef.current;
-      if (!el || fallback == null) return;
+      if (!el || fallback == null || !fallbackAllowed) return;
 
       const host = document.createElement("div");
       host.setAttribute("part", "fallback");

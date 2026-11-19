@@ -45,6 +45,7 @@ export {
 } from "./elements.generated";
 import { ProviderElement } from "./elements.generated";
 import { AuthStateProvider, useProviderAuthState } from "./auth";
+import { useProviderPresence } from "./coexistence";
 // The element classes, for typing only. `import type` matters: this package
 // must never BUNDLE core — the loader fetches it from the CDN at a release the
 // platform picks, so a value import here would ship a second, pinned copy.
@@ -143,6 +144,7 @@ export function useAuthProvider() {
  */
 export const Provider = forwardRef<PontProvider, ProviderProps>(
     ({ children, ...props }, forwardedRef) => {
+    useProviderPresence("legacy");
     const [element, setElement] = useState<PontProvider | null>(null);
     const auth = useProviderAuthState(element, "pont-provider");
     const env = (props as ProviderProps).env ?? null;
