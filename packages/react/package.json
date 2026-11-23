@@ -2,7 +2,7 @@
   "name": "@pontive/pontkit-react",
   "version": "1.6.0",
   "license": "MIT",
-  "description": "React components over the pont-* custom elements (and pont2-* under /pont2).",
+  "description": "React components over the PontKit (pont-*) custom elements.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -12,11 +12,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
-    },
-    "./pont2": {
-      "types": "./dist/pont2/index.d.ts",
-      "import": "./dist/pont2.js",
-      "require": "./dist/pont2.cjs"
     }
   },
   "files": [
@@ -36,11 +31,11 @@
     "react-dom": "^18 || ^19"
   },
   "dependencies": {
+    "@pontive/oidc-client": "^1.7.0",
     "@pontive/pontkit-loader": "^1.6.0"
   },
   "devDependencies": {
-    "@pontive/oidc-client": "^1.0.0",
-    "@pontive/pontkit-core": "1.41.0",
+    "@pontive/pontkit-core": "1.43.0",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.3",
     "@types/react-dom": "^19.2.5",

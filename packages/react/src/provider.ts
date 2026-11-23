@@ -1,0 +1,272 @@
+import React, {
+  createContext,
+  createElement,
+  forwardRef,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Auth } from "@pontive/oidc-client";
+import { ProviderElement } from "./elements.generated";
+import type {
+  PontProviderElement,
+  ProviderElementEvents,
+} from "./elements.generated";
+import type {
+  AuthState,
+  ProviderInputProps,
+  ProviderSdk,
+  SessionChange,
+} from "./types";
+
+/**
+ * `<Provider>`: `<pont-provider>` for React.
+ *
+ * What the element can't do for itself is get the SDK: core never imports the
+ * auth client, it is injected (`provider.sdk = Auth`, pontkit-core
+ * docs/kit/provider.md). This injects it, and turns the element's
+ * `pont-auth-changed` / `pont-session-changed` into React context.
+ *
+ * **Which `Auth`.** `@pontive/oidc-client`'s, a dependency of this package, so
+ * the app bundles exactly one copy (shared with the app's own, when it imports
+ * the same package). An app with another client passes `sdk` instead. `Auth`
+ * is a singleton whose constructor touches nothing, so importing it on a
+ * server is safe; the element only calls it in the browser.
+ */
+
+export interface ProviderProps
+  extends ProviderInputProps,
+    ProviderElementEvents {
+  children?: React.ReactNode;
+  /** The auth SDK. Default: `Auth` from `@pontive/oidc-client`. */
+  sdk?: ProviderSdk;
+}
+
+const UNRESOLVED: AuthState = { isAuthenticated: false, resolved: false };
+
+interface PontContextValue {
+  auth: AuthState;
+  /** The last `pont-session-changed`, or null before the first. */
+  session: SessionChange | null;
+  /** The SDK the provider injected. */
+  sdk: ProviderSdk;
+  /** `<Authenticated>`'s default redirect target. */
+  signinUrl: string | null;
+}
+
+/** `undefined` means "no provider above", which the hooks report. */
+const PontContext = createContext<PontContextValue | undefined>(undefined);
+
+function usePontContext(caller: string): PontContextValue {
+  const value = useContext(PontContext);
+
+  if (value === undefined) {
+    throw new Error(
+      `${caller} was called outside <Provider>. Wrap your app in the ` +
+        "Provider from @pontive/pontkit-react (or @pontive/pontkit-nextjs).",
+    );
+  }
+
+  return value;
+}
+
+export const Provider = forwardRef<PontProviderElement, ProviderProps>(
+  ({ children, sdk: ownSdk, ...props }, forwardedRef) => {
+    const [element, setElement] = useState<PontProviderElement | null>(null);
+    const sdk = ownSdk ?? (Auth as unknown as ProviderSdk);
+    const auth = useProviderAuthState(element);
+    const session = useSessionChange(element);
+    const signinUrl = props.signinUrl ?? null;
+
+    const contextValue = useMemo<PontContextValue>(
+      () => ({ auth, session, sdk, signinUrl }),
+      [auth, session, sdk, signinUrl],
+    );
+
+    // State rather than a ref: the subscriptions re-run when the element arrives.
+    function captureRef(el: PontProviderElement | null) {
+      setElement(el);
+
+      if (typeof forwardedRef === "function") forwardedRef(el);
+      else if (forwardedRef) forwardedRef.current = el;
+    }
+
+    return createElement(
+      ProviderElement,
+      { ...props, sdk, ref: captureRef },
+      createElement(PontContext.Provider, { value: contextValue }, children),
+    );
+  },
+);
+
+Provider.displayName = "Provider";
+
+/**
+ * Tracks the session by listening to the provider element.
+ *
+ * Subscribing is not enough on its own: the provider resolves after a network
+ * round trip, but nothing guarantees that happens after this listener is
+ * attached (a Provider mounted into a running app has missed the event). So
+ * the element's own `auth` is read as a seed, both immediately and once the
+ * definition has arrived, since before the upgrade there is nothing to read.
+ */
+function useProviderAuthState(element: HTMLElement | null): AuthState {
+  const [auth, setAuth] = useState<AuthState>(UNRESOLVED);
+
+  useEffect(() => {
+    if (!element) return;
+
+    let cancelled = false;
+
+    function accept(next: AuthState | undefined) {
+      if (cancelled || !next) return;
+
+      setAuth((current) =>
+        current.isAuthenticated === next.isAuthenticated &&
+        current.resolved === next.resolved
+          ? current
+          : { isAuthenticated: !!next.isAuthenticated, resolved: !!next.resolved },
+      );
+    }
+
+    function onAuthChanged(event: Event) {
+      accept((event as CustomEvent<AuthState>).detail);
+    }
+
+    function seed() {
+      accept((element as unknown as { auth?: AuthState } | null)?.auth);
+    }
+
+    element.addEventListener("pont-auth-changed", onAuthChanged);
+    seed();
+    void customElements.whenDefined("pont-provider").then(seed);
+
+    return () => {
+      cancelled = true;
+      element.removeEventListener("pont-auth-changed", onAuthChanged);
+    };
+  }, [element]);
+
+  return auth;
+}
+
+/** The last `pont-session-changed` the element announced. */
+function useSessionChange(element: HTMLElement | null): SessionChange | null {
+  const [session, setSession] = useState<SessionChange | null>(null);
+
+  useEffect(() => {
+    if (!element) return;
+
+    function onChange(event: Event) {
+      const detail = (event as CustomEvent<SessionChange>).detail;
+      if (detail) setSession({ ...detail });
+    }
+
+    element.addEventListener("pont-session-changed", onChange);
+    return () => element.removeEventListener("pont-session-changed", onChange);
+  }, [element]);
+
+  return session;
+}
+
+/**
+ * The session as the nearest `<Provider>` knows it. `resolved` is false until
+ * `restoreSession()` has come back; act on nothing before it.
+ */
+export function useAuthState(): AuthState {
+  return usePontContext("useAuthState").auth;
+}
+
+/**
+ * The last session change (`reason`: `signed-in`, `restored`, `refreshed`,
+ * `organization-changed`, `signed-out`, `expired`), here or in another tab.
+ * Null before the first. Use it to reload what depends on the organization.
+ */
+export function useSession(): SessionChange | null {
+  return usePontContext("useSession").session;
+}
+
+/**
+ * The SDK the provider injected, for the calls the widgets don't make
+ * (`signOut()`, `getManagementToken()` …).
+ */
+export function useSdk(): ProviderSdk {
+  return usePontContext("useSdk").sdk;
+}
+
+export interface ControlProps {
+  children?: React.ReactNode;
+  /** Rendered until the session is known (default: nothing). */
+  fallback?: React.ReactNode | null;
+}
+
+/**
+ * Children for a signed-in user. A React component rather than a wrapper over
+ * `<pont-signed-in>`, which detaches its children: nodes React must keep
+ * owning (provider.md: framework hosts branch on `pont-auth-changed`).
+ */
+export function SignedIn({ children, fallback = null }: ControlProps): React.ReactNode {
+  const { isAuthenticated, resolved } = useAuthState();
+  if (!resolved) return fallback;
+  return isAuthenticated ? children : null;
+}
+
+/** Children for everyone else, once the session is known. */
+export function SignedOut({ children, fallback = null }: ControlProps): React.ReactNode {
+  const { isAuthenticated, resolved } = useAuthState();
+  if (!resolved) return fallback;
+  return isAuthenticated ? null : children;
+}
+
+/** Children once the session is known; `fallback` until then. */
+export function AuthResolved({ children, fallback = null }: ControlProps): React.ReactNode {
+  return useAuthState().resolved ? children : fallback;
+}
+
+export interface AuthenticatedProps {
+  children?: React.ReactNode;
+  /** Rendered while the session is being resolved. */
+  loading?: React.ReactNode;
+  /** Where to send a signed-out visitor. Default: the provider's `signinUrl`. */
+  redirectUrl?: string;
+  /** Navigate with the app's router (`router.push`) instead of a page load. */
+  onRedirect?: (url: string) => void;
+}
+
+/**
+ * Children for a signed-in user; everyone else is sent to the sign-in page,
+ * once the session has resolved (never on the interim "signed out").
+ */
+export function Authenticated({
+  children,
+  loading = null,
+  redirectUrl,
+  onRedirect,
+}: AuthenticatedProps): React.ReactNode {
+  const { auth, signinUrl } = usePontContext("Authenticated");
+  const redirected = useRef(false);
+  const target = redirectUrl || signinUrl || undefined;
+
+  useEffect(() => {
+    if (!auth.resolved || auth.isAuthenticated || redirected.current) return;
+
+    if (!target) {
+      console.error(
+        "[pontive] <Authenticated> has nobody to redirect to: pass " +
+          "`redirectUrl`, or give the Provider a `signinUrl`.",
+      );
+      return;
+    }
+
+    redirected.current = true;
+
+    if (onRedirect) onRedirect(target);
+    else window.location.href = target;
+  }, [auth.resolved, auth.isAuthenticated, target, onRedirect]);
+
+  if (!auth.resolved) return loading;
+
+  return auth.isAuthenticated ? children : null;
+}

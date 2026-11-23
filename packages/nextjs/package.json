@@ -13,11 +13,6 @@
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
     },
-    "./pont2": {
-      "types": "./dist/pont2.d.ts",
-      "import": "./dist/pont2.js",
-      "require": "./dist/pont2.cjs"
-    },
     "./server": {
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server.js",

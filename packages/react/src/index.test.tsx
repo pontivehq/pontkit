@@ -5,21 +5,24 @@ import {
   AccountMenu,
   Authenticated,
   OrganizationSwitcher,
-  Pont2Provider,
+  Provider,
   Signin,
   SignedIn,
   SignedOut,
-  usePont2Auth,
-  usePont2Sdk,
-  usePont2Session,
+  useAuthState,
+  useSdk,
+  useSession,
 } from "./index";
-import { Provider } from "../index";
-import { resetProviderPresence } from "../coexistence";
 import type { AuthState, ProviderSdk, SessionChange } from "./types";
 
-// The pont2 subpath against stand-in elements. Core's real ones need a
+// The default SDK is @pontive/oidc-client's `Auth`; a stand-in keeps it
+// recognisable and off the network.
+const { defaultSdk } = vi.hoisted(() => ({ defaultSdk: { name: "oidc-client" } }));
+vi.mock("@pontive/oidc-client", () => ({ Auth: defaultSdk }));
+
+// The bindings against stand-in elements. Core's real ones need a
 // bundle; what is under test here is the binding's half of the contract:
-// properties assigned once defined, the SDK injected, `pont2-*` events turned
+// properties assigned once defined, the SDK injected, `pont-*` events turned
 // into callbacks and React context.
 
 class FakeElement extends HTMLElement {}
@@ -36,22 +39,17 @@ class FakeProvider extends HTMLElement {
 }
 
 beforeAll(() => {
-  customElements.define("pont2-provider", FakeProvider);
-  customElements.define("pont2-signin", class extends FakeElement {});
-  customElements.define("pont2-account-menu", class extends FakeElement {});
-  customElements.define("pont2-organization-switcher", class extends FakeElement {});
-  customElements.define("pont-provider", class extends FakeElement {});
+  customElements.define("pont-provider", FakeProvider);
+  customElements.define("pont-signin", class extends FakeElement {});
+  customElements.define("pont-account-menu", class extends FakeElement {});
+  customElements.define("pont-organization-switcher", class extends FakeElement {});
 });
 
-const bundleSdk = { name: "bundle" } as unknown as ProviderSdk;
-
 beforeEach(() => {
-  // What the loader leaves on the window once the bundle has loaded; also
-  // keeps loadWebComponents() off the network.
+  // Keeps loadWebComponents() off the network: "already loaded".
   const w = window as unknown as Record<string, unknown>;
   w.__pontLoaded = true;
-  w.__pontCoreSdk = { Auth: bundleSdk };
-  resetProviderPresence();
+  w.__pontCore = {};
 });
 
 afterEach(() => {
@@ -75,13 +73,13 @@ function fire<T>(target: Element, type: string, detail: T, cancelable = false) {
   return result;
 }
 
-describe("Pont2Provider", () => {
-  it("injects the loaded bundle's Auth and assigns its inputs as properties", async () => {
-    render(<Pont2Provider appId="app_1" domain="/__pontive" apiBaseUrl="https://api.us.pontive.com" />);
+describe("Provider", () => {
+  it("injects @pontive/oidc-client's Auth and assigns its inputs as properties", async () => {
+    render(<Provider appId="app_1" domain="/__pontive" apiBaseUrl="https://api.us.pontive.com" />);
     await flush();
 
-    const provider = el<FakeProvider>("pont2-provider");
-    expect(provider.sdk).toBe(bundleSdk);
+    const provider = el<FakeProvider>("pont-provider");
+    expect(provider.sdk).toBe(defaultSdk);
     expect(provider.appId).toBe("app_1");
     expect(provider.apiBaseUrl).toBe("https://api.us.pontive.com");
     // Inputs travel as properties, never as attributes.
@@ -90,33 +88,33 @@ describe("Pont2Provider", () => {
 
   it("injects the app's own sdk instead, when given one", async () => {
     const own = { name: "own" } as unknown as ProviderSdk;
-    render(<Pont2Provider appId="a" domain="d" sdk={own} />);
+    render(<Provider appId="a" domain="d" sdk={own} />);
     await flush();
 
-    expect(el<FakeProvider>("pont2-provider").sdk).toBe(own);
+    expect(el<FakeProvider>("pont-provider").sdk).toBe(own);
   });
 
   it("exposes the SDK it injected", async () => {
     function Probe() {
-      return <span>{usePont2Sdk() === bundleSdk ? "bundle" : "none"}</span>;
+      return <span>{useSdk() === (defaultSdk as unknown) ? "default" : "none"}</span>;
     }
-    render(<Pont2Provider appId="a" domain="d"><Probe /></Pont2Provider>);
+    render(<Provider appId="a" domain="d"><Probe /></Provider>);
     await flush();
 
-    expect(screen.getByText("bundle")).toBeTruthy();
+    expect(screen.getByText("default")).toBeTruthy();
   });
 
-  it("follows pont2-auth-changed, and shows neither branch before it resolves", async () => {
+  it("follows pont-auth-changed, and shows neither branch before it resolves", async () => {
     function Probe() {
-      const { isAuthenticated, resolved } = usePont2Auth();
+      const { isAuthenticated, resolved } = useAuthState();
       return <i>{`${resolved}/${isAuthenticated}`}</i>;
     }
     render(
-      <Pont2Provider appId="a" domain="d">
+      <Provider appId="a" domain="d">
         <Probe />
         <SignedIn>member</SignedIn>
         <SignedOut>stranger</SignedOut>
-      </Pont2Provider>,
+      </Provider>,
     );
     await flush();
 
@@ -124,7 +122,7 @@ describe("Pont2Provider", () => {
     expect(screen.queryByText("member")).toBeNull();
     expect(screen.queryByText("stranger")).toBeNull();
 
-    fire(el("pont2-provider"), "pont2-auth-changed", { isAuthenticated: true, resolved: true });
+    fire(el("pont-provider"), "pont-auth-changed", { isAuthenticated: true, resolved: true });
 
     expect(screen.getByText("true/true")).toBeTruthy();
     expect(screen.getByText("member")).toBeTruthy();
@@ -134,7 +132,7 @@ describe("Pont2Provider", () => {
   it("seeds from the element's auth, for a session resolved before it mounted", async () => {
     FakeProvider.seed = { isAuthenticated: false, resolved: true };
     try {
-      render(<Pont2Provider appId="a" domain="d"><SignedOut>stranger</SignedOut></Pont2Provider>);
+      render(<Provider appId="a" domain="d"><SignedOut>stranger</SignedOut></Provider>);
       await flush();
 
       expect(screen.getByText("stranger")).toBeTruthy();
@@ -143,12 +141,12 @@ describe("Pont2Provider", () => {
     }
   });
 
-  it("publishes the last pont2-session-changed", async () => {
+  it("publishes the last pont-session-changed", async () => {
     function Probe() {
-      const session = usePont2Session();
+      const session = useSession();
       return <b>{session ? `${session.reason}:${session.organizationId}` : "none"}</b>;
     }
-    render(<Pont2Provider appId="a" domain="d"><Probe /></Pont2Provider>);
+    render(<Provider appId="a" domain="d"><Probe /></Provider>);
     await flush();
     expect(screen.getByText("none")).toBeTruthy();
 
@@ -158,7 +156,7 @@ describe("Pont2Provider", () => {
       isAuthenticated: true,
       organizationId: "org_2",
     };
-    fire(el("pont2-provider"), "pont2-session-changed", change);
+    fire(el("pont-provider"), "pont-session-changed", change);
 
     expect(screen.getByText("organization-changed:org_2")).toBeTruthy();
   });
@@ -166,30 +164,30 @@ describe("Pont2Provider", () => {
   it("hands its own events to callback props, cancelable ones included", async () => {
     const onRedirect = vi.fn((event: Event) => event.preventDefault());
     const onAuthChanged = vi.fn();
-    render(<Pont2Provider appId="a" domain="d" onRedirect={onRedirect} onAuthChanged={onAuthChanged} />);
+    render(<Provider appId="a" domain="d" onRedirect={onRedirect} onAuthChanged={onAuthChanged} />);
     await flush();
 
-    const notCancelled = fire(el("pont2-provider"), "pont2-redirect", { url: "/app" }, true);
+    const notCancelled = fire(el("pont-provider"), "pont-redirect", { url: "/app" }, true);
 
     expect(onRedirect).toHaveBeenCalledTimes(1);
     expect((onRedirect.mock.calls[0][0] as CustomEvent).detail).toEqual({ url: "/app" });
     expect(notCancelled).toBe(false);
 
-    fire(el("pont2-provider"), "pont2-auth-changed", { isAuthenticated: true, resolved: true });
+    fire(el("pont-provider"), "pont-auth-changed", { isAuthenticated: true, resolved: true });
     expect(onAuthChanged).toHaveBeenCalledTimes(1);
   });
 
   it("redirects a signed-out visitor from <Authenticated> to signinUrl, once resolved", async () => {
     const onRedirect = vi.fn();
     render(
-      <Pont2Provider appId="a" domain="d" signinUrl="/sign-in">
+      <Provider appId="a" domain="d" signinUrl="/sign-in">
         <Authenticated onRedirect={onRedirect}>secret</Authenticated>
-      </Pont2Provider>,
+      </Provider>,
     );
     await flush();
     expect(onRedirect).not.toHaveBeenCalled();
 
-    fire(el("pont2-provider"), "pont2-auth-changed", { isAuthenticated: false, resolved: true });
+    fire(el("pont-provider"), "pont-auth-changed", { isAuthenticated: false, resolved: true });
 
     expect(onRedirect).toHaveBeenCalledWith("/sign-in");
     expect(screen.queryByText("secret")).toBeNull();
@@ -197,51 +195,26 @@ describe("Pont2Provider", () => {
 
   it("refuses a hook outside it, naming the right provider", () => {
     function Probe() {
-      usePont2Auth();
+      useAuthState();
       return null;
     }
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    expect(() => render(<Probe />)).toThrow(/outside <Pont2Provider>/);
-  });
-});
-
-describe("one provider per page (W-15)", () => {
-  it("warns once when the legacy Provider is mounted beside Pont2Provider", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    render(
-      <>
-        <Provider env={{ domain: "d", appId: "a" } as never} />
-        <Pont2Provider appId="a" domain="d" />
-        <Pont2Provider appId="a" domain="d" />
-      </>,
-    );
-    await flush();
-
-    const ours = warn.mock.calls.filter(([m]) => String(m).includes("mounted together"));
-    expect(ours).toHaveLength(1);
-  });
-
-  it("stays quiet for either one alone", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    render(<Pont2Provider appId="a" domain="d" />);
-    await flush();
-
-    expect(warn.mock.calls.some(([m]) => String(m).includes("mounted together"))).toBe(false);
+    expect(() => render(<Probe />)).toThrow(/outside <Provider>/);
   });
 });
 
 describe("the generated widget wrappers", () => {
-  it("map pont2-* events to on… props, with the event, and never assign them", async () => {
+  it("map pont-* events to on… props, with the event, and never assign them", async () => {
     const onLogout = vi.fn((event: Event) => event.preventDefault());
     render(<AccountMenu accountSettingsUrl="/account" onLogout={onLogout} />);
     await flush();
 
-    const menu = el("pont2-account-menu") as HTMLElement & Record<string, unknown>;
+    const menu = el("pont-account-menu") as HTMLElement & Record<string, unknown>;
     expect(menu.accountSettingsUrl).toBe("/account");
     expect(menu.onLogout).toBeUndefined();
 
-    const notCancelled = fire(menu, "pont2-logout", {}, true);
+    const notCancelled = fire(menu, "pont-logout", {}, true);
     expect(onLogout).toHaveBeenCalledTimes(1);
     expect(notCancelled).toBe(false);
   });
@@ -255,7 +228,7 @@ describe("the generated widget wrappers", () => {
     await flush();
 
     const detail = { organizationId: "org_1", roles: [], permissions: [] };
-    fire(el("pont2-organization-switcher"), "pont2-organization-changed", detail);
+    fire(el("pont-organization-switcher"), "pont-organization-changed", detail);
 
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
@@ -266,10 +239,10 @@ describe("the generated widget wrappers", () => {
     const onOrganizationChanged = vi.fn();
     const { unmount } = render(<OrganizationSwitcher onOrganizationChanged={onOrganizationChanged} />);
     await flush();
-    const switcher = el("pont2-organization-switcher");
+    const switcher = el("pont-organization-switcher");
     unmount();
 
-    switcher.dispatchEvent(new CustomEvent("pont2-organization-changed", { detail: {} }));
+    switcher.dispatchEvent(new CustomEvent("pont-organization-changed", { detail: {} }));
     expect(onOrganizationChanged).not.toHaveBeenCalled();
   });
 
@@ -277,7 +250,7 @@ describe("the generated widget wrappers", () => {
     render(<Signin fallback={<span>loading…</span>} />);
     await flush();
 
-    const host = el("pont2-signin").querySelector(':scope > [part="fallback"]');
+    const host = el("pont-signin").querySelector(':scope > [part="fallback"]');
     expect(host?.textContent).toBe("loading…");
   });
 
@@ -286,7 +259,7 @@ describe("the generated widget wrappers", () => {
     render(<AccountMenu {...props} />);
     await flush();
 
-    expect(el("pont2-account-menu").querySelector('[part="fallback"]')).toBeNull();
+    expect(el("pont-account-menu").querySelector('[part="fallback"]')).toBeNull();
     expect(screen.queryByText("loading…")).toBeNull();
   });
 });

@@ -48,10 +48,4 @@ describe("the browser-only helpers, called on a server", () => {
 
     await expect(loadWebComponents()).resolves.toBeNull();
   });
-
-  it("ensureCoreSdkLoaded resolves instead of dereferencing window", async () => {
-    const { ensureCoreSdkLoaded } = await import("./sdk-loaded");
-
-    await expect(ensureCoreSdkLoaded()).resolves.toBeUndefined();
-  });
 });

@@ -1,12 +1,12 @@
 import { CORE_ELEMENTS_VERSION } from "./core-elements-version";
 import { fetchRuntimeConfig } from "./runtime-config";
 
-let coreSdk: any = null;
+let core: any = null;
 
 // The load in flight, if any. This is the guard, and it is a promise rather
 // than a boolean on purpose: a flag set before the first `await` let a second
-// concurrent caller return `coreSdk` while it was still null, log that the
-// SDK's modal functions were missing, and carry on as if it were ready. A
+// concurrent caller return `core` while it was still null and carry on as if
+// it were ready. A
 // promise gives every caller the same eventual answer. It is cleared on failure
 // so a later call can retry rather than inherit a latched failure.
 let loadPromise: Promise<any> | null = null;
@@ -104,7 +104,7 @@ export async function loadWebComponents(): Promise<any> {
 
   // Another copy of this package on the same page already finished loading.
   if (window.__pontLoaded) {
-    return window.__pontCoreSdk;
+    return window.__pontCore;
   }
 
   // Another copy of this package on the same page is loading right now.
@@ -151,10 +151,10 @@ async function loadFromCdn(): Promise<any> {
     const cssCdn = CSS_SOURCES[i];
 
     try {
-      // 2️⃣ Load CSS first
+      // The stylesheet first, so the elements never render unstyled.
       await loadCss(cssCdn, integrity?.css);
 
-      // 3️⃣ Load JS module
+      // Then the module.
       //
       // All three ignore directives, and none of them is optional.
       //
@@ -178,334 +178,25 @@ async function loadFromCdn(): Promise<any> {
             cdn
           );
 
-      // 4️⃣ Expose globally
-      // Wrap Auth so calls made before `configure()` won't throw. Instead
-      // we queue them and flush once configure() is called by the provider.
-      function createSafeAuth(auth: any) {
-        if (!auth) return auth;
-        type QItem = {
-          prop: string | symbol;
-          args: any[];
-          resolve: (v: any) => void;
-          reject: (e: any) => void;
-        };
-        const queue: QItem[] = [];
-        let configured = false;
+      // The elements define themselves on import. The module is kept on the
+      // window so a second copy of this package on the page (two bindings,
+      // two bundles) answers from it instead of loading the bundle again.
+      // There is no SDK in it: the provider element is given one by its host
+      // (the React `Provider` injects @pontive/oidc-client's `Auth`).
+      window.__pontCore = module;
+      core = module;
 
-        // Expose a configured promise and flag on the proxy so other parts
-        // of the app can wait for Auth to be configured (helps avoid errors
-        // thrown by custom elements that start flows on connect).
-        let resolveWhenConfigured: (() => void) | null = null;
-        const whenConfigured = new Promise<void>((res) => {
-          resolveWhenConfigured = res;
-        });
-
-        const proxy = new Proxy(auth, {
-          get(target, prop, receiver) {
-            if (prop === "configure") {
-              return (...args: any[]) => {
-                const res = (target as any).configure?.(...args);
-                configured = true;
-                try {
-                  // flush queued calls
-                  queue.forEach(({ prop: p, args: a, resolve, reject }) => {
-                    try {
-                      const fn = (target as any)[p];
-                      const r = fn.apply(target, a);
-                      if (r && typeof r.then === "function") {
-                        r.then(resolve).catch(reject);
-                      } else {
-                        resolve(r);
-                      }
-                    } catch (err) {
-                      reject(err);
-                    }
-                  });
-                } catch (e) {
-                  // ignore flushing errors
-                }
-                queue.length = 0;
-                // mark proxy as configured and resolve the promise
-                try {
-                  (proxy as any).__configured = true;
-                } catch (e) {
-                  /* ignore */
-                }
-                resolveWhenConfigured?.();
-                return res;
-              };
-            }
-
-            const val = (target as any)[prop];
-            if (typeof val === "function") {
-              return (...args: any[]) => {
-                if (!configured) {
-                  // queue the call and return a Promise that resolves when flushed
-                  return new Promise((resolve, reject) => {
-                    queue.push({ prop, args, resolve, reject });
-                  });
-                }
-                try {
-                  return val.apply(target, args);
-                } catch (e) {
-                  // preserve throwing behavior for already-configured
-                  throw e;
-                }
-              };
-            }
-            return val;
-          },
-        });
-
-        // Attach the whenConfigured promise and configured flag to the proxy
-        try {
-          (proxy as any).__whenConfigured = whenConfigured;
-          (proxy as any).__configured = configured;
-        } catch (e) {
-          /* ignore */
-        }
-
-        // Also patch the original `auth` object (if present) so that direct
-        // imports and in-module usages get queued behavior too. This ensures
-        // that calls like `Auth.startLoginflow()` won't throw even if they
-        // happen before `configure()` is invoked.
-        try {
-          // Mark the original with the same hooks
-          (auth as any).__whenConfigured = whenConfigured;
-          (auth as any).__configured = configured;
-
-          const origConfigure = (auth as any).configure;
-          if (typeof origConfigure === "function") {
-            (auth as any).configure = (...args: any[]) => {
-              const res = origConfigure.apply(auth, args);
-              configured = true;
-              try {
-                queue.forEach(({ prop: p, args: a, resolve, reject }) => {
-                  try {
-                    const fn = (auth as any)[p];
-                    const r = fn.apply(auth, a);
-                    if (r && typeof r.then === "function") {
-                      r.then(resolve).catch(reject);
-                    } else {
-                      resolve(r);
-                    }
-                  } catch (err) {
-                    reject(err);
-                  }
-                });
-              } catch (e) {
-                /* ignore */
-              }
-              queue.length = 0;
-              try {
-                (auth as any).__configured = true;
-              } catch (e) {
-                /* ignore */
-              }
-              resolveWhenConfigured?.();
-              return res;
-            };
-          }
-
-          const origStart = (auth as any).startLoginflow;
-          if (typeof origStart === "function") {
-            (auth as any).startLoginflow = (...args: any[]) => {
-              if (!configured) {
-                return new Promise((resolve, reject) => {
-                  whenConfigured
-                    .then(() => {
-                      try {
-                        const r = origStart.apply(auth, args);
-                        if (r && typeof r.then === "function") {
-                          r.then(resolve).catch(reject);
-                        } else {
-                          resolve(r);
-                        }
-                      } catch (err) {
-                        reject(err);
-                      }
-                    })
-                    .catch(() => {
-                      try {
-                        const r = origStart.apply(auth, args);
-                        if (r && typeof r.then === "function") {
-                          r.then(resolve).catch(reject);
-                        } else {
-                          resolve(r);
-                        }
-                      } catch (err) {
-                        reject(err);
-                      }
-                    });
-                });
-              }
-
-              return origStart.apply(auth, args);
-            };
-          }
-        } catch (e) {
-          /* ignore */
-        }
-
-        // When auth is configured, call an explicit retry method on any
-        // sign-in/up elements that implement it. Prefer an explicit retry
-        // API so elements can be idempotent and avoid duplicate flows.
-        try {
-          whenConfigured.then(() => {
-            setTimeout(() => {
-              try {
-                document
-                  .querySelectorAll("pont-signin, pont-signup")
-                  .forEach((el) => {
-                    try {
-                      if ((el as any).__pontInitRetried) return;
-                      (el as any).__pontInitRetried = true;
-                      // Prefer an explicit retry API implemented by the element
-                      // (e.g., `__pontRetryInit`) to avoid re-running the
-                      // entire `connectedCallback` which may cause duplicates.
-                      const retry = (el as any).__pontRetryInit;
-                      if (typeof retry === "function") {
-                        try {
-                          retry.call(el);
-                        } catch (e) {
-                          console.error(e);
-                        }
-                        return;
-                      }
-
-                      // Fallback: only call connectedCallback if the element
-                      // provides an explicit flag saying it previously failed
-                      // due to missing Auth (set by our connectedCallback wrapper
-                      // when we detect that specific error).
-                      if ((el as any).__pontFailedForConfig) {
-                        try {
-                          (el as any).connectedCallback?.();
-                        } catch (e) {
-                          console.error(e);
-                        }
-                      }
-                    } catch (_) {
-                      // ignore per-element errors
-                    }
-                  });
-              } catch (_) {
-                /* ignore */
-              }
-            }, 0);
-          });
-        } catch (e) {
-          /* ignore */
-        }
-
-        return proxy;
-      }
-
-      // Replace module exports so consumers that import `Auth` directly
-      // get the safe proxy as well. Also ensure `useAuthProvider()` returns
-      // the proxy.
-      const realAuth = module.useAuthProvider?.();
-      const safeAuth = createSafeAuth(realAuth);
-
-      try {
-        (module as any).Auth = safeAuth;
-        (module as any).useAuthProvider = () => safeAuth;
-      } catch (e) {
-        /* ignore */
-      }
-
-      window.__pontCoreSdk = {
-        ...module,
-        Auth: safeAuth,
-      };
-
-      coreSdk = window.__pontCoreSdk;
-
-      // Set only once the SDK is actually on the window, so a copy of this
-      // package that sees the flag can trust what it reads next to it.
+      // Set only once the module is on the window, so a copy of this package
+      // that sees the flag can trust what it reads next to it.
       window.__pontLoaded = true;
       window.__pontLoading = undefined;
-
-      // Patch known elements that may start flows on connect so they wait
-      // for Auth to be configured instead of throwing. This avoids noisy
-      // runtime errors like "Auth.configure() must be called".
-      try {
-        const patchElement = (tagName: string) => {
-          const ctor = customElements.get(tagName);
-          if (!ctor) return;
-          const proto = ctor.prototype as any;
-          if (proto.__pontConfiguredPatched) return;
-          proto.__pontConfiguredPatched = true;
-
-          const orig = proto.connectedCallback;
-          if (typeof orig !== "function") return;
-
-          proto.connectedCallback = function (...args: any[]) {
-            const auth = window.__pontCoreSdk?.Auth as any;
-            const whenConfigured = auth?.__whenConfigured as
-              | Promise<void>
-              | undefined;
-            const configured = !!auth?.__configured;
-
-            if (whenConfigured && !configured) {
-              // delay initial connect work until Auth is configured
-              whenConfigured
-                .then(() => {
-                  try {
-                    orig.apply(this, args);
-                  } catch (e) {
-                    console.error(e);
-                  }
-                })
-                .catch(() => {
-                  try {
-                    orig.apply(this, args);
-                  } catch (e) {
-                    console.error(e);
-                  }
-                });
-              return;
-            }
-
-            try {
-              orig.apply(this, args);
-            } catch (e: any) {
-              // If it still throws with the configure error, retry after configured
-              if (
-                e &&
-                typeof e.message === "string" &&
-                e.message.includes("Auth.configure() must be called") &&
-                whenConfigured
-              ) {
-                whenConfigured.then(() => {
-                  try {
-                    orig.apply(this, args);
-                  } catch (err) {
-                    console.error(err);
-                  }
-                });
-                return;
-              }
-              throw e;
-            }
-          };
-        };
-
-        // Elements known to start auth flows on connect. Legacy only: the
-        // pont2 widgets (`pont2-signin` …) start a flow only once they have a
-        // client, and `<pont2-provider>` provides it only after it has called
-        // `configure()`, so they never meet an unconfigured Auth. At S7, when
-        // pont2 is renamed `pont-`, this goes (pontkit-core tracker E-3d).
-        ["pont-signin", "pont-signup"].forEach(patchElement);
-      } catch (e) {
-        /* ignore patch errors */
-      }
 
       console.log(
         `PontKit Web Components loaded (${resolvedVersion}) from:`,
         cdn,
       );
 
-      return coreSdk;
+      return core;
     } catch (err) {
       console.error(`Failed loading from ${cdn}`, err);
       lastError = err;

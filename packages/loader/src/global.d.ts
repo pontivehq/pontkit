@@ -2,11 +2,12 @@ export {};
 
 declare global {
   interface Window {
-    /** Set once a copy of this package has put the SDK on the window. */
+    /** Set once a copy of this package has loaded the core module. */
     __pontLoaded?: boolean;
     /** The load in flight, shared across copies of this package on one page. */
     __pontLoading?: Promise<any>;
-    __pontCoreSdk?: any;
+    /** The loaded @pontive/pontkit-core module. */
+    __pontCore?: any;
     /**
      * Where to read the platform's runtime config from, when the defaults
      * (`/__pontive/auth/v1/runtime-config`, then `/auth/v1/runtime-config`) do not

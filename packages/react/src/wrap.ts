@@ -8,7 +8,6 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 import { loadWebComponents } from "@pontive/pontkit-loader";
-import type { ProviderProps as ReactProviderProps } from "./types";
 
 /**
  * React components over the custom elements the core SDK defines.
@@ -75,56 +74,38 @@ const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 /**
- * What a pont2 wrapper says about its element (generated, see
- * tools/gen-wrappers). The legacy wrappers pass none.
+ * What a wrapper says about its element (generated, see tools/gen-wrappers).
  */
 export interface WrapOptions {
   /**
-   * Callback prop -> DOM event. pont2 elements report through events where
-   * the legacy ones took callback properties, so these props are listened
-   * for instead of assigned, and the callback gets the event itself (a
-   * cancelable one can be `preventDefault()`ed).
+   * Callback prop -> DOM event. The elements report through events, so these
+   * props are listened for instead of assigned, and the callback gets the
+   * event itself (a cancelable one can be `preventDefault()`ed).
    */
   events?: Readonly<Record<string, string>>;
   /** Whether the element honours the `[part="fallback"]` contract. */
   fallback?: boolean;
-  /** Starts the CDN load on mount, as the legacy provider does. */
+  /** Starts the CDN load on mount. */
   provider?: boolean;
 }
 
 /**
- * A pont2 wrapper: `wrap()` with the element's options, typed by `P` alone.
- * Children and `fallback` are whatever its props type says, because only the
+ * A React component over the custom element `tagName`, typed by `P` alone:
+ * children and `fallback` are whatever its props type says, because only the
  * provider takes children and only the flow widgets honour a fallback.
  */
-export function wrapPont2<T extends HTMLElement, P = {}>(
-  tagName: string,
-  options: WrapOptions,
-) {
-  return wrap<T, P>(tagName, options) as unknown as React.ForwardRefExoticComponent<
-    React.PropsWithoutRef<P> & React.RefAttributes<T>
-  >;
-}
-
 export function wrap<T extends HTMLElement, P = {}>(
   tagName: string,
-  options?: WrapOptions,
-) {
-  type Props = P &
-    React.RefAttributes<T> &
-    (P extends ReactProviderProps
-      ? { children?: React.ReactNode }
-      : {
-          children?: React.ReactNode;
-          fallback?: React.ReactNode | null;
-        });
+  options: WrapOptions = {},
+): React.ForwardRefExoticComponent<React.PropsWithoutRef<P> & React.RefAttributes<T>> {
+  type Props = P & React.RefAttributes<T>;
 
-  const isProvider = tagName === "pont-provider" || !!options?.provider;
-  const events = options?.events ?? {};
+  const isProvider = !!options.provider;
+  const events = options.events ?? {};
   const eventProps = new Set(Object.keys(events));
-  const fallbackAllowed = options ? !!options.fallback : true;
+  const fallbackAllowed = !!options.fallback;
 
-  return forwardRef<T, Props>((props, forwardedRef) => {
+  const component = forwardRef<T, Props>((props, forwardedRef) => {
     const elementRef = useRef<T | null>(null);
     const assigned = useRef<UnknownProps>({});
     // The latest callbacks, read when an event fires, so a new function on
@@ -161,12 +142,12 @@ export function wrap<T extends HTMLElement, P = {}>(
      * Component inputs are assigned as DOM properties, once the tag is defined.
      *
      * Both halves of that matter. An attribute can only ever hold a string, so
-     * `env` and `menuItems` cannot travel as one — and React 19's own custom
+     * `headers` and `items` cannot travel as one — and React 19's own custom
      * element support does not save us here, because it chooses between
-     * property and attribute by testing `'env' in element`. The definitions
+     * property and attribute by testing `'headers' in element`. The definitions
      * arrive from a CDN long after React first renders, so that test runs
      * against an un-upgraded element, finds no property, and writes the
-     * attribute `env="[object Object]"` for Lit to try to parse.
+     * attribute `headers="[object Object]"` for Lit to try to parse.
      *
      * Waiting for the definition is the other half. Assigning to an element
      * that has not upgraded writes an own property, and Lit's accessor — added
@@ -205,7 +186,7 @@ export function wrap<T extends HTMLElement, P = {}>(
     });
 
     /**
-     * The element's events, mapped to callback props (pont2 only).
+     * The element's events, mapped to callback props.
      *
      * Subscribed in a layout effect, like the properties above, so an event
      * fired during the element's first update is not missed. Listening needs
@@ -289,4 +270,10 @@ export function wrap<T extends HTMLElement, P = {}>(
       fallbackHost ? createPortal(fallback, fallbackHost) : null,
     );
   });
+
+  component.displayName = `wrap(${tagName})`;
+
+  return component as unknown as React.ForwardRefExoticComponent<
+    React.PropsWithoutRef<P> & React.RefAttributes<T>
+  >;
 }

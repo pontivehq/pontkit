@@ -38,58 +38,27 @@ describe("importing on a server", () => {
 
     expect(react.Provider).toBeTypeOf("object");
     expect(react.Signin).toBeTypeOf("object");
+    expect(react.AccountMenu).toBeTypeOf("object");
   });
 });
 
-describe("the browser-only helpers, called on a server", () => {
-  it("useAuthProvider answers null, without warning about it", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { useAuthProvider } = await import("./index");
-
-    expect(useAuthProvider()).toBeNull();
-    // The "Auth is not loaded yet" warning is for a browser that asked too
-    // early. On a server it would fire on every render and name nothing wrong.
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  // Every exported async helper goes through ensureCoreSdkLoaded, so none of
-  // them may reject on a server either.
-  it("the modal and locale helpers are inert", async () => {
-    const react = await import("./index");
-
-    await expect(react.setLocales("en-AU")).resolves.toBeUndefined();
-    await expect(react.openAccountSettingsModalAsync()).resolves.toBeUndefined();
-    await expect(react.closeAccountSettingsModalAsync()).resolves.toBeUndefined();
-    await expect(react.opeMemberManagementModalAsync()).resolves.toBeUndefined();
-    await expect(react.closeMemberManagementModalAsync()).resolves.toBeUndefined();
-  });
-});
-
-describe("the pont2 subpath, on a server", () => {
-  it("imports without a DOM", async () => {
-    const pont2 = await import("./pont2");
-
-    expect(pont2.Pont2Provider).toBeTypeOf("object");
-    expect(pont2.Signin).toBeTypeOf("object");
-    expect(pont2.AccountMenu).toBeTypeOf("object");
-  });
-
-  it("server-renders the provider and a widget as plain tags", async () => {
+describe("rendering on a server", () => {
+  it("renders the provider and a widget as plain tags", async () => {
     const { renderToString } = await import("react-dom/server");
     const { createElement } = await import("react");
-    const { Pont2Provider, Signin, SignedIn } = await import("./pont2");
+    const { Provider, Signin, SignedIn } = await import("./index");
 
     const html = renderToString(
       createElement(
-        Pont2Provider,
+        Provider,
         { appId: "app", domain: "/__pontive" },
         createElement(Signin, { fallback: "loading" }),
         createElement(SignedIn, null, "member"),
       ),
     );
 
-    expect(html).toContain("<pont2-provider>");
-    expect(html).toContain("<pont2-signin></pont2-signin>");
+    expect(html).toContain("<pont-provider>");
+    expect(html).toContain("<pont-signin></pont-signin>");
     // Neither branch before the session is known; there is none on a server.
     expect(html).not.toContain("member");
   });

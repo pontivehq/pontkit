@@ -1,167 +1,165 @@
-// types/react-props.ts
-import { ReactNode } from "react";
-import {
-  IProfileContentCustomizations,
-  IProfileWidgetCustomization,
-  MEMBER_MANAGEMENT_MODE,
-  MenuItem,
-  USER_PROFILE_MODE,
-  USER_PROFILE_ORIENTATION,
-  USER_PROFILE_SIDEBAR_DISPLAY_TYPE,
-  USER_PROFILE_WIDGETS_LAYOUT,
-} from "./enums";
-import type { EnvConfig } from "@pontive/pontkit-core";
+/**
+ * Props of the element wrappers.
+ *
+ * Hand-written: which inputs a React host gets is a product decision. The callback props are not here: they are generated
+ * from the manifest's events (./elements.generated.ts, `…Events`).
+ *
+ * Every prop is assigned to the element as a property once it is defined (see
+ * ./wrap.ts), so the names are the elements' property names, not their
+ * attribute names (`apiBaseUrl`, not `api-base-url`).
+ *
+ * The core types are imported as types only; see ./elements.generated.ts.
+ */
+import type { ReactNode } from "react";
+import type {
+  AccountClient,
+  AccountMenuItem,
+  AccountSettingsContent,
+  AccountSettingsLayout,
+  AccountSettingsMode,
+  AccountSettingsOrientation,
+  AppSdkConfig,
+  BrandingEntitlements,
+  MemberManagementMode,
+  ProviderSdk,
+  SessionChange,
+  WidgetClient,
+} from "@pontive/pontkit-core";
 
-type WithChildren = {
-  children?: ReactNode;
-  /**
-   * Placeholder rendered inside the element until it has something real to
-   * show, at which point the element removes it.
-   *
-   * `fallbackChildren` used to sit alongside this, asking for the children to
-   * stand in as the placeholder while the CDN loaded. Widgets no longer wait on
-   * the CDN to render — the tag goes out with the server response and upgrades
-   * in place — so children are already on the page throughout that window and
-   * the flag had nothing left to switch on.
-   */
-  fallback?: ReactNode | null;
-};
-type WithRenderSpec = { renderSpec?: string | null };
-
-type WidgetLayout =
-  | "ROW"
-  | "COLUMN"
-  | typeof USER_PROFILE_WIDGETS_LAYOUT.ROW
-  | typeof USER_PROFILE_WIDGETS_LAYOUT.COLUMN;
-
-type CommonWidgetProps = WithChildren & {
-  showIcons?: boolean;
-  Layout?: WidgetLayout;
-  content?: IProfileWidgetCustomization | null;
-};
-
-export interface ProviderProps {
-  children?: ReactNode;
-  autoRedirect?: boolean;
-  env: EnvConfig;
-  locale?: string;
-}
-
-export interface LayoutProps extends WithChildren, WithRenderSpec {}
-
-export interface PreviewProps extends WithChildren, WithRenderSpec {}
-
-export interface SignInProps extends WithChildren {}
-
-export interface SignUpProps extends WithChildren {}
-
-export interface AccountMenuProps extends WithChildren {
-  accountSettingsPath?: string;
-  menuItems?: MenuItem[];
-}
-
-/** What a switch reports: the organization and what the user holds there. */
-export interface OrganizationChangedDetail {
-  organizationId: string;
-  roles: string[];
-  permissions: string[];
-}
+export type {
+  AccountClient,
+  AccountMenuItem,
+  AuthState,
+  ProviderSdk,
+  SessionChange,
+  WidgetClient,
+} from "@pontive/pontkit-core";
 
 /**
- * Props for `<OrganizationSwitcher>`, a menu of the organizations the signed-in
- * user belongs to. Choosing one moves the session there (new tokens, no
- * sign-in). Renders nothing for a signed-out user or one with no organizations.
+ * Events core declares on `HTMLElementEventMap` are typed from there; this
+ * covers the ones it fires without declaring.
  */
-export interface OrganizationSwitcherProps extends WithChildren {
-  /** Reload the page after a switch — for server-rendered pages. */
+interface UndeclaredEvents {
+  "pont-session-changed": CustomEvent<SessionChange>;
+}
+
+/** The event a generated `on…` callback receives: the DOM event itself. */
+export type PontEvent<K extends string> = K extends keyof HTMLElementEventMap
+  ? HTMLElementEventMap[K]
+  : K extends keyof UndeclaredEvents
+    ? UndeclaredEvents[K]
+    : CustomEvent<unknown>;
+
+/** The inputs of `<pont-provider>` (pontkit-core docs/kit/provider.md). */
+export interface ProviderInputProps {
+  /** Required. */
+  appId: string;
+  /** Required: a hostname, a `/path` on this origin (the auth proxy, `/__pontive`), or a base URL. */
+  domain: string;
+  /** BCP-47 tags in preference order; empty lets the server negotiate. */
+  locales?: string;
+  signinUrl?: string;
+  signupUrl?: string;
+  invitationUrl?: string;
+  /** Where a signed-in user is sent from the sign-in, sign-up and invitation pages. */
+  signinRedirectUrl?: string;
+  /** "Continue here instead" (default: `signinRedirectUrl`). */
+  continueHereUrl?: string;
+  /** The OAuth scopes every flow asks for. Member management needs `pontive:org:member:*`. */
+  scope?: string | string[];
+  /** The organization a sign-in starts in. */
+  organizationId?: string;
+  /**
+   * The management gateway the default account client calls
+   * (`https://api.us.pontive.com`). Absolute http(s) only: the auth proxy does
+   * not forward `/me` or `/mgmt/v1`.
+   */
+  apiBaseUrl?: string;
+  /** The identifier to pre-fill (default: the URL's `login_hint`). */
+  loginHint?: string;
+  /** Default on. `false` keeps a signed-in user on the auth pages. */
+  autoRedirect?: boolean;
+  /** `"none"` opts out of linking the published theme. */
+  theme?: string;
+  /** Extra request headers for the SDK and the default account client. */
+  headers?: Record<string, string>;
+  /** The app's own account client; wins over the default one. */
+  accountClient?: AccountClient;
+  /**
+   * The app's own SDK options and callbacks (`onFlowStateChange`,
+   * `onAuthenticated` …). The provider chains them after its own; don't call
+   * `Auth.configure()` yourself.
+   */
+  config?: AppSdkConfig;
+}
+
+/** The raw `<pont-provider>` wrapper's props: the inputs plus the SDK. */
+export interface ProviderElementProps extends ProviderInputProps {
+  children?: ReactNode;
+  sdk?: ProviderSdk;
+}
+
+/** `pont-signin`, `pont-signup`, `pont-invitation`. */
+export interface FlowWidgetProps {
+  /**
+   * Shown until the first screen renders, then removed by the widget.
+   */
+  fallback?: ReactNode | null;
+  /** The widget's own client. Inside a `Provider` it uses the provider's. */
+  client?: WidgetClient;
+  /** Its own branding entitlements. Inside a `Provider` it uses the provider's. */
+  branding?: BrandingEntitlements;
+  /** Default `sys_signin-flow-passkey` / `sys_signup-flow`; none for the invitation. */
+  flowId?: string;
+}
+
+/** `pont-consent` (the OAuth consent page). */
+export interface ConsentProps {
+  /** The page's `consent_request` parameter. */
+  consentRequest: string;
+  /** Where auth-api is (default: this origin, which the session cookie needs). */
+  baseUrl?: string;
+  locales?: string;
+  branding?: BrandingEntitlements;
+}
+
+/** What every account widget takes. */
+interface AccountWidgetProps {
+  /** Its own account client. Inside a `Provider` it uses the provider's. */
+  client?: AccountClient;
+}
+
+export interface AccountMenuProps extends AccountWidgetProps {
+  /** Where "Account settings" goes when `onAccountSettings` doesn't cancel. */
+  accountSettingsUrl?: string;
+  /** Entries between "Account settings" and "Log out". */
+  items?: AccountMenuItem[];
+}
+
+export interface OrganizationSwitcherProps extends AccountWidgetProps {
+  /** Reload the page after a switch (for server-rendered pages). */
   reloadOnSwitch?: boolean;
-  /** Trigger label while the session acts in no organization. */
+  /** The button's text while the session acts in no organization. */
   emptyLabel?: string;
-  /** Called after a switch; refetch whatever depends on the organization. */
-  onOrganizationChanged?: (detail: OrganizationChangedDetail) => void;
-  /** Called when a switch is refused; the session is unchanged. */
-  onSwitchFailed?: (detail: { organizationId: string; error: unknown }) => void;
 }
 
-export interface AccountSettingsProps extends WithChildren {
-  showAvatarMenu?: boolean;
-  orientation?:
-    | "VERTICAL"
-    | "HORIZONTAL"
-    | typeof USER_PROFILE_ORIENTATION.HORIZONTAL
-    | typeof USER_PROFILE_ORIENTATION.VERTICAL;
-  mobileDisplay?:
-    | "REGULAR"
-    | "BURGER"
-    | typeof USER_PROFILE_SIDEBAR_DISPLAY_TYPE.REGULAR
-    | typeof USER_PROFILE_SIDEBAR_DISPLAY_TYPE.BURGER;
-  mode?:
-    | "PAGE"
-    | "MODAL"
-    | typeof USER_PROFILE_MODE.PAGE
-    | typeof USER_PROFILE_MODE.MODAL;
-  widgetsLayout?: WidgetLayout;
-  content?: IProfileContentCustomizations | null;
+export interface AccountSettingsProps extends AccountWidgetProps {
+  mode?: AccountSettingsMode;
+  orientation?: AccountSettingsOrientation;
+  widgetsLayout?: AccountSettingsLayout;
+  /** Modal mode: whether the dialog is open. */
+  open?: boolean;
+  content?: AccountSettingsContent | null;
 }
 
-export interface MemberManagementProps extends WithChildren {
-  mode?:
-    | "PAGE"
-    | "MODAL"
-    | typeof MEMBER_MANAGEMENT_MODE.PAGE
-    | typeof MEMBER_MANAGEMENT_MODE.MODAL;
-  title?: string;
+export interface MemberManagementProps extends AccountWidgetProps {
+  /** The organization to manage (default: the session's). */
+  organizationId?: string;
+  mode?: MemberManagementMode;
+  /** Modal mode: whether the dialog is open. */
+  open?: boolean;
+  heading?: string;
   description?: string;
-  organizationId: string;
-}
-
-// Widget-specific props
-export interface AccountInfoProps extends WithChildren {
-  account?: AccountInfo;
-  showAvatarMenu?: boolean;
-  toggleAvatarMenu: (e: Event) => void;
-  onAvatarChange: () => void;
-  onAvatarRemove: () => void;
-  showIcons?: boolean;
-  content?: IProfileWidgetCustomization | null;
-  otpVariant?: "simple" | "with_spacing" | "with_separator" | "digits_only";
-  otpLength?: number;
-  Layout?: WidgetLayout;
-}
-
-export interface LocationInfoProps extends CommonWidgetProps {
-  locationInfo?: LocationInfo;
-}
-
-export interface UrlsInfoProps extends CommonWidgetProps {
-  URLsInfo?: URLsInfo;
-}
-
-export interface PersonalInfoProps extends CommonWidgetProps {
-  personal?: PersonalInfo;
-}
-
-export interface PersonalInfo {
-  username: string;
-  first: string;
-  middle: string;
-  last: string;
-  nickname: string;
-  gender: string;
-  bio: string;
-}
-
-export interface URLsInfo {
-  website: string;
-}
-
-export interface LocationInfo {
-  location: string;
-  zoneInfo: string;
-}
-
-export interface AccountInfo {
-  email: string;
-  phone: string;
-  avatar: string;
+  /** 5, 10 or 25. */
+  pageSize?: number;
 }

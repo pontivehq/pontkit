@@ -10,7 +10,6 @@ export default defineConfig({
       // in the client entry where a bundler could pull it into the browser.
       entry: {
         index: resolve(__dirname, "src/index.ts"),
-        pont2: resolve(__dirname, "src/pont2.ts"),
         server: resolve(__dirname, "src/server/index.ts"),
       },
       formats: ["es", "cjs"],
