@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.7.0](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.6.0...pontkit-vue-v1.7.0) (2026-11-23)
+
+
+### Features
+
+* one kit — bindings for the rebuilt pont-* elements of pontkit-core 1.43.0 ([1c3238a](https://github.com/revotech-group/pontkit/commit/1c3238ac1670ccf41edcc83e01a63d17803f4687))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.6.0 to ^1.7.0
+
 ## [1.6.0](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.5.2...pontkit-vue-v1.6.0) (2026-11-19)
 
 
