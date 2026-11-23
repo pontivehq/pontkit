@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.6.0...pontkit-loader-v1.7.0) (2026-11-23)
+
+
+### Features
+
+* one kit — bindings for the rebuilt pont-* elements of pontkit-core 1.43.0 ([1c3238a](https://github.com/revotech-group/pontkit/commit/1c3238ac1670ccf41edcc83e01a63d17803f4687))
+
 ## [1.6.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.5.2...pontkit-loader-v1.6.0) (2026-11-19)
 
 
