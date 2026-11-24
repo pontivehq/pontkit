@@ -4,16 +4,19 @@ import { render, screen, act, cleanup } from "@testing-library/react";
 import {
   AccountMenu,
   Authenticated,
+  BillingPortal,
+  Checkout,
   OrganizationSwitcher,
   Provider,
   Signin,
   SignedIn,
   SignedOut,
+  useAccountClient,
   useAuthState,
   useSdk,
   useSession,
 } from "./index";
-import type { AuthState, ProviderSdk, SessionChange } from "./types";
+import type { AccountClient, AuthState, ProviderSdk, SessionChange } from "./types";
 
 // The default SDK is @pontive/oidc-client's `Auth`; a stand-in keeps it
 // recognisable and off the network.
@@ -36,6 +39,11 @@ class FakeProvider extends HTMLElement {
   get auth(): AuthState {
     return FakeProvider.seed;
   }
+  /** What `.effectiveAccountClient` answers. */
+  static accountClient: AccountClient | undefined = undefined;
+  get effectiveAccountClient(): AccountClient | undefined {
+    return FakeProvider.accountClient;
+  }
 }
 
 beforeAll(() => {
@@ -43,6 +51,8 @@ beforeAll(() => {
   customElements.define("pont-signin", class extends FakeElement {});
   customElements.define("pont-account-menu", class extends FakeElement {});
   customElements.define("pont-organization-switcher", class extends FakeElement {});
+  customElements.define("pont-checkout", class extends FakeElement {});
+  customElements.define("pont-billing-portal", class extends FakeElement {});
 });
 
 beforeEach(() => {
@@ -193,6 +203,24 @@ describe("Provider", () => {
     expect(screen.queryByText("secret")).toBeNull();
   });
 
+  it("exposes the element's account client, read again when the session resolves", async () => {
+    FakeProvider.accountClient = undefined;
+    const client = { getUser: () => null } as unknown as AccountClient;
+    function Probe() {
+      return <b>{useAccountClient() === client ? "client" : "no client"}</b>;
+    }
+    render(<Provider appId="a" domain="d"><Probe /></Provider>);
+    await flush();
+    expect(screen.getByText("no client")).toBeTruthy();
+
+    FakeProvider.accountClient = client;
+    fire(el("pont-provider"), "pont-auth-changed", { isAuthenticated: true, resolved: true });
+    await flush();
+
+    expect(screen.getByText("client")).toBeTruthy();
+    FakeProvider.accountClient = undefined;
+  });
+
   it("refuses a hook outside it, naming the right provider", () => {
     function Probe() {
       useAuthState();
@@ -261,5 +289,43 @@ describe("the generated widget wrappers", () => {
 
     expect(el("pont-account-menu").querySelector('[part="fallback"]')).toBeNull();
     expect(screen.queryByText("loading…")).toBeNull();
+  });
+});
+
+describe("the billing wrappers", () => {
+  it("assign checkout's inputs as properties and hand on its events", async () => {
+    const onCheckoutCompleted = vi.fn((event: Event) => event.preventDefault());
+    render(
+      <Checkout
+        packages="starter:monthly,annual"
+        successUrl="https://app.example/billing"
+        cancelUrl="https://app.example/billing"
+        subject="org_1"
+        onCheckoutCompleted={onCheckoutCompleted}
+      />,
+    );
+    await flush();
+
+    const checkout = el("pont-checkout") as HTMLElement & Record<string, unknown>;
+    expect(checkout.packages).toBe("starter:monthly,annual");
+    expect(checkout.successUrl).toBe("https://app.example/billing");
+    expect(checkout.subject).toBe("org_1");
+    expect(checkout.hasAttribute("successUrl")).toBe(false);
+
+    const notCancelled = fire(checkout, "pont-checkout-completed", { sessionId: "chks_1" }, true);
+    expect(onCheckoutCompleted).toHaveBeenCalledTimes(1);
+    expect(notCancelled).toBe(false);
+  });
+
+  it("assign the portal's subject and hand on its events", async () => {
+    const onBillingInvoicePaid = vi.fn();
+    render(<BillingPortal subject="org_2" onBillingInvoicePaid={onBillingInvoicePaid} />);
+    await flush();
+
+    const portal = el("pont-billing-portal") as HTMLElement & Record<string, unknown>;
+    expect(portal.subject).toBe("org_2");
+
+    fire(portal, "pont-billing-invoice-paid", { customerId: "cus_1", invoiceId: "inv_1" });
+    expect(onBillingInvoicePaid).toHaveBeenCalledTimes(1);
   });
 });

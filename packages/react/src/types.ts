@@ -20,6 +20,7 @@ import type {
   AccountSettingsOrientation,
   AppSdkConfig,
   BrandingEntitlements,
+  CheckoutPackageRequest,
   MemberManagementMode,
   ProviderSdk,
   SessionChange,
@@ -30,6 +31,10 @@ export type {
   AccountClient,
   AccountMenuItem,
   AuthState,
+  BillingAccount,
+  BillingContract,
+  BillingSubject,
+  CheckoutPackageRequest,
   ProviderSdk,
   SessionChange,
   WidgetClient,
@@ -162,4 +167,39 @@ export interface MemberManagementProps extends AccountWidgetProps {
   description?: string;
   /** 5, 10 or 25. */
   pageSize?: number;
+}
+
+/**
+ * `pont-checkout` (beta: needs the instance's `billing` capability; pontkit-core
+ * docs/kit/checkout.md).
+ */
+export interface CheckoutProps extends AccountWidgetProps {
+  /**
+   * The packages offered: ids or keys, each with `:` and its frequencies
+   * (`"pkg_pro:monthly,annual pkg_team"`), or the same as an array.
+   */
+  packages?: string | CheckoutPackageRequest[];
+  /** Where the browser goes once the session completes (default: this page). */
+  successUrl?: string;
+  /** Where "Cancel" goes; no Cancel button without it. */
+  cancelUrl?: string;
+  /** A checkout session the client's server created (`chks_...`); `packages` is then ignored. */
+  session?: string;
+  /** The Customer's subject, `org_...` or `usr_...` (default: as billing-svc resolves it). */
+  subject?: string;
+  heading?: string;
+}
+
+/**
+ * `pont-billing-portal` (beta: needs the instance's `billing` capability;
+ * pontkit-core docs/kit/billing-portal.md).
+ */
+export interface BillingPortalProps extends AccountWidgetProps {
+  /**
+   * The Customer's subject, `org_...` or `usr_...` (default: as billing-svc
+   * resolves it). A suspended organization's owner reaches it this way.
+   */
+  subject?: string;
+  heading?: string;
+  description?: string;
 }

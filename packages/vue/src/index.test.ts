@@ -22,6 +22,8 @@ describe("PONT_ELEMENTS", () => {
     expect(PONT_PREFIX).toBe("pont-");
     expect(PONT_ELEMENTS).toContain("pont-provider");
     expect(PONT_ELEMENTS).toContain("pont-member-management");
+    expect(PONT_ELEMENTS).toContain("pont-checkout");
+    expect(PONT_ELEMENTS).toContain("pont-billing-portal");
     expect(PONT_ELEMENTS.every((tag) => tag.startsWith(PONT_PREFIX))).toBe(true);
     expect(PONT_ELEMENTS.some((tag) => tag.startsWith("pont-prim-"))).toBe(false);
   });

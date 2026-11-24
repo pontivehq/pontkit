@@ -17,6 +17,8 @@ export {
   OrganizationSwitcher,
   AccountSettings,
   MemberManagement,
+  Checkout,
+  BillingPortal,
 } from "./elements.generated";
 export type {
   ProviderElementEvents as ProviderEvents,
@@ -28,6 +30,8 @@ export type {
   OrganizationSwitcherEvents,
   AccountSettingsEvents,
   MemberManagementEvents,
+  CheckoutEvents,
+  BillingPortalEvents,
   PontProviderElement,
   PontSigninElement,
   PontSignupElement,
@@ -37,6 +41,8 @@ export type {
   PontOrganizationSwitcherElement,
   PontAccountSettingsElement,
   PontMemberManagementElement,
+  PontCheckoutElement,
+  PontBillingPortalElement,
 } from "./elements.generated";
 
 export {
@@ -44,6 +50,7 @@ export {
   useAuthState,
   useSession,
   useSdk,
+  useAccountClient,
   SignedIn,
   SignedOut,
   AuthResolved,
@@ -64,9 +71,15 @@ export type {
   OrganizationSwitcherProps,
   AccountSettingsProps,
   MemberManagementProps,
+  CheckoutProps,
+  BillingPortalProps,
   AccountClient,
   AccountMenuItem,
   AuthState,
+  BillingAccount,
+  BillingContract,
+  BillingSubject,
+  CheckoutPackageRequest,
   ProviderSdk,
   SessionChange,
   WidgetClient,

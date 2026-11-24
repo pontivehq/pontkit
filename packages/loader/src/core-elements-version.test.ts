@@ -56,6 +56,8 @@ describe("the fallback release's bundle", () => {
       "pont-organization-switcher",
       "pont-account-settings",
       "pont-member-management",
+      "pont-checkout",
+      "pont-billing-portal",
     ]) {
       expect(source, tag).toContain(`"${tag}"`);
     }

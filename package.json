@@ -20,7 +20,7 @@
     "check:lockstep": "node scripts/check-lockstep.mjs"
   },
   "devDependencies": {
-    "@pontive/pontkit-core": "1.43.0",
+    "@pontive/pontkit-core": "1.46.0",
     "@types/node": "^24.0.0",
     "typescript": "^5.8.3",
     "vite": "^7.2.6",

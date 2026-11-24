@@ -15,6 +15,7 @@ import type {
   ProviderElementEvents,
 } from "./elements.generated";
 import type {
+  AccountClient,
   AuthState,
   ProviderInputProps,
   ProviderSdk,
@@ -54,6 +55,8 @@ interface PontContextValue {
   sdk: ProviderSdk;
   /** `<Authenticated>`'s default redirect target. */
   signinUrl: string | null;
+  /** The `<pont-provider>` element, once mounted. */
+  element: PontProviderElement | null;
 }
 
 /** `undefined` means "no provider above", which the hooks report. */
@@ -81,8 +84,8 @@ export const Provider = forwardRef<PontProviderElement, ProviderProps>(
     const signinUrl = props.signinUrl ?? null;
 
     const contextValue = useMemo<PontContextValue>(
-      () => ({ auth, session, sdk, signinUrl }),
-      [auth, session, sdk, signinUrl],
+      () => ({ auth, session, sdk, signinUrl, element }),
+      [auth, session, sdk, signinUrl, element],
     );
 
     // State rather than a ref: the subscriptions re-run when the element arrives.
@@ -194,6 +197,41 @@ export function useSession(): SessionChange | null {
  */
 export function useSdk(): ProviderSdk {
   return usePontContext("useSdk").sdk;
+}
+
+/**
+ * The account client the widgets use (the provider's `accountClient`, else the
+ * default one it builds from the SDK and `apiBaseUrl`), for the calls an app
+ * makes beside them: `listBillingAccounts()` and `listMyContracts()` to choose
+ * between `<Checkout>` and `<BillingPortal>`, for example. Undefined until the
+ * provider has configured the SDK; read again on every auth and session change,
+ * since the default client exists once the session has resolved.
+ */
+export function useAccountClient(): AccountClient | undefined {
+  const { element, auth, session } = usePontContext("useAccountClient");
+  const [client, setClient] = useState<AccountClient | undefined>(undefined);
+
+  useEffect(() => {
+    if (!element) return;
+
+    let cancelled = false;
+
+    function read() {
+      if (cancelled) return;
+      const next = (element as unknown as { effectiveAccountClient?: AccountClient } | null)
+        ?.effectiveAccountClient;
+      setClient((current) => (current === next ? current : next));
+    }
+
+    read();
+    void customElements.whenDefined("pont-provider").then(read);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [element, auth, session]);
+
+  return client;
 }
 
 export interface ControlProps {

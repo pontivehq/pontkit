@@ -37,4 +37,8 @@ export const WRAPPED = [
   { tag: "pont-organization-switcher", name: "OrganizationSwitcher", props: "OrganizationSwitcherProps" },
   { tag: "pont-account-settings", name: "AccountSettings", props: "AccountSettingsProps" },
   { tag: "pont-member-management", name: "MemberManagement", props: "MemberManagementProps" },
+  // The billing widgets (beta: they need the instance's `billing` capability;
+  // billing-svc docs/m17-design.md, Part 3, P69).
+  { tag: "pont-checkout", name: "Checkout", props: "CheckoutProps" },
+  { tag: "pont-billing-portal", name: "BillingPortal", props: "BillingPortalProps" },
 ];
