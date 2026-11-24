@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.8.0](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.7.0...pontkit-react-v1.8.0) (2026-11-24)
+
+
+### Features
+
+* Checkout and BillingPortal bindings, useAccountClient, core 1.46.0 ([b04ab32](https://github.com/revotech-group/pontkit/commit/b04ab32712c58f27213825ee82bca0c235786c0a))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.7.0 to ^1.8.0
+
 ## [1.7.0](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.6.0...pontkit-react-v1.7.0) (2026-11-23)
 
 
