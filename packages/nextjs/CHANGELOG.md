@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.8.0](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.7.0...pontkit-nextjs-v1.8.0) (2026-11-24)
+
+
+### Miscellaneous Chores
+
+* **pontkit-nextjs:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.7.0 to ^1.8.0
+    * @pontive/pontkit-react bumped from ^1.7.0 to ^1.8.0
+    * @pontive/pontkit-server bumped from ^1.7.0 to ^1.8.0
+
 ## [1.7.0](https://github.com/revotech-group/pontkit/compare/pontkit-nextjs-v1.6.0...pontkit-nextjs-v1.7.0) (2026-11-23)
 
 
