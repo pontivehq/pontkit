@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.9.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.8.0...pontkit-server-v1.9.0) (2026-11-28)
+
+
+### Features
+
+* **server:** resource-server middleware for APIs and MCP servers (pontive-spec 44 §11) ([1c231bb](https://github.com/revotech-group/pontkit/commit/1c231bb185fd4ff20518d21023fa74a5397455ea))
+
 ## [1.8.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.7.0...pontkit-server-v1.8.0) (2026-11-24)
 
 
