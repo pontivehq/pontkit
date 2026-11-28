@@ -7,12 +7,18 @@ export default defineConfig({
     lib: {
       // Server-only: no browser entry at all, so no bundler can pull session
       // sealing or the client secret into a page.
-      entry: { index: resolve(__dirname, "src/index.ts") },
+      entry: {
+        index: resolve(__dirname, "src/index.ts"),
+        "resource-server": resolve(__dirname, "src/resource-server.ts"),
+        "resource-server-express": resolve(__dirname, "src/resource-server-express.ts"),
+        // The only entry that imports the MCP SDK, an optional peer dependency.
+        "resource-server-mcp": resolve(__dirname, "src/resource-server-mcp.ts"),
+      },
       formats: ["es", "cjs"],
       fileName: (format, name) => `${name}.${format === "es" ? "js" : "cjs"}`,
     },
     rollupOptions: {
-      external: [/^jose/],
+      external: [/^jose/, /^@modelcontextprotocol\//],
     },
     sourcemap: true,
   },

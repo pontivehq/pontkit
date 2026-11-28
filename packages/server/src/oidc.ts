@@ -208,6 +208,15 @@ export function refreshTokens(
   });
 }
 
+/** A client_credentials grant, e.g. with `resource` naming the API the token is for (RFC 8707). */
+export function clientCredentialsToken(
+  client: ClientCredentials,
+  fetchImpl: Fetch,
+  params: Record<string, string>,
+): Promise<TokenResponse> {
+  return tokenRequest(client, fetchImpl, { grant_type: "client_credentials", ...params });
+}
+
 /**
  * Verifies a JWT the issuer signed for this app: signature, issuer, audience
  * and expiry. A key the cached set does not know refetches the set once, which

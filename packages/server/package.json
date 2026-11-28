@@ -2,7 +2,7 @@
   "name": "@pontive/pontkit-server",
   "version": "1.8.0",
   "license": "MIT",
-  "description": "Server-side sessions for Pontive apps: sign-in, a sealed session cookie and safe token refresh, on Web Request/Response.",
+  "description": "Server-side Pontive: sessions for apps (sign-in, a sealed session cookie, safe token refresh) and resource-server middleware for APIs and MCP servers, on Web Request/Response.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -12,6 +12,21 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./resource-server": {
+      "types": "./dist/resource-server.d.ts",
+      "import": "./dist/resource-server.js",
+      "require": "./dist/resource-server.cjs"
+    },
+    "./resource-server/express": {
+      "types": "./dist/resource-server-express.d.ts",
+      "import": "./dist/resource-server-express.js",
+      "require": "./dist/resource-server-express.cjs"
+    },
+    "./resource-server/mcp": {
+      "types": "./dist/resource-server-mcp.d.ts",
+      "import": "./dist/resource-server-mcp.js",
+      "require": "./dist/resource-server-mcp.cjs"
     }
   },
   "files": [
@@ -28,5 +43,16 @@
   },
   "dependencies": {
     "jose": "^6.2.3"
+  },
+  "peerDependencies": {
+    "@modelcontextprotocol/sdk": "^1.20.0"
+  },
+  "peerDependenciesMeta": {
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2"
   }
 }

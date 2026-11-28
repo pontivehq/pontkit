@@ -1,0 +1,191 @@
+# Protect an MCP server with Pontive (TypeScript)
+
+For an MCP server, or any HTTP API, that accepts tokens a Pontive instance
+issued for it. Register the API in the dashboard first (*APIs*, with its
+identifier and scopes). Its identifier is the server's URL, e.g.
+`https://mcp.acme.com/mcp`.
+
+`@pontive/pontkit-server/resource-server` then does the rest:
+
+- verifies each request's bearer token on your server, against the issuer's
+  keys (fetched once and cached, so no network call per request);
+- answers a missing or failing token with the `401` and `WWW-Authenticate`
+  challenge an MCP client follows to sign the user in;
+- serves your server's protected resource metadata (RFC 9728), which tells the
+  client which authorization server to use;
+- hands your handler the verified caller as a `Principal`.
+
+```sh
+npm install @pontive/pontkit-server
+```
+
+## Configure
+
+```ts
+// pontive.ts
+import { createResourceServer } from "@pontive/pontkit-server/resource-server";
+
+export const rs = createResourceServer({
+  issuer: process.env.PONTIVE_ISSUER!,     // your auth domain, e.g. https://acme.auth.us.pontive.app
+  resource: "https://mcp.acme.com/mcp",    // the API's identifier, exactly as registered
+  scopes: ["files:read", "files:write"],   // the API's scopes
+  resourceName: "Acme Files",              // optional display fields
+});
+```
+
+| Option | |
+| --- | --- |
+| `issuer` | Your auth domain. A list when the instance has a custom auth domain beside its default one: a token from any is accepted, and each is listed in the metadata. |
+| `resource` | The API's identifier. Tokens must carry it in `aud`; it is also the metadata's `resource`, so the two cannot differ. |
+| `scopes` | The API's scopes, for `scopes_supported`. A verified token carrying a scope not listed here is logged once, so configuration drift shows. |
+| `resourceName`, `resourceDocumentation`, `logoUri` | The metadata's display fields. |
+| `metadata.fetch` | `{ apiId, credential, managementUrl }`: read the metadata from Pontive instead (below). |
+| `authorizationServerMetadataProxy` | Also serve `/.well-known/oauth-authorization-server`, proxying the issuer's document, for older MCP clients that ask the resource server for it. Off by default. |
+| `leewaySeconds` | Clock skew allowed on `exp` and `nbf`. Default 60. |
+
+A token is accepted only when it is a Pontive access token (`typ: at+jwt`)
+signed by one of the issuers' keys, its `iss` is one of the issuers, its `aud`
+contains `resource`, and it has not expired. An ID token is never accepted.
+
+## Serve it
+
+The metadata lives at `/.well-known/oauth-protected-resource` plus the
+identifier's path (`https://mcp.acme.com/.well-known/oauth-protected-resource/mcp`),
+and at the bare path too. Both answer CORS preflight, so a browser-based MCP
+client can read them. `rs.metadataUrl` is the URL every challenge names.
+
+### Express, with the MCP SDK
+
+```ts
+import express from "express";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { requireBearer, wellKnown } from "@pontive/pontkit-server/resource-server/express";
+import { principalOf } from "@pontive/pontkit-server/resource-server/mcp";
+import { rs } from "./pontive";
+
+const app = express();
+app.use(express.json());
+app.use(wellKnown(rs)); // the metadata routes
+
+app.post("/mcp", requireBearer(rs, { scopes: ["files:read"] }), async (req, res) => {
+  const server = new McpServer({ name: "acme-files", version: "1.0.0" });
+  server.registerTool("list_files", { description: "List your files" }, async (extra) => {
+    const caller = principalOf(extra.authInfo)!; // usr_…, svc_… or agt_…
+    return { content: [{ type: "text", text: `files of ${caller.sub}` }] };
+  });
+
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  await server.connect(transport);
+  await transport.handleRequest(req, res, req.body);
+});
+```
+
+`requireBearer` sets `req.principal`, and `req.auth`, the SDK's `AuthInfo` with
+the principal in `extra.principal`, which the transport passes to every tool as
+`extra.authInfo`.
+
+If you already use the SDK's own `requireBearerAuth`, give it Pontive's
+verifier instead (the SDK then writes the challenges):
+
+```ts
+import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
+import { bearerAuthOptions } from "@pontive/pontkit-server/resource-server/mcp";
+
+app.post("/mcp", requireBearerAuth(bearerAuthOptions(rs, { scopes: ["files:read"] })), handler);
+```
+
+`@pontive/pontkit-server/resource-server/mcp` is the only entry that imports
+`@modelcontextprotocol/sdk`, an optional peer dependency.
+
+### Next.js route handlers
+
+```ts
+// app/.well-known/oauth-protected-resource/mcp/route.ts
+import { rs } from "@/pontive";
+
+export const { GET, OPTIONS } = rs.metadataRoute;
+```
+
+```ts
+// app/mcp/route.ts
+import { rs } from "@/pontive";
+
+const guard = rs.requireBearer({ scopes: ["files:read"] });
+
+export async function POST(request: Request) {
+  const caller = await guard(request);
+  if (caller instanceof Response) return caller; // the 401 or 403
+
+  // ... hand the request to your MCP transport, e.g.
+  // transport.handleRequest(request, { authInfo: authInfo(rs, caller) })
+}
+```
+
+### Hono, Workers, Bun, Deno
+
+Anything that speaks Web `Request`/`Response`:
+
+```ts
+app.use("*", async (c, next) => (await rs.handleWellKnown(c.req.raw)) ?? next());
+
+app.post("/mcp", async (c) => {
+  const caller = await rs.requireBearer({ scopes: ["files:read"] })(c.req.raw);
+  if (caller instanceof Response) return caller;
+  // ...
+});
+```
+
+`rs.verify(request, { scopes })` is the same check, throwing a `BearerError`
+(`status`, `wwwAuthenticate`, `toResponse()`) instead of returning a response.
+
+## What the client sees
+
+| Request | Answer |
+| --- | --- |
+| No token | `401`, `WWW-Authenticate: Bearer resource_metadata="<metadata URL>"`, plus `scope="<route scopes>"` when the route declares any |
+| A token that fails (expired, another audience or issuer, an ID token, a bad signature) | the same `401`, plus `error="invalid_token"` |
+| A valid token without a scope the route needs | `403`, `WWW-Authenticate: Bearer error="insufficient_scope", scope="<every scope the route needs>", resource_metadata="<metadata URL>"` |
+
+## The principal
+
+```ts
+type Principal = {
+  sub: string;                   // usr_…, svc_… or agt_…
+  kind: "user" | "service_account" | "agent";   // from the sub's prefix
+  clientId: string;
+  orgId?: string;
+  roles: string[];
+  permissions: string[];
+  scopes: string[];
+  actor?: { sub: string; agentInstance?: string };  // who acts for the subject
+  agentInstance?: string;        // when the subject itself is an agent
+  token: string;                 // the raw token
+};
+```
+
+**Scopes are consent, not permission.** A scope says the user let this client
+do something on their behalf; whether the user may do it at all is your check,
+on `roles` and `permissions` (or Pontive's authorization check). Refuse a write
+the user holds no permission for, whatever scopes the token carries.
+
+## Metadata kept in the dashboard
+
+By default the metadata is built from your configuration and needs no
+credential. To serve the scopes and display fields kept in the dashboard
+instead, fetch it from Pontive; it is cached for five minutes:
+
+```ts
+createResourceServer({
+  issuer: process.env.PONTIVE_ISSUER!,
+  resource: "https://mcp.acme.com/mcp",
+  metadata: {
+    fetch: {
+      apiId: "api_…",
+      managementUrl: "https://api.us.pontive.com",   // your region's management API
+      // The API's backend service account. A token, or a function returning one, works too.
+      credential: { clientId: process.env.PONTIVE_SA_ID!, clientSecret: process.env.PONTIVE_SA_SECRET! },
+    },
+  },
+});
+```

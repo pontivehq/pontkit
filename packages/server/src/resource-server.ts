@@ -1,0 +1,575 @@
+import {
+  createRemoteJWKSet,
+  customFetch,
+  decodeJwt,
+  jwtVerify,
+  type JWTPayload,
+  type JWTVerifyGetKey,
+} from "jose";
+
+import { clientCredentialsToken, discover } from "./oidc";
+
+/**
+ * Resource-server middleware: protect an API or an MCP server with tokens a
+ * Pontive instance issued for it (pontive-spec 44 §11).
+ *
+ * `createResourceServer` verifies bearer tokens locally against each issuer's
+ * keys, answers a missing or failing token with the `WWW-Authenticate`
+ * challenge an MCP client follows, and serves the API's protected resource
+ * metadata (RFC 9728). Per request it calls nothing but the cached JWKS.
+ *
+ * This entry speaks Web `Request`/`Response` (Next route handlers, Hono,
+ * Workers, Bun, Deno). `@pontive/pontkit-server/resource-server/express` and
+ * `@pontive/pontkit-server/resource-server/mcp` adapt it to Express and to the
+ * MCP TypeScript SDK.
+ */
+
+/** Who a verified token speaks for, told apart by the subject's id prefix. */
+export type PrincipalKind = "user" | "service_account" | "agent";
+
+/** The verified caller, as the handler sees it. */
+export interface Principal {
+  /** `usr_…`, `svc_…` or `agt_…`. */
+  sub: string;
+  /** From the sub's id prefix; no claim needed. */
+  kind: PrincipalKind;
+  /** The client the token was issued to. */
+  clientId: string;
+  /** The organization the token is scoped to, when it is. */
+  orgId?: string;
+  roles: string[];
+  permissions: string[];
+  /** The token's granted scopes. */
+  scopes: string[];
+  /** Who acts for the subject, from the `act` claim (delegation). */
+  actor?: { sub: string; agentInstance?: string };
+  /** The agent instance, when the subject itself is an agent. */
+  agentInstance?: string;
+  /** The raw token, e.g. to check permissions by token. */
+  token: string;
+}
+
+/** The protected resource metadata document (RFC 9728; pontive-spec 44 §9). */
+export interface ProtectedResourceMetadata {
+  resource: string;
+  authorization_servers: string[];
+  scopes_supported?: string[];
+  bearer_methods_supported: string[];
+  resource_name?: string;
+  resource_documentation?: string;
+  logo_uri?: string;
+}
+
+/**
+ * How the resource server gets a management API token to read its own
+ * metadata: a token, a function returning one, or the client credentials of
+ * the API's backend service account (exchanged at the first issuer for a
+ * management-audience token, and reused until it is about to expire).
+ */
+export type MetadataCredential =
+  | string
+  | (() => string | Promise<string>)
+  | { clientId: string; clientSecret: string };
+
+export interface ResourceServerConfig {
+  /**
+   * The instance's issuer: its auth domain, e.g.
+   * `https://acme.auth.us.pontive.app`. A list when the instance has more than
+   * one auth domain (a custom domain beside the default): a token from any of
+   * them is accepted, and each is listed in `authorization_servers`.
+   */
+  issuer: string | string[];
+  /**
+   * The API's identifier, exactly as registered. Tokens must carry it in
+   * `aud`, and it is the metadata's `resource`. When it is an http(s) URL the
+   * metadata is served under its origin (RFC 9728 §3.1).
+   */
+  resource: string;
+  /** The API's scopes, for `scopes_supported`. */
+  scopes?: string[];
+  /** The metadata's `resource_name`. */
+  resourceName?: string;
+  /** The metadata's `resource_documentation`. */
+  resourceDocumentation?: string;
+  /** The metadata's `logo_uri`. */
+  logoUri?: string;
+  /**
+   * Read the metadata from Pontive instead of building it from this
+   * configuration, for an API whose scopes and display fields are kept in the
+   * dashboard. It is fetched on first use and cached for five minutes.
+   */
+  metadata?: {
+    fetch: {
+      /** The API's id (`api_…`). */
+      apiId: string;
+      /** A credential the management API accepts for `GET /mgmt/v1/apis/{api_id}/resource-metadata`. */
+      credential: MetadataCredential;
+      /** The management API's origin in the instance's region, e.g. `https://api.us.pontive.com`. */
+      managementUrl: string;
+    };
+  };
+  /**
+   * Also serve `/.well-known/oauth-authorization-server`, proxying the
+   * issuer's own document, for older MCP clients that ask the resource server
+   * for it. Default false.
+   */
+  authorizationServerMetadataProxy?: boolean;
+  /** Clock skew allowed on `exp` and `nbf`. Default 60. */
+  leewaySeconds?: number;
+  /** Defaults to the global `fetch`. Used for discovery, JWKS and metadata. */
+  fetch?: typeof fetch;
+  /** Where configuration drift is reported. Defaults to `console`. */
+  logger?: Pick<Console, "warn">;
+}
+
+/** What a route needs of the token beyond its being valid. */
+export interface BearerOptions {
+  /** Every one of these must be granted. */
+  scopes?: string[];
+}
+
+/** Anything with request headers: a Web `Request`, `Headers`, or a Node/Express request. */
+export type RequestLike =
+  | Request
+  | { headers: Headers | Record<string, string | string[] | undefined> };
+
+/** A route handler pair, e.g. to export from a Next `route.ts`. */
+export interface RouteHandlers {
+  GET(request: Request): Promise<Response>;
+  OPTIONS(request: Request): Promise<Response>;
+}
+
+/**
+ * Why a request was refused: a `401` (no token, or one that failed) or a
+ * `403` (a valid token without a scope the route needs). `toResponse()` is the
+ * answer to send.
+ */
+export class BearerError extends Error {
+  constructor(
+    readonly status: 401 | 403,
+    /** Absent when no token was sent (RFC 6750 §3.1). */
+    readonly code: "invalid_token" | "insufficient_scope" | undefined,
+    /** The `WWW-Authenticate` header value. */
+    readonly wwwAuthenticate: string,
+    description: string,
+  ) {
+    super(description);
+    this.name = "BearerError";
+  }
+
+  toResponse(): Response {
+    return Response.json(
+      { error: this.code ?? "unauthorized", error_description: this.message },
+      { status: this.status, headers: { "www-authenticate": this.wwwAuthenticate, "cache-control": "no-store" } },
+    );
+  }
+}
+
+export interface ResourceServer {
+  /** The API identifier tokens must carry in `aud`. */
+  readonly resource: string;
+  /** The accepted issuers. */
+  readonly issuers: readonly string[];
+  /** The clock skew allowed on `exp` and `nbf`. */
+  readonly leewaySeconds: number;
+  /** The metadata's URL, named in every challenge; absent for an identifier that is not an http(s) URL. */
+  readonly metadataUrl: string | undefined;
+  /** The paths the metadata is served at: the RFC 9728 §3.1 path-suffixed one first. */
+  readonly metadataPaths: readonly string[];
+
+  /** Verifies the request's bearer token. Throws a `BearerError` when it is missing, fails, or lacks a scope. */
+  verify(request: RequestLike, options?: BearerOptions): Promise<Principal>;
+  /** Verifies a raw token, as `verify` does. */
+  verifyToken(token: string, options?: BearerOptions): Promise<Principal>;
+  /** The protected resource metadata document. */
+  metadata(): Promise<ProtectedResourceMetadata>;
+  /**
+   * A guard for Web-standard handlers: the principal, or the `401`/`403`
+   * response to return as it is.
+   */
+  requireBearer(options?: BearerOptions): (request: Request) => Promise<Principal | Response>;
+
+  /** `GET` and `OPTIONS` for the protected resource metadata route. */
+  readonly metadataRoute: RouteHandlers;
+  /** `GET` and `OPTIONS` for the authorization server metadata proxy (404 unless the proxy is on). */
+  readonly authorizationServerMetadataRoute: RouteHandlers;
+  /**
+   * Answers any of the well-known routes this server serves (both metadata
+   * paths, and the AS-metadata proxy when on), or null for any other path. For
+   * a catch-all: `return (await rs.handleWellKnown(req)) ?? next()`.
+   */
+  handleWellKnown(request: Request): Promise<Response | null>;
+}
+
+const PRM_PATH = "/.well-known/oauth-protected-resource";
+const AS_PATH = "/.well-known/oauth-authorization-server";
+const METADATA_TTL_MS = 5 * 60 * 1000;
+const AS_METADATA_TTL_MS = 10 * 60 * 1000;
+
+/** OIDC's own scopes, which a token may carry beside the API's. */
+const OIDC_SCOPES = new Set(["openid", "profile", "email", "address", "phone", "offline_access"]);
+
+const KINDS: Record<string, PrincipalKind> = { usr: "user", svc: "service_account", agt: "agent" };
+
+/** jose errors that mean the token is bad, rather than that the keys could not be fetched. */
+const INVALID_TOKEN_CODES = new Set([
+  "ERR_JWT_EXPIRED",
+  "ERR_JWT_CLAIM_VALIDATION_FAILED",
+  "ERR_JWT_INVALID",
+  "ERR_JWS_INVALID",
+  "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
+  "ERR_JWKS_NO_MATCHING_KEY",
+  "ERR_JWKS_MULTIPLE_MATCHING_KEYS",
+  "ERR_JOSE_ALG_NOT_ALLOWED",
+  "ERR_JOSE_NOT_SUPPORTED",
+]);
+
+const trimSlash = (value: string) => value.replace(/\/+$/, "");
+
+/** Where the metadata lives for an http(s) identifier (RFC 9728 §3.1); undefined for any other. */
+function metadataLocation(resource: string): { url: string; paths: string[] } | undefined {
+  let url: URL;
+  try {
+    url = new URL(resource);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+
+  const suffix = url.pathname === "/" ? "" : trimSlash(url.pathname);
+  return {
+    url: `${url.origin}${PRM_PATH}${suffix}`,
+    paths: suffix ? [`${PRM_PATH}${suffix}`, PRM_PATH] : [PRM_PATH],
+  };
+}
+
+function quote(value: string): string {
+  return `"${value.replace(/[\\"]/g, "\\$&")}"`;
+}
+
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+function headerOf(request: RequestLike, name: string): string | undefined {
+  const headers = request.headers;
+  if (headers instanceof Headers) return headers.get(name) ?? undefined;
+
+  const value = headers[name] ?? headers[name.toLowerCase()];
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** The token from `Authorization: Bearer …`, the only bearer method this server supports. */
+function bearerToken(request: RequestLike): string | undefined {
+  const match = /^Bearer[ ]+([^ ]+)[ ]*$/i.exec(headerOf(request, "authorization") ?? "");
+  return match?.[1];
+}
+
+const corsHeaders = (request: Request): Record<string, string> => ({
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, OPTIONS",
+  "access-control-allow-headers": request.headers.get("access-control-request-headers") ?? "*",
+  "access-control-max-age": "86400",
+});
+
+export function createResourceServer(config: ResourceServerConfig): ResourceServer {
+  const issuers = (Array.isArray(config.issuer) ? config.issuer : [config.issuer]).map(trimSlash);
+  if (issuers.length === 0 || issuers.some((i) => !i)) throw new Error("resource server: issuer is required");
+  if (!config.resource) throw new Error("resource server: resource is required");
+
+  const resource = config.resource;
+  const fetchImpl = config.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  const logger = config.logger ?? console;
+  const leeway = config.leewaySeconds ?? 60;
+  const location = metadataLocation(resource);
+  const configuredScopes = config.scopes ?? [];
+
+  if (config.metadata?.fetch && !location) {
+    throw new Error("resource server: metadata is only served for an http(s) resource identifier");
+  }
+
+  // One remote key set per issuer: jose caches the keys for ten minutes and
+  // refetches on an unknown kid (at most every 30 s), which is how a key
+  // rotation is picked up. A failed discovery is not cached.
+  const keySets = new Map<string, Promise<JWTVerifyGetKey>>();
+  const keySet = (issuer: string): Promise<JWTVerifyGetKey> => {
+    let pending = keySets.get(issuer);
+    if (!pending) {
+      pending = discover(issuer, fetchImpl)
+        .then((disc) => createRemoteJWKSet(new URL(disc.jwks_uri), { [customFetch]: fetchImpl }))
+        .catch((err: unknown) => {
+          keySets.delete(issuer);
+          throw err;
+        });
+      keySets.set(issuer, pending);
+    }
+    return pending;
+  };
+
+  const challenge = (scopes: string[], error?: "invalid_token"): string => {
+    const params: string[] = [];
+    if (location) params.push(`resource_metadata=${quote(location.url)}`);
+    if (scopes.length) params.push(`scope=${quote(scopes.join(" "))}`);
+    if (error) params.push(`error=${quote(error)}`);
+    return params.length ? `Bearer ${params.join(", ")}` : "Bearer";
+  };
+
+  const unauthorized = (scopes: string[], description: string, tokenSent: boolean) =>
+    new BearerError(401, tokenSent ? "invalid_token" : undefined, challenge(scopes, tokenSent ? "invalid_token" : undefined), description);
+
+  const insufficientScope = (scopes: string[]) => {
+    const params = [`error="insufficient_scope"`, `scope=${quote(scopes.join(" "))}`];
+    if (location) params.push(`resource_metadata=${quote(location.url)}`);
+    return new BearerError(403, "insufficient_scope", `Bearer ${params.join(", ")}`, "the token lacks a scope this route needs");
+  };
+
+  // --- metadata -------------------------------------------------------------
+
+  const localMetadata = (): ProtectedResourceMetadata => ({
+    resource,
+    authorization_servers: [...issuers],
+    ...(configuredScopes.length ? { scopes_supported: [...configuredScopes] } : {}),
+    bearer_methods_supported: ["header"],
+    ...(config.resourceName ? { resource_name: config.resourceName } : {}),
+    ...(config.resourceDocumentation ? { resource_documentation: config.resourceDocumentation } : {}),
+    ...(config.logoUri ? { logo_uri: config.logoUri } : {}),
+  });
+
+  let fetched: { at: number; doc: ProtectedResourceMetadata } | undefined;
+  let fetching: Promise<ProtectedResourceMetadata> | undefined;
+  let managementToken: { value: string; until: number } | undefined;
+
+  const credentialToken = async (): Promise<string> => {
+    const { credential, managementUrl } = config.metadata!.fetch;
+    if (typeof credential === "string") return credential;
+    if (typeof credential === "function") return credential();
+    if (managementToken && Date.now() < managementToken.until) return managementToken.value;
+
+    const res = await clientCredentialsToken({ issuer: issuers[0]!, ...credential }, fetchImpl, {
+      resource: `${trimSlash(managementUrl)}/mgmt`,
+    });
+    managementToken = { value: res.access_token, until: Date.now() + ((res.expires_in ?? 300) - 60) * 1000 };
+    return res.access_token;
+  };
+
+  const fetchMetadata = async (): Promise<ProtectedResourceMetadata> => {
+    const { apiId, managementUrl } = config.metadata!.fetch;
+    const url = `${trimSlash(managementUrl)}/mgmt/v1/apis/${encodeURIComponent(apiId)}/resource-metadata`;
+    const res = await fetchImpl(url, { headers: { authorization: `Bearer ${await credentialToken()}` } });
+    if (!res.ok) throw new Error(`resource metadata fetch failed: ${res.status}`);
+
+    const doc = (await res.json()) as ProtectedResourceMetadata;
+    // The metadata must describe the resource whose tokens this server accepts.
+    if (doc.resource !== resource) {
+      throw new Error(`resource metadata names ${doc.resource}, but this server accepts tokens for ${resource}`);
+    }
+    // Every issuer this server accepts is an authorization server for it.
+    doc.authorization_servers = [...new Set([...(doc.authorization_servers ?? []), ...issuers])];
+    doc.bearer_methods_supported = ["header"];
+    return doc;
+  };
+
+  const metadata = async (): Promise<ProtectedResourceMetadata> => {
+    if (!location) throw new Error(`resource server: no metadata for ${resource}, which is not an http(s) URL`);
+    if (!config.metadata?.fetch) return localMetadata();
+    if (fetched && Date.now() - fetched.at < METADATA_TTL_MS) return fetched.doc;
+
+    fetching ??= fetchMetadata()
+      .then((doc) => {
+        fetched = { at: Date.now(), doc };
+        return doc;
+      })
+      .catch((err: unknown) => {
+        // Keep serving the last good document; without one, there is nothing to serve.
+        if (fetched) {
+          logger.warn(`[pontive] resource metadata refresh failed; serving the cached document: ${String(err)}`);
+          return fetched.doc;
+        }
+        throw err;
+      })
+      .finally(() => {
+        fetching = undefined;
+      });
+    return fetching;
+  };
+
+  // --- scope drift ------------------------------------------------------------
+
+  const warned = new Set<string>();
+  const warnUnknownScopes = (scopes: string[]) => {
+    const known = new Set([...configuredScopes, ...(fetched?.doc.scopes_supported ?? [])]);
+    // Nothing declared, nothing to drift from.
+    if (known.size === 0) return;
+
+    for (const scope of scopes) {
+      if (known.has(scope) || OIDC_SCOPES.has(scope) || warned.has(scope)) continue;
+      warned.add(scope);
+      logger.warn(
+        `[pontive] a verified token for ${resource} carries the scope "${scope}", which this resource server's configuration does not list`,
+      );
+    }
+  };
+
+  // --- verification -----------------------------------------------------------
+
+  const verifyToken = async (token: string, options?: BearerOptions): Promise<Principal> => {
+    const required = options?.scopes ?? [];
+
+    let unverified: JWTPayload;
+    try {
+      unverified = decodeJwt(token);
+    } catch {
+      throw unauthorized(required, "the token is not a JWT", true);
+    }
+
+    const issuer = typeof unverified.iss === "string" ? trimSlash(unverified.iss) : undefined;
+    if (!issuer || !issuers.includes(issuer)) throw unauthorized(required, "the token's issuer is not accepted", true);
+
+    let payload: JWTPayload;
+    try {
+      ({ payload } = await jwtVerify(token, await keySet(issuer), {
+        issuer: unverified.iss as string,
+        audience: resource,
+        clockTolerance: leeway,
+        // An access token (RFC 9068). An ID token is never one, and its
+        // audience is the client besides.
+        typ: "at+jwt",
+        requiredClaims: ["exp", "sub"],
+      }));
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code && INVALID_TOKEN_CODES.has(code)) throw unauthorized(required, (err as Error).message, true);
+      throw err;
+    }
+
+    const sub = payload.sub!;
+    const kind = KINDS[sub.slice(0, sub.indexOf("_"))];
+    if (!kind) throw unauthorized(required, "the token's subject is not a user, service account or agent", true);
+
+    const act = payload.act as { sub?: unknown; agent_instance?: unknown } | undefined;
+    const principal: Principal = {
+      sub,
+      kind,
+      clientId: typeof payload.client_id === "string" ? payload.client_id : typeof payload.azp === "string" ? payload.azp : "",
+      ...(typeof payload.org_id === "string" && payload.org_id ? { orgId: payload.org_id } : {}),
+      roles: stringArray(payload.roles),
+      permissions: stringArray(payload.permissions),
+      scopes: typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [],
+      ...(act && typeof act.sub === "string"
+        ? {
+            actor: {
+              sub: act.sub,
+              ...(typeof act.agent_instance === "string" ? { agentInstance: act.agent_instance } : {}),
+            },
+          }
+        : {}),
+      ...(kind === "agent" && typeof payload.agent_instance === "string"
+        ? { agentInstance: payload.agent_instance }
+        : {}),
+      token,
+    };
+
+    warnUnknownScopes(principal.scopes);
+
+    if (required.some((scope) => !principal.scopes.includes(scope))) throw insufficientScope(required);
+
+    return principal;
+  };
+
+  const verify = async (request: RequestLike, options?: BearerOptions): Promise<Principal> => {
+    const token = bearerToken(request);
+    if (!token) throw unauthorized(options?.scopes ?? [], "a bearer token is required", false);
+    return verifyToken(token, options);
+  };
+
+  const requireBearer = (options?: BearerOptions) => async (request: Request) => {
+    try {
+      return await verify(request, options);
+    } catch (err) {
+      if (err instanceof BearerError) return err.toResponse();
+      throw err;
+    }
+  };
+
+  // --- well-known routes ------------------------------------------------------
+
+  const metadataRoute: RouteHandlers = {
+    async GET(request) {
+      if (!location) return new Response(null, { status: 404 });
+      try {
+        return Response.json(await metadata(), {
+          headers: { "cache-control": "max-age=300", ...corsHeaders(request) },
+        });
+      } catch (err) {
+        logger.warn(`[pontive] resource metadata unavailable: ${String(err)}`);
+        return Response.json({ error: "temporarily_unavailable" }, { status: 503, headers: corsHeaders(request) });
+      }
+    },
+    async OPTIONS(request) {
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    },
+  };
+
+  let asMetadata: { at: number; body: string } | undefined;
+  const authorizationServerMetadata = async (): Promise<string> => {
+    if (asMetadata && Date.now() - asMetadata.at < AS_METADATA_TTL_MS) return asMetadata.body;
+
+    // RFC 8414's document, or the OIDC discovery document, which is a superset.
+    for (const path of [AS_PATH, "/.well-known/openid-configuration"]) {
+      const res = await fetchImpl(`${issuers[0]}${path}`);
+      if (res.ok) {
+        asMetadata = { at: Date.now(), body: await res.text() };
+        return asMetadata.body;
+      }
+    }
+    throw new Error(`no authorization server metadata at ${issuers[0]}`);
+  };
+
+  const authorizationServerMetadataRoute: RouteHandlers = {
+    async GET(request) {
+      if (!config.authorizationServerMetadataProxy) return new Response(null, { status: 404 });
+      try {
+        return new Response(await authorizationServerMetadata(), {
+          headers: { "content-type": "application/json", "cache-control": "max-age=300", ...corsHeaders(request) },
+        });
+      } catch (err) {
+        logger.warn(`[pontive] authorization server metadata unavailable: ${String(err)}`);
+        return Response.json({ error: "temporarily_unavailable" }, { status: 502, headers: corsHeaders(request) });
+      }
+    },
+    async OPTIONS(request) {
+      if (!config.authorizationServerMetadataProxy) return new Response(null, { status: 404 });
+      return new Response(null, { status: 204, headers: corsHeaders(request) });
+    },
+  };
+
+  const route = (handlers: RouteHandlers, request: Request): Promise<Response> => {
+    if (request.method === "GET" || request.method === "HEAD") return handlers.GET(request);
+    if (request.method === "OPTIONS") return handlers.OPTIONS(request);
+    return Promise.resolve(new Response(null, { status: 405, headers: { allow: "GET, OPTIONS" } }));
+  };
+
+  const handleWellKnown = async (request: Request): Promise<Response | null> => {
+    const path = trimSlash(new URL(request.url).pathname);
+    if (location?.paths.includes(path)) return route(metadataRoute, request);
+    if (config.authorizationServerMetadataProxy && path === AS_PATH) {
+      return route(authorizationServerMetadataRoute, request);
+    }
+    return null;
+  };
+
+  return {
+    resource,
+    issuers,
+    leewaySeconds: leeway,
+    metadataUrl: location?.url,
+    metadataPaths: location?.paths ?? [],
+    verify,
+    verifyToken,
+    metadata,
+    requireBearer,
+    metadataRoute,
+    authorizationServerMetadataRoute,
+    handleWellKnown,
+  };
+}
