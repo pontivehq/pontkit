@@ -1,0 +1,21 @@
+{
+  "name": "pontkit-example-mcp-server",
+  "private": true,
+  "type": "module",
+  "description": "A minimal MCP server protected by Pontive (pontive-spec 44 §11), for testing the resource-server middleware end to end.",
+  "scripts": {
+    "start": "tsx server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@pontive/pontkit-server": "^1.9.0",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  }
+}
