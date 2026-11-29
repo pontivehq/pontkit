@@ -174,6 +174,27 @@ const wireItem = (item: CheckItem) => ({
   resource_id: item.resource.id,
 });
 
+const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+
+// A refusal's code and message. The management API answers
+// `{ error: { code, message, … } }`; an OAuth-style `{ error, error_description }`
+// and a flat `{ code, message }` are read too.
+async function refusal(res: Response): Promise<{ code?: string; message?: string }> {
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return {}; // No JSON body: the status is all there is.
+  }
+  if (!body || typeof body !== "object") return {};
+  const b = body as Record<string, unknown>;
+  if (b.error && typeof b.error === "object") {
+    const e = b.error as Record<string, unknown>;
+    return { code: str(e.code), message: str(e.message) };
+  }
+  return { code: str(b.error) ?? str(b.code), message: str(b.error_description) ?? str(b.message) };
+}
+
 export function createAuthorizationClient(config: AuthorizationClientConfig): AuthorizationClient {
   if (!config.managementUrl) throw new Error("authorization client: managementUrl is required");
   const fetchImpl = config.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
@@ -195,18 +216,8 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     if (!res.ok) {
-      let code: string | undefined;
-      let message = `authorization request failed: ${res.status}`;
-      try {
-        const err = (await res.json()) as { error?: unknown; code?: unknown; message?: unknown; error_description?: unknown };
-        const c = typeof err.code === "string" ? err.code : typeof err.error === "string" ? err.error : undefined;
-        code = c;
-        const m = typeof err.error_description === "string" ? err.error_description : typeof err.message === "string" ? err.message : undefined;
-        if (m) message = m;
-      } catch {
-        // No JSON body: the status is all there is.
-      }
-      throw new AuthorizationError(res.status, code, message);
+      const { code, message } = await refusal(res);
+      throw new AuthorizationError(res.status, code, message ?? `authorization request failed: ${res.status}`);
     }
     return (await res.json()) as T;
   };
@@ -252,17 +263,27 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     // Without the API's scopes the token reaches nothing here: ask nothing.
     if (!hasScopes(principal.scopes, options?.scopes)) return { data: [] };
 
-    const query = new URLSearchParams({ resource_type: params.resourceType });
-    if (params.permission) query.set("permission", params.permission);
-    if (params.organizationId) query.set("organization_id", params.organizationId);
-    if (params.page !== undefined) query.set("page", String(params.page));
-    if (params.limit !== undefined) query.set("limit", String(params.limit));
-    if (principal.isDelegated) query.set("token", principal.token);
-    else query.set("principal", principal.sub);
+    const filters = {
+      resource_type: params.resourceType,
+      ...(params.permission ? { permission: params.permission } : {}),
+      ...(params.organizationId ? { organization_id: params.organizationId } : {}),
+      ...(params.page !== undefined ? { page: params.page } : {}),
+      ...(params.limit !== undefined ? { limit: params.limit } : {}),
+    };
 
-    const res = await request<AccessibleResourcePage & { principal?: TokenPrincipal }>(
-      `${base}/accessible-resources?${query.toString()}`,
-    );
+    // A token never goes in a URL, where proxies and access logs keep it: a
+    // delegated listing is a POST with the token in its body. A listing by
+    // subject stays a GET.
+    let res: AccessibleResourcePage & { principal?: TokenPrincipal };
+    if (principal.isDelegated) {
+      res = await request(`${base}/accessible-resources`, { token: principal.token, ...filters });
+    } else {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) query.set(key, String(value));
+      query.set("principal", principal.sub);
+      res = await request(`${base}/accessible-resources?${query.toString()}`);
+    }
+    // A listing echoes no principal; the verified token's own scopes hold it then.
     if (!hasScopes(grantedScopes(principal, res.principal), options?.scopes)) return { data: [] };
     return { data: res.data ?? [], ...(res.pagination ? { pagination: res.pagination } : {}) };
   };

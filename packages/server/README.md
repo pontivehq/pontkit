@@ -89,5 +89,9 @@ await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:re
 
 Pontive does not interpret scopes in a check: pass `scopes` and the answer is
 also held to the token's granted scopes. A refused request throws
-`AuthorizationError` with `status` and `code` (`invalid_token` means the token
-must be obtained again); a denial resolves `false`.
+`AuthorizationError` with `status` and the management API's `error.code`
+(`invalid_token` means the token must be obtained again; `actor_invalid`,
+`actor_refused` and `delegated_permission_required` are the delegated
+refusals); a denial resolves `false`. A token is never put in a URL: a
+delegated listing is `POST /mgmt/v1/authz/accessible-resources` with the token
+in the body, and a listing by subject is a `GET`.

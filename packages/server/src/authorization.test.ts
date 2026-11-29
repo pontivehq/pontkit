@@ -52,7 +52,6 @@ class FakeManagement {
       return Response.json({
         data: [{ id: "res_1", resource_type: "doc", name: "D1", roles: ["viewer"] }],
         pagination: { page: 1, limit: 20, total: 1, total_pages: 1 },
-        ...(call.url.includes("token=") ? { principal: this.echo } : {}),
       });
     }
     return Response.json({ allowed: true, ...(call.body?.token ? { principal: this.echo } : {}) });
@@ -146,6 +145,23 @@ describe("check", () => {
     await expect(client().check(user, "doc:write", doc)).rejects.toMatchObject({ status: 403, code: "forbidden" });
   });
 
+  // management-api's envelope: { error: { code, message, … } }.
+  it.each([
+    [400, "invalid_token"],
+    [400, "actor_invalid"],
+    [400, "delegated_permission_required"],
+    [403, "actor_refused"],
+  ])("surfaces a management-API envelope's %s %s as the code", async (status, code) => {
+    mgmt.answer = () =>
+      Response.json({ error: { object: "error", type: "invalid_request_error", code, message: `refused: ${code}` } }, { status });
+    await expect(client().check(delegated, "doc:write", doc)).rejects.toMatchObject({ status, code, message: `refused: ${code}` });
+  });
+
+  it("keeps the status when the refusal has no JSON body", async () => {
+    mgmt.answer = () => new Response("bad gateway", { status: 502 });
+    await expect(client().check(user, "doc:write", doc)).rejects.toMatchObject({ status: 502, code: undefined });
+  });
+
   it("exchanges client credentials once for a management token", async () => {
     const c = client({ clientId: "svc_rs", clientSecret: "s3cret" });
     await c.check(user, "doc:read", doc);
@@ -213,21 +229,16 @@ describe("checkMany", () => {
 });
 
 describe("listAccessible", () => {
-  it("lists a delegated principal's reach by token", async () => {
+  it("lists a delegated principal's reach by token, in a POST body, never in the URL", async () => {
     const page = await client().listAccessible(delegated, { resourceType: "doc", permission: "doc:read", page: 2, limit: 10 });
     expect(page.data.map((r) => r.id)).toEqual(["res_1"]);
     expect(page.pagination?.total).toBe(1);
 
-    const url = new URL(mgmt.calls[0]!.url);
-    expect(`${url.origin}${url.pathname}`).toBe(`${MGMT}/mgmt/v1/authz/accessible-resources`);
-    expect(Object.fromEntries(url.searchParams)).toEqual({
-      resource_type: "doc",
-      permission: "doc:read",
-      page: "2",
-      limit: "10",
-      token: "delegated-token",
-    });
-    expect(mgmt.calls[0]!.method).toBe("GET");
+    const call = mgmt.calls[0]!;
+    expect(call.method).toBe("POST");
+    expect(call.url).toBe(`${MGMT}/mgmt/v1/authz/accessible-resources`);
+    expect(call.url).not.toContain("delegated-token");
+    expect(call.body).toEqual({ token: "delegated-token", resource_type: "doc", permission: "doc:read", page: 2, limit: 10 });
   });
 
   it("lists an undelegated principal by subject", async () => {
@@ -236,6 +247,7 @@ describe("listAccessible", () => {
     expect(params.get("principal")).toBe("usr_u");
     expect(params.get("organization_id")).toBe("org_a");
     expect(params.has("token")).toBe(false);
+    expect(mgmt.calls[0]!.method).toBe("GET");
   });
 
   it("needs a permission for a delegated principal, before asking", async () => {
@@ -251,9 +263,9 @@ describe("listAccessible", () => {
     expect(mgmt.calls).toEqual([]);
   });
 
-  it("holds a delegated listing to the echoed scopes", async () => {
-    // The token claims files:write locally; Pontive echoes files:read only.
-    const page = await client().listAccessible(delegated, { resourceType: "doc", permission: "doc:write" }, { scopes: ["files:write"] });
-    expect(page).toEqual({ data: [] });
+  it("holds a delegated listing to the token's own scopes, as a listing echoes no principal", async () => {
+    // The verified token carries files:read and files:write.
+    expect((await client().listAccessible(delegated, { resourceType: "doc", permission: "doc:write" }, { scopes: ["files:write"] })).data).toHaveLength(1);
+    expect(await client().listAccessible(delegated, { resourceType: "doc", permission: "doc:write" }, { scopes: ["files:admin"] })).toEqual({ data: [] });
   });
 });
