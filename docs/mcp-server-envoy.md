@@ -69,6 +69,18 @@ static_resources:
           # Envoy's own 401 and 403 carry the challenges an MCP client acts on.
           local_reply_config:
             mappers:
+            # jwt_authn answers 403 for a token for another audience; it is an
+            # invalid token for this API (RFC 6750 §3.1), so 401.
+            - filter:
+                extension_filter:
+                  name: envoy.access_loggers.extension_filters.cel
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.access_loggers.filters.cel.v3.ExpressionFilter
+                    expression: response.code == 403 && response.code_details.startsWith("jwt_authn_access_denied")
+              status_code: 401
+              headers_to_add:
+              - header: { key: www-authenticate, value: 'Bearer resource_metadata="https://mcp.acme.com/.well-known/oauth-protected-resource/mcp", scope="files:read", error="invalid_token"' }
+                append_action: OVERWRITE_IF_EXISTS_OR_ADD
             - filter:
                 and_filter:
                   filters:
@@ -173,7 +185,7 @@ static_resources:
 | `rules` | The metadata paths need no token; everything else needs a Pontive token. |
 | `forward: true` | Your server receives the token too, to verify it again (for example with `@pontive/pontkit-server`'s middleware, [mcp-server.md](./mcp-server.md), with the same identifier) or to read the caller. Its audience is this API, so this is not token passthrough to another API. |
 | RBAC | Requires a scope. Envoy sees HTTP, not MCP: it cannot tell one tool from another (below). |
-| `local_reply_config` | Envoy's own `401` and `403` get the `WWW-Authenticate` headers pontkit's middleware sends: `resource_metadata` and `scope`, `error="invalid_token"` when a token was sent, and `insufficient_scope` on a `403`. Only Envoy's own replies are rewritten, never your server's. |
+| `local_reply_config` | Envoy's own `401` and `403` get the `WWW-Authenticate` headers pontkit's middleware sends: `resource_metadata` and `scope`, `error="invalid_token"` when a token was sent, and `insufficient_scope` on RBAC's `403`. `jwt_authn` answers a token for another audience with `403`; the first mapper makes it the `401 invalid_token` RFC 6750 asks for, so the client signs in again instead of giving up. Only Envoy's own replies are rewritten, never your server's. |
 
 **Several auth domains.** A token's `iss` is the auth domain that served it.
 With a custom auth domain beside the default one, add a provider per domain
