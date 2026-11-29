@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.13.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.12.0...pontkit-server-v1.13.0) (2026-11-29)
+
+
+### Features
+
+* **server:** requireTool maps an MCP tool call to the scopes that list the tool, refused with 403 insufficient_scope before the transport (pontive-spec 44 §11, §12; 20 A3, A4; plan §9.4) ([094c520](https://github.com/revotech-group/pontkit/commit/094c520f7512bd3a79128c4949213f75b3347954))
+
 ## [1.12.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.11.0...pontkit-server-v1.12.0) (2026-11-29)
 
 
