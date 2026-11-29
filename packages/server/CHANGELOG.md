@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.11.0...pontkit-server-v1.12.0) (2026-11-29)
+
+
+### Features
+
+* **server:** filterAccessible for permission-aware retrieval, and checkMany renamed checkBatch (pontive-spec 20 G1; plan §9.5) ([5d7469a](https://github.com/revotech-group/pontkit/commit/5d7469a706bdc2d83629f05a6cb18eaf33adef2d))
+
 ## [1.11.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.10.0...pontkit-server-v1.11.0) (2026-11-29)
 
 
