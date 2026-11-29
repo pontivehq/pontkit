@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.11.0](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.10.0...pontkit-vue-v1.11.0) (2026-11-29)
+
+
+### Features
+
+* AccountSettings onAuthorizedAppRevoked, on pontkit-core 1.58.0 ([ddddd0c](https://github.com/revotech-group/pontkit/commit/ddddd0cd0ffb64604a43b29e36087201af3ce18d))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.10.0 to ^1.11.0
+
 ## [1.10.0](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.9.0...pontkit-vue-v1.10.0) (2026-11-29)
 
 

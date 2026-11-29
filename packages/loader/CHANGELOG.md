@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.10.0...pontkit-loader-v1.11.0) (2026-11-29)
+
+
+### Features
+
+* AccountSettings onAuthorizedAppRevoked, on pontkit-core 1.58.0 ([ddddd0c](https://github.com/revotech-group/pontkit/commit/ddddd0cd0ffb64604a43b29e36087201af3ce18d))
+
 ## [1.10.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.9.0...pontkit-loader-v1.10.0) (2026-11-29)
 
 
