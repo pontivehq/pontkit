@@ -37,7 +37,8 @@ export const rs = createResourceServer({
 | --- | --- |
 | `issuer` | Your auth domain. A list when the instance has a custom auth domain beside its default one: a token from any is accepted, and each is listed in the metadata. |
 | `resource` | The API's identifier. Tokens must carry it in `aud`; it is also the metadata's `resource`, so the two cannot differ. |
-| `scopes` | The API's scopes, for `scopes_supported`. A verified token carrying a scope not listed here is logged once, so configuration drift shows. |
+| `scopes` | The API's scopes, for `scopes_supported`: keys, or the scopes as the dashboard and `GET /mgmt/v1/apis/{api_id}` give them (`{ key, description, tools, … }`), whose `tools` say which MCP tools each scope allows ([per tool](#per-tool-scopes)). A verified token carrying a scope not listed here is logged once, so configuration drift shows. |
+| `unlistedTools` | `"deny"` (default) or `"allow"`: what `requireTool` does with a tool no scope lists ([per tool](#per-tool-scopes)). |
 | `resourceName`, `resourceDocumentation`, `logoUri` | The metadata's display fields. |
 | `metadata.fetch` | `{ apiId, credential, managementUrl }`: read the metadata from Pontive instead (below). |
 | `authorizationServerMetadataProxy` | Also serve `/.well-known/oauth-authorization-server`, proxying the issuer's document, for older MCP clients that ask the resource server for it. Off by default. |
@@ -146,6 +147,92 @@ app.post("/mcp", async (c) => {
 | No token | `401`, `WWW-Authenticate: Bearer resource_metadata="<metadata URL>"`, plus `scope="<route scopes>"` when the route declares any |
 | A token that fails (expired, another audience or issuer, an ID token, a bad signature) | the same `401`, plus `error="invalid_token"` |
 | A valid token without a scope the route needs | `403`, `WWW-Authenticate: Bearer error="insufficient_scope", scope="<every scope the route needs>", resource_metadata="<metadata URL>"` |
+| A `tools/call` for a tool whose scopes the token holds none of | `403`, `WWW-Authenticate: Bearer error="insufficient_scope", scope="<every scope listing the tool>", resource_metadata="<metadata URL>"`; any one of them would do |
+| A `tools/call` for a tool no scope lists (`unlistedTools: "deny"`) | `403`, `WWW-Authenticate: Bearer resource_metadata="<metadata URL>"`: no scope could allow it, so the client is not asked to step up |
+
+The MCP SDK's client answers a `403` with `error="insufficient_scope"` by
+authorizing again for the scopes the challenge names (step-up), then retrying.
+
+## Per-tool scopes
+
+Tool import (dashboard, *APIs → Scopes → Import MCP tools*) turns your
+server's `tools/list` result into scopes: one `tool:<name>` scope per tool, or
+groups you name (`files:write` for `write_file` and `move_file`), each listing
+the tools it allows. A tool may sit in more than one scope; a token holding
+**any** scope that lists a tool may call it (pontive-spec 44 §12).
+
+**Where the map comes from.** Give the resource server the scopes with their
+tools, as the dashboard shows them or `GET /mgmt/v1/apis/{api_id}` returns
+them, so the check needs no credential and no network call:
+
+```ts
+export const rs = createResourceServer({
+  issuer: process.env.PONTIVE_ISSUER!,
+  resource: "https://mcp.acme.com/mcp",
+  scopes: [
+    { key: "files:write", description: "Change your files", tools: [{ name: "write_file" }, { name: "move_file" }] },
+    { key: "tool:list_files", description: "List your files", tools: [{ name: "list_files" }] },
+  ],
+});
+```
+
+With [`metadata.fetch`](#metadata-kept-in-the-dashboard) and no tools in
+`scopes`, the map is read from the API in Pontive instead
+(`GET /mgmt/v1/apis/{api_id}`, the same credential, `sys:api:read`) on the
+first tool call, and cached for five minutes like the metadata. A failed
+refresh keeps the last map.
+
+**Refuse at the HTTP layer,** before the MCP transport sees the call, so the
+refusal is the `403` a client steps up from. A tool handler can only answer
+inside a `200`. In Express, after `express.json()` and `requireBearer` (or the
+SDK's `requireBearerAuth` with `bearerAuthOptions`):
+
+```ts
+import { requireBearer, requireToolScopes } from "@pontive/pontkit-server/resource-server/express";
+
+app.post("/mcp", requireBearer(rs), requireToolScopes(rs), handler);
+```
+
+Anywhere else, check the parsed body yourself and hand the same body to the
+transport:
+
+```ts
+const caller = await rs.requireBearer()(request);
+if (caller instanceof Response) return caller;
+const body = await request.json();
+try {
+  await rs.authorizeToolCalls(caller, body); // every tools/call in the message or batch
+} catch (err) {
+  if (err instanceof BearerError) return err.toResponse();
+  throw err;
+}
+return transport.handleRequest(request, { authInfo: authInfo(rs, caller), parsedBody: body });
+```
+
+**Hold every handler to it too** with `withToolScopes`: every tool registered
+on the server afterwards (`registerTool`, `tool`, and a later
+`update({ callback })`) runs only for a principal holding one of its scopes,
+and answers a tool error naming them otherwise. It is what holds when the
+HTTP check is missed:
+
+```ts
+import { withToolScopes } from "@pontive/pontkit-server/resource-server/mcp";
+
+const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs);
+server.registerTool("write_file", { description: "Write a file" }, handler);
+```
+
+| Call | |
+| --- | --- |
+| `rs.scopesForTool(name)` | The scopes listing the tool; empty when none does |
+| `rs.authorizeTool(principal, name)` | Throws the `403` `BearerError` unless the principal holds one of them |
+| `rs.authorizeToolCalls(principal, body)` | `authorizeTool` for every `tools/call` in a JSON-RPC message or batch; anything else passes |
+| `rs.requireTool(name, { scopes }?)` | A guard for a Web-standard handler serving one tool: the principal, or the `401`/`403` response |
+
+**A tool no scope lists** is refused by default, and logged once: a tool added
+to the server after the last import stays uncallable until the import lists
+it, rather than open to every token. `unlistedTools: "allow"` lets any valid
+token call it.
 
 ## The principal
 

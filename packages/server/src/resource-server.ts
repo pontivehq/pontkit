@@ -116,6 +116,29 @@ export interface ProtectedResourceMetadata {
 export type MetadataCredential = ManagementCredential;
 export type { ManagementCredential };
 
+/** An MCP tool a scope covers (pontive-spec 44 §5, §12). Only `name` is read here. */
+export interface ApiScopeTool {
+  /** The MCP tool name, as `tools/call` sends it. */
+  name: string;
+  title?: string;
+  read_only?: boolean;
+  destructive?: boolean;
+}
+
+/**
+ * An API scope as the management API returns it (`GET /mgmt/v1/apis/{api_id}`,
+ * pontive-spec 44 §5), so the dashboard's scopes can be pasted as they are.
+ * Only `key` and `tools` are read here.
+ */
+export interface ApiScope {
+  key: string;
+  description?: string;
+  display_name?: string;
+  origin?: "manual" | "tool_import";
+  /** The MCP tools the scope covers; a token holding the scope may call each of them (`requireTool`). */
+  tools?: ApiScopeTool[];
+}
+
 export interface ResourceServerConfig {
   /**
    * The instance's issuer: its auth domain, e.g.
@@ -130,8 +153,20 @@ export interface ResourceServerConfig {
    * metadata is served under its origin (RFC 9728 §3.1).
    */
   resource: string;
-  /** The API's scopes, for `scopes_supported`. */
-  scopes?: string[];
+  /**
+   * The API's scopes, for `scopes_supported`: keys, or the scopes as the
+   * management API returns them (`ApiScope`). A scope's `tools` are the MCP
+   * tools a token holding it may call (`requireTool`, pontive-spec 44 §12).
+   */
+  scopes?: (string | ApiScope)[];
+  /**
+   * What `requireTool` does with a tool no scope lists. `"deny"` (the
+   * default) refuses it with a `403` that names no scope, since no scope
+   * could allow it: a tool added to the server after the last tool import is
+   * refused, and logged once, until the import lists it. `"allow"` lets any
+   * valid token call it.
+   */
+  unlistedTools?: "deny" | "allow";
   /** The metadata's `resource_name`. */
   resourceName?: string;
   /** The metadata's `resource_documentation`. */
@@ -142,6 +177,10 @@ export interface ResourceServerConfig {
    * Read the metadata from Pontive instead of building it from this
    * configuration, for an API whose scopes and display fields are kept in the
    * dashboard. It is fetched on first use and cached for five minutes.
+   *
+   * When no configured scope lists tools, `requireTool` reads the scopes and
+   * their tools from the same API (`GET /mgmt/v1/apis/{api_id}`, with the
+   * same credential and `sys:api:read`), cached the same way.
    */
   metadata?: {
     fetch: {
@@ -234,6 +273,32 @@ export interface ResourceServer {
    */
   requireBearer(options?: BearerOptions): (request: Request) => Promise<Principal | Response>;
 
+  /**
+   * The scopes that list an MCP tool (pontive-spec 44 §12), from the
+   * configured scopes, else from the API in Pontive when `metadata.fetch` is
+   * set. Empty for a tool no scope lists.
+   */
+  scopesForTool(name: string): Promise<string[]>;
+  /**
+   * Refuses a principal that holds none of the scopes listing the tool: a
+   * `BearerError` `403` with `error="insufficient_scope"` and
+   * `scope="<every scope listing the tool>"`, any one of which would do. A
+   * tool no scope lists follows `unlistedTools`.
+   */
+  authorizeTool(principal: Principal, name: string): Promise<void>;
+  /**
+   * `authorizeTool` for every `tools/call` in a JSON-RPC message or batch, as
+   * an MCP client posts it; any other message passes. Throws the first refusal.
+   * Run it on the parsed body before the MCP transport sees it, so the refusal
+   * is an HTTP `403` the client can step up from.
+   */
+  authorizeToolCalls(principal: Principal, message: unknown): Promise<void>;
+  /**
+   * A guard for a Web-standard handler that serves one tool: the principal,
+   * or the `401`/`403` response to return as it is.
+   */
+  requireTool(name: string, options?: BearerOptions): (request: Request) => Promise<Principal | Response>;
+
   /** `GET` and `OPTIONS` for the protected resource metadata route. */
   readonly metadataRoute: RouteHandlers;
   /** `GET` and `OPTIONS` for the authorization server metadata proxy (404 unless the proxy is on). */
@@ -317,6 +382,40 @@ const corsHeaders = (request: Request): Record<string, string> => ({
   "access-control-max-age": "86400",
 });
 
+/**
+ * A value fetched on first use and kept for five minutes. A failed refresh
+ * keeps the last good value, logged; with none, the failure is thrown. One
+ * fetch at a time.
+ */
+function cachedLoader<T>(load: () => Promise<T>, what: string, logger: Pick<Console, "warn">) {
+  let fetched: { at: number; value: T } | undefined;
+  let fetching: Promise<T> | undefined;
+  return {
+    get last(): T | undefined {
+      return fetched?.value;
+    },
+    get(): Promise<T> {
+      if (fetched && Date.now() - fetched.at < METADATA_TTL_MS) return Promise.resolve(fetched.value);
+      fetching ??= load()
+        .then((value) => {
+          fetched = { at: Date.now(), value };
+          return value;
+        })
+        .catch((err: unknown) => {
+          if (fetched) {
+            logger.warn(`[pontive] ${what} refresh failed; serving the cached copy: ${String(err)}`);
+            return fetched.value;
+          }
+          throw err;
+        })
+        .finally(() => {
+          fetching = undefined;
+        });
+      return fetching;
+    },
+  };
+}
+
 export function createResourceServer(config: ResourceServerConfig): ResourceServer {
   const issuers = (Array.isArray(config.issuer) ? config.issuer : [config.issuer]).map(trimSlash);
   if (issuers.length === 0 || issuers.some((i) => !i)) throw new Error("resource server: issuer is required");
@@ -327,7 +426,8 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
   const logger = config.logger ?? console;
   const leeway = config.leewaySeconds ?? 60;
   const location = metadataLocation(resource);
-  const configuredScopes = config.scopes ?? [];
+  const configuredScopes = (config.scopes ?? []).map((s) => (typeof s === "string" ? s : s.key));
+  const unlistedTools = config.unlistedTools ?? "deny";
 
   if (config.metadata?.fetch && !location) {
     throw new Error("resource server: metadata is only served for an http(s) resource identifier");
@@ -362,10 +462,10 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
   const unauthorized = (scopes: string[], description: string, tokenSent: boolean) =>
     new BearerError(401, tokenSent ? "invalid_token" : undefined, challenge(scopes, tokenSent ? "invalid_token" : undefined), description);
 
-  const insufficientScope = (scopes: string[]) => {
+  const insufficientScope = (scopes: string[], description = "the token lacks a scope this route needs") => {
     const params = [`error="insufficient_scope"`, `scope=${quote(scopes.join(" "))}`];
     if (location) params.push(`resource_metadata=${quote(location.url)}`);
-    return new BearerError(403, "insufficient_scope", `Bearer ${params.join(", ")}`, "the token lacks a scope this route needs");
+    return new BearerError(403, "insufficient_scope", `Bearer ${params.join(", ")}`, description);
   };
 
   // --- metadata -------------------------------------------------------------
@@ -380,8 +480,6 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     ...(config.logoUri ? { logo_uri: config.logoUri } : {}),
   });
 
-  let fetched: { at: number; doc: ProtectedResourceMetadata } | undefined;
-  let fetching: Promise<ProtectedResourceMetadata> | undefined;
   const credentialToken = config.metadata?.fetch
     ? managementTokenSource({ ...config.metadata.fetch, issuer: issuers[0]!, fetch: fetchImpl })
     : () => Promise.reject(new Error("resource server: no metadata credential"));
@@ -403,35 +501,100 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     return doc;
   };
 
+  const fetchedMetadata = cachedLoader(fetchMetadata, "resource metadata", logger);
+
   const metadata = async (): Promise<ProtectedResourceMetadata> => {
     if (!location) throw new Error(`resource server: no metadata for ${resource}, which is not an http(s) URL`);
     if (!config.metadata?.fetch) return localMetadata();
-    if (fetched && Date.now() - fetched.at < METADATA_TTL_MS) return fetched.doc;
+    return fetchedMetadata.get();
+  };
 
-    fetching ??= fetchMetadata()
-      .then((doc) => {
-        fetched = { at: Date.now(), doc };
-        return doc;
-      })
-      .catch((err: unknown) => {
-        // Keep serving the last good document; without one, there is nothing to serve.
-        if (fetched) {
-          logger.warn(`[pontive] resource metadata refresh failed; serving the cached document: ${String(err)}`);
-          return fetched.doc;
-        }
-        throw err;
-      })
-      .finally(() => {
-        fetching = undefined;
-      });
-    return fetching;
+  // --- tool scopes (44 §12) -----------------------------------------------------
+
+  // A tool's scopes: every scope whose `tools` lists it.
+  const toolMapOf = (scopes: readonly (string | ApiScope)[]): Map<string, string[]> => {
+    const map = new Map<string, string[]>();
+    for (const scope of scopes) {
+      if (typeof scope === "string" || !Array.isArray(scope.tools)) continue;
+      for (const tool of scope.tools) {
+        if (typeof tool?.name !== "string") continue;
+        const keys = map.get(tool.name) ?? [];
+        if (!keys.includes(scope.key)) keys.push(scope.key);
+        map.set(tool.name, keys);
+      }
+    }
+    return map;
+  };
+
+  const configuredToolMap = toolMapOf(config.scopes ?? []);
+
+  const fetchToolMap = async (): Promise<Map<string, string[]>> => {
+    const { apiId, managementUrl } = config.metadata!.fetch;
+    const url = `${trimSlash(managementUrl)}/mgmt/v1/apis/${encodeURIComponent(apiId)}`;
+    const res = await fetchImpl(url, { headers: { authorization: `Bearer ${await credentialToken()}` } });
+    if (!res.ok) throw new Error(`api fetch failed: ${res.status}`);
+
+    const api = (await res.json()) as { identifier?: string; scopes?: ApiScope[] };
+    if (api.identifier !== resource) {
+      throw new Error(`api ${apiId} is ${String(api.identifier)}, but this server accepts tokens for ${resource}`);
+    }
+    return toolMapOf(Array.isArray(api.scopes) ? api.scopes : []);
+  };
+
+  // Configured tools win; the API in Pontive is read only when none are configured.
+  const fetchedToolMap =
+    configuredToolMap.size === 0 && config.metadata?.fetch ? cachedLoader(fetchToolMap, "api scopes", logger) : undefined;
+
+  const scopesForTool = async (name: string): Promise<string[]> => {
+    const map = fetchedToolMap ? await fetchedToolMap.get() : configuredToolMap;
+    return [...(map.get(name) ?? [])];
+  };
+
+  const warnedTools = new Set<string>();
+  const authorizeTool = async (principal: Principal, name: string): Promise<void> => {
+    const scopes = await scopesForTool(name);
+    if (scopes.length === 0) {
+      if (!warnedTools.has(name)) {
+        warnedTools.add(name);
+        logger.warn(
+          `[pontive] the tool "${name}" is listed by no scope of ${resource}` +
+            (unlistedTools === "deny" ? "; calls to it are refused until a tool import lists it" : ""),
+        );
+      }
+      if (unlistedTools === "allow") return;
+      // No scope could allow it, so the challenge names none and asks for no step-up.
+      const params = location ? ` resource_metadata=${quote(location.url)}` : "";
+      throw new BearerError(403, "insufficient_scope", `Bearer${params}`, `no scope of this API lists the tool "${name}"`);
+    }
+    if (scopes.some((scope) => principal.scopes.includes(scope))) return;
+    throw insufficientScope(scopes, `the token holds none of the scopes that list the tool "${name}": ${scopes.join(", ")}`);
+  };
+
+  const authorizeToolCalls = async (principal: Principal, message: unknown): Promise<void> => {
+    for (const m of Array.isArray(message) ? message : [message]) {
+      if (!m || typeof m !== "object") continue;
+      const { method, params } = m as { method?: unknown; params?: { name?: unknown } };
+      // A call without a name is the SDK's to refuse, as invalid params.
+      if (method === "tools/call" && typeof params?.name === "string") await authorizeTool(principal, params.name);
+    }
+  };
+
+  const requireTool = (name: string, options?: BearerOptions) => async (request: Request) => {
+    try {
+      const principal = await verify(request, options);
+      await authorizeTool(principal, name);
+      return principal;
+    } catch (err) {
+      if (err instanceof BearerError) return err.toResponse();
+      throw err;
+    }
   };
 
   // --- scope drift ------------------------------------------------------------
 
   const warned = new Set<string>();
   const warnUnknownScopes = (scopes: string[]) => {
-    const known = new Set([...configuredScopes, ...(fetched?.doc.scopes_supported ?? [])]);
+    const known = new Set([...configuredScopes, ...(fetchedMetadata.last?.scopes_supported ?? [])]);
     // Nothing declared, nothing to drift from.
     if (known.size === 0) return;
 
@@ -616,6 +779,10 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     verifyToken,
     metadata,
     requireBearer,
+    scopesForTool,
+    authorizeTool,
+    authorizeToolCalls,
+    requireTool,
     metadataRoute,
     authorizationServerMetadataRoute,
     handleWellKnown,

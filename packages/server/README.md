@@ -62,6 +62,17 @@ app.post("/mcp", requireBearerAuth(bearerAuthOptions(rs, { scopes: ["files:read"
 // in a tool: principalOf(extra.authInfo)
 ```
 
+```ts
+// Per-tool scopes (tool import, pontive-spec 44 §12): a token holding any scope that lists the tool may call it
+import { requireToolScopes } from "@pontive/pontkit-server/resource-server/express";
+import { withToolScopes } from "@pontive/pontkit-server/resource-server/mcp";
+
+const rs = createResourceServer({ issuer, resource, scopes: api.scopes }); // the dashboard's scopes, with their tools
+app.post("/mcp", requireBearer(rs), requireToolScopes(rs), handler); // 403 insufficient_scope before the transport
+const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs); // and in every handler
+// Web-standard: rs.authorizeToolCalls(principal, body), or rs.requireTool(name) for a one-tool route
+```
+
 The full guide: [Protect an MCP server with Pontive](../../docs/mcp-server.md).
 
 ## Authorization checks

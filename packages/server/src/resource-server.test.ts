@@ -5,8 +5,17 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetOidcCaches } from "./oidc";
 import { BearerError, createResourceServer, type ResourceServerConfig } from "./resource-server";
-import { requireBearer as expressRequireBearer, wellKnown, type NodeResponseLike } from "./resource-server-express";
-import { bearerAuthOptions, principalOf, tokenVerifier } from "./resource-server-mcp";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+
+import {
+  requireBearer as expressRequireBearer,
+  requireToolScopes,
+  wellKnown,
+  type NodeResponseLike,
+} from "./resource-server-express";
+import { authInfo, bearerAuthOptions, principalOf, tokenVerifier, withToolScopes } from "./resource-server-mcp";
 
 const ISSUER_A = "https://acme.auth.us.pontive.app";
 const ISSUER_B = "https://login.acme.com";
@@ -42,8 +51,25 @@ class FakeNetwork {
     bearer_methods_supported: ["header"],
     resource_name: "Acme Files (dashboard)",
   };
+  apiDoc: Record<string, unknown> = {
+    object: "api",
+    id: "api_1",
+    identifier: RESOURCE,
+    scopes: [
+      { key: "files:read", description: "Read your files", origin: "manual", tools: [] },
+      {
+        key: "tool:read_file",
+        description: "Read a file",
+        display_name: "Read file",
+        origin: "tool_import",
+        tools: [{ name: "read_file", title: "Read file", read_only: true, destructive: false }],
+      },
+    ],
+  };
+  apiStatus = 200;
   tokenRequests: URLSearchParams[] = [];
   metadataAuth: (string | null)[] = [];
+  apiAuth: (string | null)[] = [];
 
   fetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -72,6 +98,12 @@ class FakeNetwork {
     if (url === `${MGMT}/mgmt/v1/apis/api_1/resource-metadata`) {
       this.metadataAuth.push(new Headers(init?.headers).get("authorization"));
       return Response.json(this.metadataDoc);
+    }
+
+    if (url === `${MGMT}/mgmt/v1/apis/api_1`) {
+      this.apiAuth.push(new Headers(init?.headers).get("authorization"));
+      if (this.apiStatus !== 200) return new Response("nope", { status: this.apiStatus });
+      return Response.json(this.apiDoc);
     }
 
     return new Response("not found", { status: 404 });
@@ -592,5 +624,286 @@ describe("mcp adapter", () => {
     expect(status).toBe(401);
     expect(headers["WWW-Authenticate"]).toContain(`resource_metadata="${METADATA_URL}"`);
     expect(headers["WWW-Authenticate"]).toContain(`scope="files:read"`);
+  });
+});
+
+/** Scopes as the management API returns them: two groups sharing a tool, and a tool scope of its own. */
+const TOOL_SCOPES = [
+  { key: "files:read", description: "Read your files", origin: "manual" as const, tools: [] },
+  {
+    key: "files:write",
+    description: "Change your files",
+    origin: "tool_import" as const,
+    tools: [
+      { name: "write_file", read_only: false, destructive: true },
+      { name: "move_file", read_only: false, destructive: true },
+    ],
+  },
+  {
+    key: "files:admin",
+    description: "Manage your files",
+    origin: "tool_import" as const,
+    tools: [{ name: "move_file", read_only: false, destructive: true }],
+  },
+  {
+    key: "tool:list_files",
+    description: "List your files",
+    display_name: "List files",
+    origin: "tool_import" as const,
+    tools: [{ name: "list_files", title: "List files", read_only: true, destructive: false }],
+  },
+];
+
+describe("tool scopes", () => {
+  const toolServer = (overrides: Partial<ResourceServerConfig> = {}) => server({ scopes: TOOL_SCOPES, ...overrides });
+  const principal = async (scope: string, rs = toolServer()) => rs.verifyToken(await token({ scope }));
+
+  it("maps a tool to every scope listing it, from the configured scopes", async () => {
+    const rs = toolServer();
+    expect(await rs.scopesForTool("move_file")).toEqual(["files:write", "files:admin"]);
+    expect(await rs.scopesForTool("list_files")).toEqual(["tool:list_files"]);
+    expect(await rs.scopesForTool("nope")).toEqual([]);
+    expect(net.calls.some((c) => c.includes("/mgmt/"))).toBe(false);
+  });
+
+  it("lists the configured scopes' keys in the metadata", async () => {
+    expect((await toolServer().metadata()).scopes_supported).toEqual([
+      "files:read",
+      "files:write",
+      "files:admin",
+      "tool:list_files",
+    ]);
+  });
+
+  it("accepts a token holding any one of the tool's scopes", async () => {
+    const rs = toolServer();
+    await expect(rs.authorizeTool(await principal("files:admin", rs), "move_file")).resolves.toBeUndefined();
+    await expect(rs.authorizeTool(await principal("files:write", rs), "move_file")).resolves.toBeUndefined();
+  });
+
+  it("refuses a token holding none, naming every scope that lists the tool", async () => {
+    const rs = toolServer();
+    const err = await refusal(rs.authorizeTool(await principal("files:read", rs), "move_file"));
+    expect(err.status).toBe(403);
+    expect(err.code).toBe("insufficient_scope");
+    expect(err.wwwAuthenticate).toBe(
+      `Bearer error="insufficient_scope", scope="files:write files:admin", resource_metadata="${METADATA_URL}"`,
+    );
+  });
+
+  it("refuses a tool no scope lists, without asking for a step-up, and warns once", async () => {
+    const rs = toolServer();
+    const p = await principal("files:read files:write", rs);
+    const err = await refusal(rs.authorizeTool(p, "delete_everything"));
+    expect(err.status).toBe(403);
+    expect(err.wwwAuthenticate).toBe(`Bearer resource_metadata="${METADATA_URL}"`);
+    await refusal(rs.authorizeTool(p, "delete_everything"));
+    expect(warn.mock.calls.filter(([m]) => m.includes("delete_everything"))).toHaveLength(1);
+  });
+
+  it("lets any valid token call an unlisted tool when unlistedTools is allow", async () => {
+    const rs = toolServer({ unlistedTools: "allow" });
+    await expect(rs.authorizeTool(await principal("files:read", rs), "delete_everything")).resolves.toBeUndefined();
+  });
+
+  it("checks every tools/call in a message or batch and passes anything else", async () => {
+    const rs = toolServer();
+    const p = await principal("tool:list_files", rs);
+    const call = (name: string, id = 1) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name } });
+
+    await expect(rs.authorizeToolCalls(p, call("list_files"))).resolves.toBeUndefined();
+    await expect(rs.authorizeToolCalls(p, { jsonrpc: "2.0", id: 1, method: "tools/list" })).resolves.toBeUndefined();
+    await expect(rs.authorizeToolCalls(p, { jsonrpc: "2.0", method: "notifications/initialized" })).resolves.toBeUndefined();
+    await expect(rs.authorizeToolCalls(p, undefined)).resolves.toBeUndefined();
+
+    const err = await refusal(rs.authorizeToolCalls(p, [call("list_files", 1), call("write_file", 2)]));
+    expect(err.wwwAuthenticate).toContain(`scope="files:write"`);
+  });
+
+  it("guards a Web-standard handler with requireTool", async () => {
+    const rs = toolServer();
+    const guard = rs.requireTool("write_file");
+
+    const refused = await guard(bearer(await token({ scope: "files:read" })));
+    expect(refused).toBeInstanceOf(Response);
+    expect((refused as Response).status).toBe(403);
+    expect((refused as Response).headers.get("www-authenticate")).toContain(`scope="files:write"`);
+
+    const missing = (await guard(new Request(RESOURCE, { method: "POST" }))) as Response;
+    expect(missing.status).toBe(401);
+
+    const ok = await guard(bearer(await token({ scope: "files:write" })));
+    expect(ok).not.toBeInstanceOf(Response);
+  });
+
+  describe("fetched from Pontive", () => {
+    const fetchServer = (overrides: Partial<ResourceServerConfig> = {}) =>
+      server({
+        scopes: undefined,
+        metadata: { fetch: { apiId: "api_1", credential: "mgmt-key", managementUrl: MGMT } },
+        ...overrides,
+      });
+
+    it("reads the API's scopes once with the metadata credential, and caches them", async () => {
+      const rs = fetchServer();
+      expect(await rs.scopesForTool("read_file")).toEqual(["tool:read_file"]);
+      expect(await rs.scopesForTool("read_file")).toEqual(["tool:read_file"]);
+      await rs.authorizeTool(await rs.verifyToken(await token({ scope: "tool:read_file" })), "read_file");
+
+      expect(net.apiAuth).toEqual(["Bearer mgmt-key"]);
+    });
+
+    it("prefers configured tools and then never fetches", async () => {
+      const rs = fetchServer({ scopes: TOOL_SCOPES });
+      expect(await rs.scopesForTool("read_file")).toEqual([]);
+      expect(net.apiAuth).toEqual([]);
+    });
+
+    it("refuses an API for another resource", async () => {
+      net.apiDoc = { ...net.apiDoc, identifier: "https://other.example/mcp" };
+      await expect(fetchServer().scopesForTool("read_file")).rejects.toThrow(/other\.example/);
+    });
+
+    it("keeps the last good map when a refresh fails", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        const rs = fetchServer();
+        expect(await rs.scopesForTool("read_file")).toEqual(["tool:read_file"]);
+        net.apiStatus = 500;
+        vi.setSystemTime(Date.now() + 6 * 60 * 1000);
+        expect(await rs.scopesForTool("read_file")).toEqual(["tool:read_file"]);
+        expect(net.apiAuth).toHaveLength(2);
+        expect(warn.mock.calls.some(([m]) => m.includes("api scopes refresh failed"))).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("express requireToolScopes", () => {
+    const run = async (scope: string, body: unknown, rs = toolServer()) => {
+      const req: Parameters<ReturnType<typeof requireToolScopes>>[0] = {
+        method: "POST",
+        headers: { authorization: `Bearer ${await token({ scope })}` },
+        body,
+      };
+      await new Promise<void>((resolve, reject) =>
+        expressRequireBearer(rs)(req, fakeRes(), (err) => (err ? reject(err) : resolve())),
+      );
+      const res = fakeRes();
+      const next = vi.fn();
+      requireToolScopes(rs)(req, res, next);
+      await Promise.race([res.ended.promise, vi.waitFor(() => expect(next).toHaveBeenCalled())]);
+      return { res, next };
+    };
+    const call = (name: string) => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name } });
+
+    it("answers a call the token may not make with 403 insufficient_scope", async () => {
+      const { res, next } = await run("files:read", call("write_file"));
+      expect(next).not.toHaveBeenCalled();
+      expect(res.statusCode).toBe(403);
+      expect(res.headers["www-authenticate"]).toBe(
+        `Bearer error="insufficient_scope", scope="files:write", resource_metadata="${METADATA_URL}"`,
+      );
+      expect(JSON.parse(res.body!).error).toBe("insufficient_scope");
+    });
+
+    it("passes a call the token may make, and other messages", async () => {
+      expect((await run("files:admin", call("move_file"))).next).toHaveBeenCalledWith();
+      expect((await run("files:read", { jsonrpc: "2.0", id: 1, method: "tools/list" })).next).toHaveBeenCalledWith();
+    });
+
+    it("reads the principal from the SDK's req.auth too", async () => {
+      const rs = toolServer();
+      const p = await rs.verifyToken(await token({ scope: "files:read" }));
+      const res = fakeRes();
+      requireToolScopes(rs)({ method: "POST", headers: {}, auth: authInfo(rs, p), body: call("write_file") }, res, vi.fn());
+      await res.ended.promise;
+      expect(res.statusCode).toBe(403);
+    });
+
+    it("is a configuration error without a principal or a parsed body", async () => {
+      const next = vi.fn();
+      requireToolScopes(toolServer())({ method: "POST", headers: {}, body: {} }, fakeRes(), next);
+      expect(next.mock.calls[0]![0]).toBeInstanceOf(Error);
+
+      const rs = toolServer();
+      const p = await rs.verifyToken(await token());
+      const next2 = vi.fn();
+      requireToolScopes(rs)({ method: "POST", headers: {}, principal: p }, fakeRes(), next2);
+      expect(String(next2.mock.calls[0]![0])).toContain("express.json()");
+    });
+  });
+
+  describe("withToolScopes", () => {
+    /** A server with the wrapper, connected in memory; `call` sends a tools/call with the given token's AuthInfo. */
+    async function connected(register: (server: McpServer) => void, rs = toolServer()) {
+      const server = withToolScopes(new McpServer({ name: "t", version: "1.0.0" }), rs);
+      register(server);
+      const [client, serverSide] = InMemoryTransport.createLinkedPair();
+      const replies = new Map<number, PromiseWithResolvers<JSONRPCMessage>>();
+      client.onmessage = (m) => {
+        if ("id" in m && typeof m.id === "number") replies.get(m.id)?.resolve(m);
+      };
+      await server.connect(serverSide);
+      await client.start();
+
+      let id = 0;
+      const call = async (name: string, scope: string | null, args?: Record<string, unknown>) => {
+        const reply = Promise.withResolvers<JSONRPCMessage>();
+        replies.set(++id, reply);
+        const info = scope === null ? undefined : authInfo(rs, await rs.verifyToken(await token({ scope })));
+        await client.send(
+          { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args ?? {} } },
+          info ? { authInfo: info } : undefined,
+        );
+        const m = (await reply.promise) as { result?: { isError?: boolean; content: { text: string }[] } };
+        return m.result!;
+      };
+      return { server, call };
+    }
+
+    const ok = { content: [{ type: "text" as const, text: "ok" }] };
+
+    it("runs a registerTool handler only for a token holding a scope that lists the tool", async () => {
+      const handler = vi.fn(async () => ok);
+      const { call } = await connected((s) => s.registerTool("write_file", { description: "Write" }, handler));
+
+      const refused = await call("write_file", "files:read");
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0]!.text).toContain("files:write");
+      expect(handler).not.toHaveBeenCalled();
+
+      expect((await call("write_file", "files:write")).isError).toBeFalsy();
+      expect(handler).toHaveBeenCalledOnce();
+    });
+
+    it("gates tool() too, an input schema's args included, and refuses a call without a principal", async () => {
+      const { z } = await import("zod");
+      const handler = vi.fn(async ({ path }: { path: string }) => ({ content: [{ type: "text" as const, text: path }] }));
+      const { call } = await connected((s) => s.tool("move_file", { path: z.string() }, handler));
+
+      expect((await call("move_file", "files:admin", { path: "/a" })).content[0]!.text).toBe("/a");
+      expect((await call("move_file", null, { path: "/a" })).isError).toBe(true);
+      expect(handler).toHaveBeenCalledOnce();
+    });
+
+    it("keeps the gate across update({ callback }) and follows a rename", async () => {
+      const first = vi.fn(async () => ok);
+      const second = vi.fn(async () => ok);
+      let registered!: ReturnType<McpServer["registerTool"]>;
+      const { call } = await connected((s) => {
+        registered = s.registerTool("write_file", { description: "Write" }, first);
+      });
+
+      registered.update({ callback: second as never });
+      expect((await call("write_file", "files:read")).isError).toBe(true);
+      expect(second).not.toHaveBeenCalled();
+
+      registered.update({ name: "list_files" });
+      expect((await call("list_files", "tool:list_files")).isError).toBeFalsy();
+      expect(second).toHaveBeenCalledOnce();
+      expect(first).not.toHaveBeenCalled();
+    });
   });
 });

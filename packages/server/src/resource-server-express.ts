@@ -1,4 +1,4 @@
-import { toMcpAuthInfo, type McpAuthInfo } from "./mcp-auth-info";
+import { PRINCIPAL_KEY, toMcpAuthInfo, type McpAuthInfo } from "./mcp-auth-info";
 import { BearerError, type BearerOptions, type Principal, type ResourceServer } from "./resource-server";
 
 /**
@@ -20,6 +20,9 @@ import { BearerError, type BearerOptions, type Principal, type ResourceServer } 
  * ```ts
  * app.post("/mcp", requireBearer(rs), (req, res) => transport.handleRequest(req, res, req.body));
  * ```
+ *
+ * `requireToolScopes` after it holds each `tools/call` to the scopes that list
+ * the tool.
  */
 
 /** The part of an Express or Node request the adapters read. `requireBearer` sets `principal` and `auth`. */
@@ -62,6 +65,42 @@ export function requireBearer(rs: ResourceServer, options?: BearerOptions) {
         req.auth = toMcpAuthInfo(rs, principal);
         next();
       },
+      (err: unknown) => {
+        if (err instanceof BearerError) send(err.toResponse(), res).catch(next);
+        else next(err);
+      },
+    );
+  };
+}
+
+/**
+ * Requires the token to hold a scope that lists each MCP tool the request
+ * calls (pontive-spec 44 §12): every `tools/call` in the parsed JSON-RPC body
+ * (`express.json()`), checked with `rs.authorizeToolCalls`. A refusal is a
+ * `403` with `WWW-Authenticate: Bearer error="insufficient_scope",
+ * scope="<the scopes listing the tool>"`, which an MCP client steps up from
+ * before the transport sees the call. Any other message passes.
+ *
+ * Mount it after `requireBearer` (or the MCP SDK's `requireBearerAuth` with
+ * Pontive's verifier), whose principal it reads:
+ *
+ * ```ts
+ * app.post("/mcp", requireBearer(rs), requireToolScopes(rs), handler);
+ * ```
+ */
+export function requireToolScopes(rs: ResourceServer) {
+  return (req: NodeRequestLike & { body?: unknown }, res: NodeResponseLike, next: NextFunction): void => {
+    const principal = req.principal ?? (req.auth?.extra?.[PRINCIPAL_KEY] as Principal | undefined);
+    if (!principal) {
+      next(new Error("pontive: requireToolScopes needs requireBearer (or requireBearerAuth) before it"));
+      return;
+    }
+    if (req.body === undefined && req.method === "POST") {
+      next(new Error("pontive: requireToolScopes needs the parsed JSON body (express.json() before it)"));
+      return;
+    }
+    rs.authorizeToolCalls(principal, req.body).then(
+      () => next(),
       (err: unknown) => {
         if (err instanceof BearerError) send(err.toResponse(), res).catch(next);
         else next(err);
