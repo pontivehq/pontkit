@@ -187,7 +187,7 @@ const authz = createAuthorizationClient({
 });
 
 await authz.check(principal, "doc:write", { type: "doc", id: "doc_1" }, { scopes: ["files:write"] });
-await authz.checkMany(principal, docs.map((d) => ({ permission: "doc:read", resource: { type: "doc", id: d.id } })));
+await authz.checkBatch(principal, docs.map((d) => ({ permission: "doc:read", resource: { type: "doc", id: d.id } })));
 await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:read" });
 ```
 

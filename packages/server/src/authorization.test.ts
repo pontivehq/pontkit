@@ -1,6 +1,14 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { AuthorizationError, createAuthorizationClient, MAX_BATCH_ITEMS, type TokenPrincipal } from "./authorization";
+import {
+  AuthorizationError,
+  createAuthorizationClient,
+  DEFAULT_FILTER_THRESHOLD,
+  ListingTooLargeError,
+  MAX_BATCH_ITEMS,
+  type AccessibleResource,
+  type TokenPrincipal,
+} from "./authorization";
 import { resetOidcCaches } from "./oidc";
 import type { Principal } from "./resource-server";
 
@@ -178,7 +186,7 @@ describe("check", () => {
   });
 });
 
-describe("checkMany", () => {
+describe("checkBatch", () => {
   const items = (n: number) => Array.from({ length: n }, (_, i) => ({ permission: "doc:read", resource: { type: "doc", id: `res_${i}` } }));
 
   it("sends a delegated batch by token, in chunks of 100, answering in order", async () => {
@@ -189,7 +197,7 @@ describe("checkMany", () => {
         principal: mgmt.echo,
       });
     };
-    const out = await client().checkMany(delegated, items(MAX_BATCH_ITEMS + 5));
+    const out = await client().checkBatch(delegated, items(MAX_BATCH_ITEMS + 5));
     expect(out).toHaveLength(105);
     expect(out.slice(0, 4)).toEqual([true, false, true, false]);
     expect(out[104]).toBe(true);
@@ -203,7 +211,7 @@ describe("checkMany", () => {
   });
 
   it("sends an undelegated batch by subject", async () => {
-    expect(await client().checkMany(user, items(2))).toEqual([true, true]);
+    expect(await client().checkBatch(user, items(2))).toEqual([true, true]);
     expect(mgmt.calls[0]!.body).toEqual({
       user_id: "usr_u",
       items: [
@@ -214,17 +222,17 @@ describe("checkMany", () => {
   });
 
   it("denies every item without a required scope", async () => {
-    expect(await client().checkMany(delegated, items(3), { scopes: ["files:write"] })).toEqual([false, false, false]);
+    expect(await client().checkBatch(delegated, items(3), { scopes: ["files:write"] })).toEqual([false, false, false]);
   });
 
   it("asks nothing for no items", async () => {
-    expect(await client().checkMany(user, [])).toEqual([]);
+    expect(await client().checkBatch(user, [])).toEqual([]);
     expect(mgmt.calls).toEqual([]);
   });
 
   it("refuses an answer that does not cover every item", async () => {
     mgmt.answer = () => Response.json({ results: [{ allowed: true }] });
-    await expect(client().checkMany(user, items(2))).rejects.toBeInstanceOf(AuthorizationError);
+    await expect(client().checkBatch(user, items(2))).rejects.toBeInstanceOf(AuthorizationError);
   });
 });
 
@@ -267,5 +275,197 @@ describe("listAccessible", () => {
     // The verified token carries files:read and files:write.
     expect((await client().listAccessible(delegated, { resourceType: "doc", permission: "doc:write" }, { scopes: ["files:write"] })).data).toHaveLength(1);
     expect(await client().listAccessible(delegated, { resourceType: "doc", permission: "doc:write" }, { scopes: ["files:admin"] })).toEqual({ data: [] });
+  });
+});
+
+describe("filterAccessible", () => {
+  type Chunk = { docId?: string | null; text: string };
+  const chunk = (docId: string | null | undefined, text = `chunk of ${docId}`): Chunk => ({ docId, text });
+  const byDoc = (c: Chunk) => c.docId;
+  const opts = { resourceType: "doc", permission: "doc:read" };
+
+  // Allows even-numbered res_N ids, by batch; lists them, by page.
+  const even = (id: string) => Number(id.slice(4)) % 2 === 0;
+  const answerEven = (reach: string[], pageSize?: number) => (call: Call) => {
+    if (call.url.includes("/check/batch")) {
+      const its = call.body!.items as { resource_id: string }[];
+      return Response.json({
+        results: its.map((it) => ({ allowed: even(it.resource_id) })),
+        ...(call.body?.token ? { principal: { ...mgmt.echo, scope: "files:read files:write" } } : {}),
+      });
+    }
+    const q = call.body ?? Object.fromEntries(new URL(call.url).searchParams);
+    const page = Number(q.page ?? 1);
+    const limit = pageSize ?? Number(q.limit ?? 20);
+    const rows: AccessibleResource[] = reach
+      .slice((page - 1) * limit, page * limit)
+      .map((id) => ({ id, resource_type: "doc", name: id, roles: ["viewer"] }));
+    return Response.json({
+      data: rows,
+      pagination: { page, limit, total: reach.length, total_pages: Math.ceil(reach.length / limit) },
+    });
+  };
+  const ids = (n: number, from = 0) => Array.from({ length: n }, (_, i) => `res_${from + i}`);
+  const batchCalls = () => mgmt.calls.filter((c) => c.url.includes("/check/batch"));
+  const listCalls = () => mgmt.calls.filter((c) => c.url.includes("/accessible-resources"));
+
+  it("defaults its threshold to one batch request", () => {
+    expect(DEFAULT_FILTER_THRESHOLD).toBe(MAX_BATCH_ITEMS);
+  });
+
+  it.each([
+    ["delegated", delegated],
+    ["undelegated", user],
+  ])("checks a small %s set by batch, keeping order, duplicates, and dropping items without an id", async (_, who) => {
+    mgmt.answer = answerEven([]);
+    const items = [chunk("res_2", "a"), chunk("res_1"), chunk(undefined), chunk("res_4"), chunk("res_2", "b"), chunk(null), chunk("")];
+    const out = await client().filterAccessible(who, items, byDoc, opts);
+    expect(out.map((c) => c.text)).toEqual(["a", "chunk of res_4", "b"]);
+
+    expect(listCalls()).toEqual([]);
+    expect(batchCalls()).toHaveLength(1);
+    const body = batchCalls()[0]!.body!;
+    // Each distinct id is asked about once.
+    expect((body.items as { resource_id: string }[]).map((i) => i.resource_id)).toEqual(["res_2", "res_1", "res_4"]);
+    if (who.isDelegated) {
+      expect(body).toHaveProperty("token", "delegated-token");
+      expect(body).not.toHaveProperty("user_id");
+    } else {
+      expect(body).toHaveProperty("user_id", "usr_u");
+    }
+  });
+
+  it("asks nothing for no items, or none with an id", async () => {
+    expect(await client().filterAccessible(user, [], byDoc, opts)).toEqual([]);
+    expect(await client().filterAccessible(user, [chunk(undefined), chunk("")], byDoc, opts)).toEqual([]);
+    expect(mgmt.calls).toEqual([]);
+  });
+
+  it("chunks a batch at 100 ids when the threshold allows more", async () => {
+    mgmt.answer = answerEven([]);
+    const items = ids(250).map((id) => chunk(id));
+    const out = await client().filterAccessible(delegated, items, byDoc, { ...opts, threshold: Infinity });
+    expect(out).toHaveLength(125);
+    expect(batchCalls().map((c) => (c.body!.items as unknown[]).length)).toEqual([100, 100, 50]);
+    expect(listCalls()).toEqual([]);
+  });
+
+  it.each([
+    ["delegated", delegated],
+    ["undelegated", user],
+  ])("lists a large %s set's reach, every page, and filters locally in order", async (_, who) => {
+    // The principal reaches 250 docs, some among the candidates.
+    const reach = [...ids(240, 1000), "res_5", "res_149", "res_7"];
+    mgmt.answer = answerEven(reach);
+    const items = [...ids(DEFAULT_FILTER_THRESHOLD + 50).map((id) => chunk(id)), chunk("res_5", "again")];
+    const out = await client().filterAccessible(who, items, byDoc, opts);
+    expect(out.map((c) => c.text)).toEqual(["chunk of res_5", "chunk of res_7", "chunk of res_149", "again"]);
+
+    expect(batchCalls()).toEqual([]);
+    expect(listCalls()).toHaveLength(3);
+    const pages = listCalls().map((c) => (who.isDelegated ? c.body! : Object.fromEntries(new URL(c.url).searchParams)));
+    expect(pages.map((p) => String(p.page))).toEqual(["1", "2", "3"]);
+    for (const p of pages) {
+      expect(String(p.limit)).toBe("100");
+      expect(p.permission).toBe("doc:read");
+      expect(p.resource_type).toBe("doc");
+    }
+    if (who.isDelegated) {
+      for (const c of listCalls()) {
+        expect(c.method).toBe("POST");
+        expect(c.body).toHaveProperty("token", "delegated-token");
+      }
+    } else {
+      for (const c of listCalls()) expect(new URL(c.url).searchParams.get("principal")).toBe("usr_u");
+    }
+  });
+
+  it("pages until a short page when the listing carries no pagination", async () => {
+    const reach = ids(150, 0);
+    mgmt.answer = (call) => {
+      const page = Number(call.body!.page);
+      return Response.json({
+        data: reach.slice((page - 1) * 100, page * 100).map((id) => ({ id, resource_type: "doc", name: id, roles: [] })),
+      });
+    };
+    const out = await client().filterAccessible(delegated, ids(10).map((id) => chunk(id)), byDoc, { ...opts, threshold: 0 });
+    expect(out).toHaveLength(10);
+    expect(listCalls()).toHaveLength(2);
+  });
+
+  it("keeps no ancestor listed only via a descendant", async () => {
+    mgmt.answer = () =>
+      Response.json({
+        data: [
+          { id: "res_1", resource_type: "doc", name: "a", roles: [], via_descendant: true },
+          { id: "res_2", resource_type: "doc", name: "b", roles: ["viewer"] },
+        ],
+      });
+    const out = await client().filterAccessible(user, [chunk("res_1"), chunk("res_2")], byDoc, { ...opts, threshold: 0 });
+    expect(out.map(byDoc)).toEqual(["res_2"]);
+  });
+
+  it("gives up on a listing past maxListed, from the first page's total", async () => {
+    mgmt.answer = answerEven(ids(10_001, 5000));
+    const err = await client()
+      .filterAccessible(user, ids(200).map((id) => chunk(id)), byDoc, opts)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ListingTooLargeError);
+    expect(err).toMatchObject({ resourceType: "doc", maxListed: 10_000 });
+    expect(listCalls()).toHaveLength(1);
+  });
+
+  it("gives up past maxListed when the listing carries no total", async () => {
+    mgmt.answer = (call) =>
+      Response.json({ data: ids(100, Number(call.body!.page) * 100).map((id) => ({ id, resource_type: "doc", name: id, roles: [] })) });
+    await expect(
+      client().filterAccessible(delegated, [chunk("res_1")], byDoc, { ...opts, threshold: 0, maxListed: 250 }),
+    ).rejects.toBeInstanceOf(ListingTooLargeError);
+    expect(listCalls()).toHaveLength(3);
+  });
+
+  describe("scopes", () => {
+    it("drops every item by batch when the echoed scopes lack one", async () => {
+      mgmt.answer = answerEven([]);
+      const out = await client().filterAccessible(delegated, [chunk("res_2")], byDoc, { ...opts, scopes: ["files:admin"] });
+      expect(out).toEqual([]);
+      expect(batchCalls()).toHaveLength(1);
+    });
+
+    it("keeps items by batch when the scopes are granted", async () => {
+      mgmt.answer = answerEven([]);
+      const out = await client().filterAccessible(delegated, [chunk("res_2")], byDoc, { ...opts, scopes: ["files:write"] });
+      expect(out.map(byDoc)).toEqual(["res_2"]);
+    });
+
+    it("lists nothing, asking nothing, when the token lacks a scope", async () => {
+      mgmt.answer = answerEven(ids(5));
+      const out = await client().filterAccessible(user, ids(5).map((id) => chunk(id)), byDoc, {
+        ...opts,
+        threshold: 0,
+        scopes: ["files:admin"],
+      });
+      expect(out).toEqual([]);
+      expect(mgmt.calls).toEqual([]);
+    });
+
+    it("keeps listed items when the token holds the scopes", async () => {
+      mgmt.answer = answerEven(ids(5));
+      const out = await client().filterAccessible(user, ids(5).map((id) => chunk(id)), byDoc, {
+        ...opts,
+        threshold: 0,
+        scopes: ["files:read"],
+      });
+      expect(out).toHaveLength(5);
+    });
+  });
+
+  it("needs a resource type and a permission", async () => {
+    await expect(client().filterAccessible(user, [chunk("res_1")], byDoc, { resourceType: "", permission: "doc:read" })).rejects.toThrow(
+      /resourceType/,
+    );
+    await expect(client().filterAccessible(user, [chunk("res_1")], byDoc, { resourceType: "doc", permission: "" })).rejects.toThrow(
+      /permission/,
+    );
   });
 });

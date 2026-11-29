@@ -83,9 +83,16 @@ const authz = createAuthorizationClient({
 });
 
 await authz.check(principal, "doc:write", { type: "doc", id: "doc_1" }, { scopes: ["files:write"] });
-await authz.checkMany(principal, items);           // one answer per item, 100 per request
+await authz.checkBatch(principal, items);          // one answer per item, 100 per request
 await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:read" }); // permission required when delegated
+await authz.filterAccessible(principal, chunks, (c) => c.docId, { resourceType: "doc", permission: "doc:read" });
 ```
+
+`filterAccessible` keeps the items the principal may access, in order: up to
+`threshold` distinct ids (default 100, one batch request) are checked by
+batch, more by listing the principal's reach (capped at 10,000 resources,
+`ListingTooLargeError` beyond). The guide:
+[Permission-aware RAG with Pontive](../../docs/permission-aware-rag.md).
 
 Pontive does not interpret scopes in a check: pass `scopes` and the answer is
 also held to the token's granted scopes. A refused request throws

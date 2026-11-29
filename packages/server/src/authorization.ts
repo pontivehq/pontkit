@@ -142,17 +142,87 @@ export interface AuthorizationClientConfig {
 export interface AuthorizationClient {
   /** Whether the principal holds `permission` on `resource`. */
   check(principal: Principal, permission: string, resource: ResourceRef, options?: CheckOptions): Promise<boolean>;
-  /** One answer per item, in order. Sent 100 items per request. */
-  checkMany(principal: Principal, items: CheckItem[], options?: CheckOptions): Promise<boolean[]>;
+  /** One answer per item, in order. Sent 100 items per request; each item counts as one check. */
+  checkBatch(principal: Principal, items: CheckItem[], options?: CheckOptions): Promise<boolean[]>;
   /**
    * The resources of one type the principal can reach, a page at a time. A
    * delegated principal's listing needs `permission`.
    */
   listAccessible(principal: Principal, params: ListAccessibleParams, options?: CheckOptions): Promise<AccessibleResourcePage>;
+  /**
+   * The items the principal may access, in their order: a retrieval set
+   * (documents or chunks for a RAG step) filtered to what the principal holds
+   * `permission` on. `idOf` names each item's resource id; an item without
+   * one is excluded, and items sharing an id (chunks of one document) are
+   * checked once and kept or dropped together.
+   *
+   * Up to `threshold` distinct ids are checked with `checkBatch`; above it,
+   * the principal's reach is listed with `listAccessible` and the items
+   * filtered locally. A delegated principal is evaluated as the pair, by
+   * token, either way.
+   */
+  filterAccessible<T>(
+    principal: Principal,
+    items: readonly T[],
+    idOf: (item: T) => string | null | undefined,
+    options: FilterAccessibleOptions,
+  ): Promise<T[]>;
+}
+
+export interface FilterAccessibleOptions extends CheckOptions {
+  /** The items' resource type key, e.g. `doc`. */
+  resourceType: string;
+  /** The permission an item needs to be kept, e.g. `doc:read`. */
+  permission: string;
+  /**
+   * The most distinct ids checked by batch; more are filtered by listing.
+   * Defaults to {@link DEFAULT_FILTER_THRESHOLD}. `0` always lists;
+   * `Infinity` always checks.
+   */
+  threshold?: number;
+  /**
+   * The most resources a listing may return before `filterAccessible` gives
+   * up with a {@link ListingTooLargeError}. Defaults to
+   * {@link DEFAULT_MAX_LISTED}.
+   */
+  maxListed?: number;
+}
+
+/**
+ * A listing that reaches more resources than `filterAccessible` will page
+ * through. Filter by batch check instead (a lower candidate count, or
+ * `threshold: Infinity`).
+ */
+export class ListingTooLargeError extends Error {
+  constructor(
+    readonly resourceType: string,
+    readonly maxListed: number,
+  ) {
+    super(
+      `filterAccessible: the principal reaches more than ${maxListed} ${resourceType} resources; ` +
+        `filter fewer candidates, or pass threshold: Infinity to check them by batch`,
+    );
+    this.name = "ListingTooLargeError";
+  }
 }
 
 /** The batch check's most items per request. */
 export const MAX_BATCH_ITEMS = 100;
+
+/**
+ * `filterAccessible`'s default: up to 100 distinct ids are checked by batch,
+ * which is one request, as few as any listing takes, and costs one check per
+ * id whatever the principal's reach. Above it a batch takes more requests,
+ * while a listing's cost (one check and one request per page of 100) is set by
+ * the principal's reach, not the candidate count.
+ */
+export const DEFAULT_FILTER_THRESHOLD = MAX_BATCH_ITEMS;
+
+/** `filterAccessible`'s default cap on a listing: 100 pages of 100. */
+export const DEFAULT_MAX_LISTED = 10_000;
+
+/** The listing's largest page. */
+const LIST_PAGE_SIZE = 100;
 
 const trimSlash = (value: string) => value.replace(/\/+$/, "");
 
@@ -235,7 +305,7 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     return res.allowed === true && hasScopes(grantedScopes(principal, res.principal), options?.scopes);
   };
 
-  const checkMany: AuthorizationClient["checkMany"] = async (principal, items, options) => {
+  const checkBatch: AuthorizationClient["checkBatch"] = async (principal, items, options) => {
     const out: boolean[] = [];
     for (let i = 0; i < items.length; i += MAX_BATCH_ITEMS) {
       const chunk = items.slice(i, i + MAX_BATCH_ITEMS);
@@ -288,7 +358,47 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     return { data: res.data ?? [], ...(res.pagination ? { pagination: res.pagination } : {}) };
   };
 
-  return { check, checkMany, listAccessible };
+  const filterAccessible: AuthorizationClient["filterAccessible"] = async (principal, items, idOf, options) => {
+    if (!options?.resourceType) throw new Error("filterAccessible: resourceType is required");
+    if (!options.permission) throw new Error("filterAccessible: permission is required");
+    const threshold = options.threshold ?? DEFAULT_FILTER_THRESHOLD;
+    const maxListed = options.maxListed ?? DEFAULT_MAX_LISTED;
+    const scoped = options.scopes ? { scopes: options.scopes } : undefined;
+
+    // Distinct ids, first-seen order; an item without one is never asked about.
+    const ids = [...new Set(items.map(idOf).filter((id): id is string => typeof id === "string" && id !== ""))];
+    if (!ids.length) return [];
+
+    const allowed = new Set<string>();
+    if (ids.length <= threshold) {
+      const answers = await checkBatch(
+        principal,
+        ids.map((id) => ({ permission: options.permission, resource: { type: options.resourceType, id } })),
+        scoped,
+      );
+      ids.forEach((id, i) => answers[i] && allowed.add(id));
+    } else {
+      const params = { resourceType: options.resourceType, permission: options.permission, limit: LIST_PAGE_SIZE };
+      let listed = 0;
+      for (let page = 1; ; page++) {
+        const res = await listAccessible(principal, { ...params, page }, scoped);
+        if (res.pagination && res.pagination.total > maxListed) throw new ListingTooLargeError(options.resourceType, maxListed);
+        listed += res.data.length;
+        if (listed > maxListed) throw new ListingTooLargeError(options.resourceType, maxListed);
+        // An ancestor listed only because something below it is reachable grants nothing.
+        for (const r of res.data) if (!r.via_descendant) allowed.add(r.id);
+        const last = res.pagination ? page >= res.pagination.total_pages : res.data.length < LIST_PAGE_SIZE;
+        if (last || !res.data.length) break;
+      }
+    }
+
+    return items.filter((item) => {
+      const id = idOf(item);
+      return typeof id === "string" && allowed.has(id);
+    });
+  };
+
+  return { check, checkBatch, listAccessible, filterAccessible };
 }
 
 export type { ManagementCredential } from "./management-credential";
