@@ -95,6 +95,7 @@ event can be cancelled with `event.preventDefault()`.
 | | `pont-organization-switch-failed` | `onOrganizationSwitchFailed` | |
 | | `pont-open-change` | `onOpenChange` | |
 | account settings | `pont-profile-updated` | `onProfileUpdated` | |
+| | `pont-authorized-app-revoked` | `onAuthorizedAppRevoked` | |
 | | `pont-open-change` | `onOpenChange` | |
 | member management | `pont-members-invited` | `onMembersInvited` | |
 | | `pont-member-roles-updated` | `onMemberRolesUpdated` | |
