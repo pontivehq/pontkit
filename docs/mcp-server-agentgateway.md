@@ -93,9 +93,10 @@ curl -s https://acme.auth.us.pontive.app/.well-known/oauth-authorization-server 
 # https://acme.auth.us.pontive.app/oauth2/jwks.json
 ```
 
-Pontive serves its keys at `/oauth2/jwks.json`. agentgateway's default for a
-configuration without a provider is `<issuer>/.well-known/jwks.json`, which
-Pontive does not serve, so set `jwks.url` explicitly (below).
+Pontive serves its keys at `/oauth2/jwks.json`, and from auth-api 1.48.0 at
+`<issuer>/.well-known/jwks.json` too, which is agentgateway's default for a
+configuration without a provider. `jwks.url` is therefore optional; the example
+below keeps it so the key set it verifies against is explicit.
 
 ## 3. Configure agentgateway
 
@@ -135,7 +136,7 @@ binds:
           issuer: https://acme.auth.us.pontive.app
           audiences:
           - https://mcp.acme.com/mcp                     # the API's identifier
-          jwks:
+          jwks:                                          # optional: defaults to <issuer>/.well-known/jwks.json
             url: https://acme.auth.us.pontive.app/oauth2/jwks.json
           jwtValidationOptions:
             requiredClaims: [exp, iss, aud, sub]
@@ -162,7 +163,7 @@ binds:
 | `matches` | The MCP endpoint and its metadata path. The metadata path is `/.well-known/oauth-protected-resource` plus the identifier's path (RFC 9728 §3.1). agentgateway answers it itself, without a token. |
 | `issuer` | Your auth domain, compared with the token's `iss`. |
 | `audiences` | The API's identifier. A token Pontive issued for another API, or with no `resource` (its `aud` is then the client's own id), is refused. |
-| `jwks.url` | Pontive's `jwks_uri`. agentgateway fetches and caches the keys. |
+| `jwks.url` | Optional. Pontive's `jwks_uri`; without it agentgateway uses `<issuer>/.well-known/jwks.json`, which serves the same keys. agentgateway fetches and caches them. |
 | `requiredClaims` | Pontive access tokens always carry these; requiring them refuses anything else. |
 | `resourceMetadata` | The metadata agentgateway serves. With no `provider`, its `authorization_servers` is your `issuer`, so clients go to Pontive. `scopesSupported` should be the API's scopes. |
 | `mcpAuthorization` | The tool rule above. Without it, any valid token for the API may call every tool. A rule can use any claim: `jwt.sub`, `jwt.org_id`, `jwt.roles`, `jwt.permissions`. |
