@@ -10,6 +10,7 @@ npm install @pontive/pontkit-server
 | --- | --- |
 | `@pontive/pontkit-server` | Apps: sign-in routes, the session and safe token refresh. See [server sessions](../../docs/server-sessions.md). |
 | `@pontive/pontkit-server/resource-server` | APIs and MCP servers that accept Pontive access tokens. |
+| `@pontive/pontkit-server/authorization` | Permission checks and listings for a verified principal, delegated or not. |
 | `@pontive/pontkit-server/resource-server/express` | Its Express (and Node `http`) adapter. |
 | `@pontive/pontkit-server/resource-server/mcp` | Its MCP TypeScript SDK adapter. Needs `@modelcontextprotocol/sdk`. |
 
@@ -62,3 +63,31 @@ app.post("/mcp", requireBearerAuth(bearerAuthOptions(rs, { scopes: ["files:read"
 ```
 
 The full guide: [Protect an MCP server with Pontive](../../docs/mcp-server.md).
+
+## Authorization checks
+
+`createAuthorizationClient` checks permissions for the `Principal` the
+resource server verified. For a **delegated** principal (an agent acting for a
+user: `principal.isDelegated`, `principal.actor.kind === "agent"`), `sub` is
+the user but the caller is the agent: never read or write by `principal.sub`
+alone. The client sends the token, and Pontive answers for the intersection of
+the user and the agent. Any other principal is checked as itself.
+
+```ts
+import { createAuthorizationClient } from "@pontive/pontkit-server/authorization";
+
+const authz = createAuthorizationClient({
+  managementUrl: "https://api.us.pontive.com",
+  issuer: "https://acme.auth.us.pontive.app",          // to exchange client credentials
+  credential: { clientId: "svc_…", clientSecret: "…" }, // holds sys:authz:check; or a key, or () => token
+});
+
+await authz.check(principal, "doc:write", { type: "doc", id: "doc_1" }, { scopes: ["files:write"] });
+await authz.checkMany(principal, items);           // one answer per item, 100 per request
+await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:read" }); // permission required when delegated
+```
+
+Pontive does not interpret scopes in a check: pass `scopes` and the answer is
+also held to the token's granted scopes. A refused request throws
+`AuthorizationError` with `status` and `code` (`invalid_token` means the token
+must be obtained again); a denial resolves `false`.

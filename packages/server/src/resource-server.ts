@@ -7,7 +7,8 @@ import {
   type JWTVerifyGetKey,
 } from "jose";
 
-import { clientCredentialsToken, discover } from "./oidc";
+import { managementTokenSource, type ManagementCredential } from "./management-credential";
+import { discover } from "./oidc";
 
 /**
  * Resource-server middleware: protect an API or an MCP server with tokens a
@@ -27,27 +28,73 @@ import { clientCredentialsToken, discover } from "./oidc";
 /** Who a verified token speaks for, told apart by the subject's id prefix. */
 export type PrincipalKind = "user" | "service_account" | "agent";
 
-/** The verified caller, as the handler sees it. */
-export interface Principal {
-  /** `usr_…`, `svc_…` or `agt_…`. */
+/** What every verified principal carries. */
+interface PrincipalBase {
+  /**
+   * `usr_…`, `svc_…` or `agt_…`: whom the token speaks for.
+   *
+   * **For a delegated principal (`isDelegated`) this is the delegator, not the
+   * caller.** The caller is the agent in `actor`, and its authority is the
+   * intersection of the user's and the agent's, never the user's alone. Do not
+   * read or write your own data by `principal.sub` alone for a delegated
+   * principal: check by token with the authorization client
+   * (`@pontive/pontkit-server/authorization`), which evaluates the pair, or
+   * branch on `principal.isDelegated`.
+   */
   sub: string;
-  /** From the sub's id prefix; no claim needed. */
+  /** From the sub's id prefix; no claim needed. A delegated token's subject is a user, so its kind is `"user"`. */
   kind: PrincipalKind;
   /** The client the token was issued to. */
   clientId: string;
   /** The organization the token is scoped to, when it is. */
   orgId?: string;
+  /** The token's roles. For a delegated token, already intersected by Pontive (the delegator's roles the agent also holds). */
   roles: string[];
+  /** The token's permissions. For a delegated token, already intersected by Pontive. */
   permissions: string[];
   /** The token's granted scopes. */
   scopes: string[];
-  /** Who acts for the subject, from the `act` claim (delegation). */
-  actor?: { sub: string; agentInstance?: string };
   /** The agent instance, when the subject itself is an agent. */
   agentInstance?: string;
   /** The raw token, e.g. to check permissions by token. */
   token: string;
 }
+
+/** Who acts for the subject, from the token's `act` claim (RFC 8693 §4.1). */
+export interface PrincipalActor {
+  /** `agt_…` for an agent acting for its delegator; `svc_…` for an API's backend calling downstream for the user. */
+  sub: string;
+  kind: "agent" | "service_account";
+  /** The agent's running copy, when it named one. */
+  agentInstance?: string;
+}
+
+/**
+ * A token an agent holds for its delegator (profile (b), `act.sub` is
+ * `agt_…`). `sub` is the user; `actor` is the agent. Its authority is the
+ * intersection of both: answer it with a check by token, never by `sub`.
+ */
+export interface DelegatedPrincipal extends PrincipalBase {
+  isDelegated: true;
+  actor: PrincipalActor & { kind: "agent" };
+}
+
+/**
+ * Any other token: the subject acts for itself. An `actor` here is a
+ * registered API's backend service account calling downstream for the user
+ * (profile (a)), a conduit: only the subject is evaluated.
+ */
+export interface UndelegatedPrincipal extends PrincipalBase {
+  isDelegated: false;
+  actor?: PrincipalActor & { kind: "service_account" };
+}
+
+/**
+ * The verified caller, as the handler sees it. Narrow on `isDelegated`: a
+ * delegated principal's `sub` is the user an agent acts for, and its authority
+ * is narrower than that user's.
+ */
+export type Principal = DelegatedPrincipal | UndelegatedPrincipal;
 
 /** The protected resource metadata document (RFC 9728; pontive-spec 44 §9). */
 export interface ProtectedResourceMetadata {
@@ -66,10 +113,8 @@ export interface ProtectedResourceMetadata {
  * the API's backend service account (exchanged at the first issuer for a
  * management-audience token, and reused until it is about to expire).
  */
-export type MetadataCredential =
-  | string
-  | (() => string | Promise<string>)
-  | { clientId: string; clientSecret: string };
+export type MetadataCredential = ManagementCredential;
+export type { ManagementCredential };
 
 export interface ResourceServerConfig {
   /**
@@ -337,20 +382,9 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
 
   let fetched: { at: number; doc: ProtectedResourceMetadata } | undefined;
   let fetching: Promise<ProtectedResourceMetadata> | undefined;
-  let managementToken: { value: string; until: number } | undefined;
-
-  const credentialToken = async (): Promise<string> => {
-    const { credential, managementUrl } = config.metadata!.fetch;
-    if (typeof credential === "string") return credential;
-    if (typeof credential === "function") return credential();
-    if (managementToken && Date.now() < managementToken.until) return managementToken.value;
-
-    const res = await clientCredentialsToken({ issuer: issuers[0]!, ...credential }, fetchImpl, {
-      resource: `${trimSlash(managementUrl)}/mgmt`,
-    });
-    managementToken = { value: res.access_token, until: Date.now() + ((res.expires_in ?? 300) - 60) * 1000 };
-    return res.access_token;
-  };
+  const credentialToken = config.metadata?.fetch
+    ? managementTokenSource({ ...config.metadata.fetch, issuer: issuers[0]!, fetch: fetchImpl })
+    : () => Promise.reject(new Error("resource server: no metadata credential"));
 
   const fetchMetadata = async (): Promise<ProtectedResourceMetadata> => {
     const { apiId, managementUrl } = config.metadata!.fetch;
@@ -446,8 +480,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     const kind = KINDS[sub.slice(0, sub.indexOf("_"))];
     if (!kind) throw unauthorized(required, "the token's subject is not a user, service account or agent", true);
 
-    const act = payload.act as { sub?: unknown; agent_instance?: unknown } | undefined;
-    const principal: Principal = {
+    const base = {
       sub,
       kind,
       clientId: typeof payload.client_id === "string" ? payload.client_id : typeof payload.azp === "string" ? payload.azp : "",
@@ -455,19 +488,34 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
       roles: stringArray(payload.roles),
       permissions: stringArray(payload.permissions),
       scopes: typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [],
-      ...(act && typeof act.sub === "string"
-        ? {
-            actor: {
-              sub: act.sub,
-              ...(typeof act.agent_instance === "string" ? { agentInstance: act.agent_instance } : {}),
-            },
-          }
-        : {}),
       ...(kind === "agent" && typeof payload.agent_instance === "string"
         ? { agentInstance: payload.agent_instance }
         : {}),
       token,
     };
+
+    const act = payload.act as { sub?: unknown; agent_instance?: unknown } | undefined;
+    const actorSub = act && typeof act.sub === "string" ? act.sub : undefined;
+    let principal: Principal;
+    if (actorSub?.startsWith("agt_")) {
+      principal = {
+        ...base,
+        isDelegated: true,
+        actor: {
+          sub: actorSub,
+          kind: "agent",
+          ...(typeof act!.agent_instance === "string" ? { agentInstance: act!.agent_instance } : {}),
+        },
+      };
+    } else if (actorSub?.startsWith("svc_")) {
+      principal = { ...base, isDelegated: false, actor: { sub: actorSub, kind: "service_account" } };
+    } else if (actorSub) {
+      // An act this server does not know how to evaluate: refuse it rather
+      // than let the subject's authority stand for an unknown caller.
+      throw unauthorized(required, "the token's actor is not an agent or a service account", true);
+    } else {
+      principal = { ...base, isDelegated: false };
+    }
 
     warnUnknownScopes(principal.scopes);
 

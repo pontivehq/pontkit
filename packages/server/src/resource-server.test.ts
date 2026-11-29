@@ -150,6 +150,7 @@ describe("verify", () => {
       roles: ["admin"],
       permissions: ["files:read"],
       scopes: ["openid", "files:read"],
+      isDelegated: false,
       token: t,
     });
   });
@@ -167,7 +168,33 @@ describe("verify", () => {
       await token({ sub: "usr_1", agent_instance: "ignored", act: { sub: "agt_9", agent_instance: "run-7" } }),
     );
     expect(delegated.agentInstance).toBeUndefined();
-    expect(delegated.actor).toEqual({ sub: "agt_9", agentInstance: "run-7" });
+    expect(delegated.actor).toEqual({ sub: "agt_9", kind: "agent", agentInstance: "run-7" });
+  });
+
+  it("marks an agent's token for a user as delegated: the subject stays the user", async () => {
+    const p = await server().verifyToken(await token({ sub: "usr_1", act: { sub: "agt_9", agent_instance: "run-7" } }));
+    expect(p.isDelegated).toBe(true);
+    expect(p.kind).toBe("user");
+    expect(p.sub).toBe("usr_1");
+    if (!p.isDelegated) throw new Error("narrowing");
+    expect(p.actor).toEqual({ sub: "agt_9", kind: "agent", agentInstance: "run-7" });
+  });
+
+  it("does not mark a service account conduit as delegated", async () => {
+    const p = await server().verifyToken(await token({ sub: "usr_1", act: { sub: "svc_api" } }));
+    expect(p.isDelegated).toBe(false);
+    expect(p.actor).toEqual({ sub: "svc_api", kind: "service_account" });
+  });
+
+  it("is undelegated and actorless without act", async () => {
+    const p = await server().verifyToken(await token());
+    expect(p.isDelegated).toBe(false);
+    expect(p.actor).toBeUndefined();
+  });
+
+  it("refuses an actor that is neither an agent nor a service account", async () => {
+    const err = await refusal(server().verifyToken(await token({ act: { sub: "usr_2" } })));
+    expect(err.code).toBe("invalid_token");
   });
 
   it("refuses a subject that is not a user, service account or agent", async () => {

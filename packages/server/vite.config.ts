@@ -10,6 +10,7 @@ export default defineConfig({
       entry: {
         index: resolve(__dirname, "src/index.ts"),
         "resource-server": resolve(__dirname, "src/resource-server.ts"),
+        authorization: resolve(__dirname, "src/authorization.ts"),
         "resource-server-express": resolve(__dirname, "src/resource-server-express.ts"),
         // The only entry that imports the MCP SDK, an optional peer dependency.
         "resource-server-mcp": resolve(__dirname, "src/resource-server-mcp.ts"),

@@ -151,18 +151,50 @@ app.post("/mcp", async (c) => {
 
 ```ts
 type Principal = {
-  sub: string;                   // usr_…, svc_… or agt_…
+  sub: string;                   // usr_…, svc_… or agt_…: whom the token speaks for
   kind: "user" | "service_account" | "agent";   // from the sub's prefix
   clientId: string;
   orgId?: string;
   roles: string[];
   permissions: string[];
   scopes: string[];
-  actor?: { sub: string; agentInstance?: string };  // who acts for the subject
+  isDelegated: boolean;          // an agent acting for the user in sub
+  actor?: {                      // who acts for the subject (the act claim)
+    sub: string;                 // agt_… (delegated) or svc_… (an API calling downstream)
+    kind: "agent" | "service_account";
+    agentInstance?: string;
+  };
   agentInstance?: string;        // when the subject itself is an agent
   token: string;                 // the raw token
 };
 ```
+
+**A delegated principal is not the user.** When an agent holds a token for a
+user (`isDelegated: true`, `actor.kind: "agent"`), `sub` is the user and
+`kind` is `"user"`, but the caller is the agent, and its authority is the
+intersection of the user's and the agent's. A handler that reads or writes
+by `principal.sub` alone would act with the user's full authority. Check with
+the authorization client instead, which sends the token and lets Pontive
+evaluate the pair, or branch on `principal.isDelegated`:
+
+```ts
+import { createAuthorizationClient } from "@pontive/pontkit-server/authorization";
+
+const authz = createAuthorizationClient({
+  managementUrl: "https://api.us.pontive.com",
+  issuer: "https://acme.auth.us.pontive.app",
+  credential: { clientId: process.env.PONTIVE_CLIENT_ID!, clientSecret: process.env.PONTIVE_CLIENT_SECRET! },
+});
+
+await authz.check(principal, "doc:write", { type: "doc", id: "doc_1" }, { scopes: ["files:write"] });
+await authz.checkMany(principal, docs.map((d) => ({ permission: "doc:read", resource: { type: "doc", id: d.id } })));
+await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:read" });
+```
+
+The credential must hold `sys:authz:check`. A token whose actor is neither an
+agent nor a service account is refused as `invalid_token`. A `svc_` actor is a
+registered API's backend calling downstream for the user: only the user is
+evaluated, so it is not delegated.
 
 **Scopes are consent, not permission.** A scope says the user let this client
 do something on their behalf; whether the user may do it at all is your check,

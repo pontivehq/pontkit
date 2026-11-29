@@ -18,6 +18,11 @@
       "import": "./dist/resource-server.js",
       "require": "./dist/resource-server.cjs"
     },
+    "./authorization": {
+      "types": "./dist/authorization.d.ts",
+      "import": "./dist/authorization.js",
+      "require": "./dist/authorization.cjs"
+    },
     "./resource-server/express": {
       "types": "./dist/resource-server-express.d.ts",
       "import": "./dist/resource-server-express.js",
