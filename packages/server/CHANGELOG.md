@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.10.0...pontkit-server-v1.11.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **server:** authorization errors read management-api's { error: { code } }, and a delegated listing sends its token in a POST body, never the URL ([f80e134](https://github.com/revotech-group/pontkit/commit/f80e1345b28c39ab1fa3075d588be1146a0736b3))
+
 ## [1.10.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.9.0...pontkit-server-v1.10.0) (2026-11-29)
 
 
