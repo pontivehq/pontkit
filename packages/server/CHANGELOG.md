@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.9.0...pontkit-server-v1.10.0) (2026-11-29)
+
+
+### Features
+
+* **server:** delegated principals and an authorization client that checks them by token (pontive-spec 20 C3, G1, OD-21; plan §9.3, §9.5) ([68c7698](https://github.com/revotech-group/pontkit/commit/68c76982ae8d40a816f5d9c75f9d3569c4b2998f))
+
 ## [1.9.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.8.0...pontkit-server-v1.9.0) (2026-11-28)
 
 
