@@ -13,8 +13,10 @@
  * The endpoints an app-level proxy has to carry, and the reason the list is
  * short.
  *
- * These are the requests the browser makes with `fetch` — the auth flow, the
- * token endpoint, userinfo, logout, branding CSS. They are the ones that need
+ * These are the requests the browser makes with `fetch` — pontkit's frontend
+ * API (`/v1/frontend`: the auth flow, runtime config, widget messages, the
+ * theme), the signed-in user's own surface (`/v1/me`: profile, sessions,
+ * memberships, billing), and the token endpoint, userinfo and logout. They are the ones that need
  * to be same-origin, because they are the ones carrying cookies under
  * `SameSite=Lax`.
  *
@@ -25,13 +27,13 @@
  * URLs absolute, on its own hostname, so the browser leaves the proxy at the
  * first redirect anyway.
  *
- * The two prefixes are the same pair the dev-server proxy uses (auth-api,
+ * The prefixes are the same the dev-server proxy uses (auth-api,
  * `docs/auth-domains-and-token-storage.md` §3). That is not a coincidence to be
  * tidied away: local development against a shared sandbox domain is the same
  * cross-site problem this solves in production, and the two configurations
  * being identical is what makes the local one a rehearsal.
  */
-export const DEFAULT_FORWARDED_PATHS = ["/auth/v1", "/oauth2"] as const;
+export const DEFAULT_FORWARDED_PATHS = ["/v1/frontend", "/v1/me", "/oauth2"] as const;
 
 /**
  * Where the endpoints hang off the app's own origin.
@@ -92,7 +94,7 @@ export function authOrigin(authHost: string): string {
  * unambiguous.
  *
  * `"/"` normalises to `""`, which mounts the endpoints at the origin root —
- * `/auth/v1/...` and `/oauth2/...` where the app itself is served. That is the
+ * `/v1/frontend/...`, `/v1/me/...` and `/oauth2/...` where the app itself is served. That is the
  * shape a Vite dev server has always used, and it stays available because in
  * development the app owns the whole origin and there is nothing to collide
  * with. A deployed app usually does not, which is what the prefix is for.

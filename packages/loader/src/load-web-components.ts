@@ -37,7 +37,7 @@ const CSS_TEMPLATES = [
 // with nothing in their build having changed.
 //
 // Now the project's auth server says which release its screens load
-// (GET /auth/v1/runtime-config, see ./runtime-config.ts), so an embedded widget
+// (GET /v1/frontend/runtime-config, see ./runtime-config.ts), so an embedded widget
 // renders with the same bundle the hosted login pages do, and a canary or a
 // promotion reaches it without a rebuild. PONTKIT_CORE_VERSION — the exact
 // release this package was built and tested with — is the fallback when that

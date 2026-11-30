@@ -15,7 +15,7 @@ describe("the vite dev-server config", () => {
   it("vite proxies the same prefixes, and changes the origin", () => {
     const proxy = viteAuthProxy({ authHost: AUTH_HOST });
 
-    expect(Object.keys(proxy)).toEqual(["/__pontive/auth/v1", "/__pontive/oauth2"]);
+    expect(Object.keys(proxy)).toEqual(["/__pontive/v1/frontend", "/__pontive/v1/me", "/__pontive/oauth2"]);
 
     for (const entry of Object.values(proxy)) {
       expect(entry.target).toBe(`https://${AUTH_HOST}`);
@@ -27,7 +27,7 @@ describe("the vite dev-server config", () => {
   it("vite mounted at the root rewrites nothing", () => {
     const proxy = viteAuthProxy({ authHost: AUTH_HOST, basePath: "/" });
 
-    expect(Object.keys(proxy)).toEqual(["/auth/v1", "/oauth2"]);
+    expect(Object.keys(proxy)).toEqual(["/v1/frontend", "/v1/me", "/oauth2"]);
     expect(Object.values(proxy)[0].rewrite("/oauth2/token")).toBe("/oauth2/token");
   });
 

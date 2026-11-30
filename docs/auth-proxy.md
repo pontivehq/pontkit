@@ -17,14 +17,17 @@ code, as the recipes below show. Where it cannot (GitHub Pages, a bare S3
 website), use a custom auth domain. An app that signs people in on the hosted
 pages, rather than with embedded widgets, needs neither.
 
-The proxy carries only the endpoints that use the session's cookies. Everything
-else the SDK calls — account and organization management, billing — goes to the
-API host with a bearer token, and needs no proxy.
+The proxy carries only the auth domain's endpoints the browser calls with
+`fetch`: pontkit's frontend API (`/v1/frontend`), the signed-in user's own
+surface (`/v1/me`: profile, sessions, memberships, billing) and OAuth
+(`/oauth2`). Organization management goes to the API host
+(`https://api.{region}.pontive.com/v1/…`) with a bearer token, and needs no
+proxy.
 
 ## The two halves
 
-**Forward two prefixes to the auth server** — `/auth/v1` and `/oauth2`, under a
-base path, `/__pontive` unless you choose another:
+**Forward three prefixes to the auth server** — `/v1/frontend`, `/v1/me` and
+`/oauth2`, under a base path, `/__pontive` unless you choose another:
 
 ```
 https://app.acme.com/__pontive/oauth2/token  →  https://<auth-host>/oauth2/token
@@ -94,7 +97,7 @@ export const config = { matcher: authProxy.matcher };
 
 ## Vite (development)
 
-Vite has a proxy of its own; what it does not have is the two prefixes and
+Vite has a proxy of its own; what it does not have is the prefixes and
 `changeOrigin`.
 
 ```ts
@@ -119,13 +122,14 @@ wherever the built app is hosted.
 
 ## Vercel
 
-An external rewrite in `vercel.json`. Put the two auth rules before your SPA
+An external rewrite in `vercel.json`. Put the auth rules before your SPA
 fallback, so they win.
 
 ```json
 {
   "rewrites": [
-    { "source": "/__pontive/auth/v1/:path*", "destination": "https://<auth-host>/auth/v1/:path*" },
+    { "source": "/__pontive/v1/frontend/:path*", "destination": "https://<auth-host>/v1/frontend/:path*" },
+    { "source": "/__pontive/v1/me/:path*", "destination": "https://<auth-host>/v1/me/:path*" },
     { "source": "/__pontive/oauth2/:path*", "destination": "https://<auth-host>/oauth2/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
@@ -137,9 +141,10 @@ fallback, so they win.
 Proxying rewrites (status `200`) in `_redirects`, again before the SPA fallback:
 
 ```
-/__pontive/auth/v1/*  https://<auth-host>/auth/v1/:splat  200
-/__pontive/oauth2/*   https://<auth-host>/oauth2/:splat   200
-/*                    /index.html                         200
+/__pontive/v1/frontend/*  https://<auth-host>/v1/frontend/:splat  200
+/__pontive/v1/me/*        https://<auth-host>/v1/me/:splat        200
+/__pontive/oauth2/*       https://<auth-host>/oauth2/:splat       200
+/*                        /index.html                             200
 ```
 
 Or the same in `netlify.toml` as `[[redirects]]` entries with `status = 200`.
@@ -153,7 +158,7 @@ needed:
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const auth = url.pathname.match(/^\/__pontive(\/(?:auth\/v1|oauth2)\/.*)$/);
+    const auth = url.pathname.match(/^\/__pontive(\/(?:v1\/frontend|v1\/me|oauth2)\/.*)$/);
 
     // Not an auth path: serve the app as usual (static assets binding here).
     if (!auth) return env.ASSETS.fetch(request);
@@ -205,7 +210,7 @@ proxy path.
 ## nginx
 
 ```nginx
-location ~ ^/__pontive/(auth/v1|oauth2)/ {
+location ~ ^/__pontive/(v1/frontend|v1/me|oauth2)/ {
     rewrite ^/__pontive/(.*)$ /$1 break;
 
     proxy_pass https://<auth-host>;
@@ -221,7 +226,7 @@ location ~ ^/__pontive/(auth/v1|oauth2)/ {
 
 ```caddyfile
 handle_path /__pontive/* {
-    @auth path /auth/v1/* /oauth2/*
+    @auth path /v1/frontend/* /v1/me/* /oauth2/*
     reverse_proxy @auth https://<auth-host> {
         header_up Host {upstream_hostport}
     }
@@ -241,7 +246,7 @@ From a terminal, against the deployed app:
 
 ```sh
 # 200, JSON — the request reached the auth server, as your project
-curl -s https://app.acme.com/__pontive/auth/v1/runtime-config
+curl -s https://app.acme.com/__pontive/v1/frontend/runtime-config
 
 # 400 "grant_type is required" — POST is forwarded, and answered by the auth server
 curl -s -X POST https://app.acme.com/__pontive/oauth2/token

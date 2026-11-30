@@ -38,9 +38,10 @@ describe("which requests are carried", () => {
     const proxy = proxyTo(upstream().fetch);
 
     for (const path of [
-      "/__pontive/auth/v1/authflows/signin/start",
-      "/__pontive/auth/v1/webauthn/login/options",
-      "/__pontive/auth/v1/apps/app_1/branding.css",
+      "/__pontive/v1/frontend/authflows/signin/start",
+      "/__pontive/v1/frontend/webauthn/login/options",
+      "/__pontive/v1/frontend/theme",
+      "/__pontive/v1/me/sessions",
       "/__pontive/oauth2/token",
       "/__pontive/oauth2/userinfo",
       "/__pontive/oauth2/logout",
@@ -267,8 +268,12 @@ describe("the next.js rewrites agree with the handler", () => {
   it("next rewrites map the base path onto the auth origin", () => {
     expect(authProxyRewrites({ authHost: AUTH_HOST })).toEqual([
       {
-        source: "/__pontive/auth/v1/:path*",
-        destination: `https://${AUTH_HOST}/auth/v1/:path*`,
+        source: "/__pontive/v1/frontend/:path*",
+        destination: `https://${AUTH_HOST}/v1/frontend/:path*`,
+      },
+      {
+        source: "/__pontive/v1/me/:path*",
+        destination: `https://${AUTH_HOST}/v1/me/:path*`,
       },
       {
         source: "/__pontive/oauth2/:path*",

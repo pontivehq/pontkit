@@ -75,9 +75,10 @@ export interface ProviderInputProps {
   /** The organization a sign-in starts in. */
   organizationId?: string;
   /**
-   * The management gateway the default account client calls
-   * (`https://api.us.pontive.com`). Absolute http(s) only: the auth proxy does
-   * not forward `/me` or `/mgmt/v1`.
+   * The regional API the default account client calls for organization
+   * management (`https://api.us.pontive.com`, routes under `/v1`). Absolute
+   * http(s) only: the auth proxy forwards the auth domain's `/v1/me`, not the
+   * API host's routes.
    */
   apiBaseUrl?: string;
   /** The identifier to pre-fill (default: the URL's `login_hint`). */

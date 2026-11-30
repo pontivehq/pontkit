@@ -146,10 +146,10 @@ describe("fetchRuntimeConfig", () => {
 
   it("uses a URL the host page names outright", async () => {
     globals.window = {
-      __pontRuntimeConfigUrl: "https://auth.example.com/auth/v1/runtime-config",
+      __pontRuntimeConfigUrl: "https://auth.example.com/v1/frontend/runtime-config",
     };
     const { fetchImpl, calls } = fetchAnswering({
-      "https://auth.example.com/auth/v1/runtime-config": {
+      "https://auth.example.com/v1/frontend/runtime-config": {
         ok: true,
         body: { pontkit_version: "2.16.4" },
       },
@@ -157,6 +157,6 @@ describe("fetchRuntimeConfig", () => {
 
     await fetchRuntimeConfig({ fetchImpl });
 
-    expect(calls).toEqual(["https://auth.example.com/auth/v1/runtime-config"]);
+    expect(calls).toEqual(["https://auth.example.com/v1/frontend/runtime-config"]);
   });
 });

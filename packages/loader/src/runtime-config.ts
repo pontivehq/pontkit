@@ -2,18 +2,18 @@
 //
 // The platform decides which release a project's screens render with — one
 // deployment default, an optional per-project canary — and publishes the answer
-// at `GET /auth/v1/runtime-config` on the project's auth server
+// at `GET /v1/frontend/runtime-config` on the project's auth server
 // (pontive-spec/21-element-versioning-and-compatibility.md §9). This package
 // reads it once, before importing the bundle, so an embedded widget renders
 // with the same release the hosted login pages do. The build-time stamp
 // (PONTKIT_CORE_VERSION) is the fallback when the answer cannot be read.
 //
 // The endpoint is reached through the app's own origin when the SDK's proxy is
-// mounted (`/__pontive/auth/v1/...`), and directly on `/auth/v1/...` when the app
+// mounted (`/__pontive/v1/frontend/...`), and directly on `/v1/frontend/...` when the app
 // itself runs on the auth domain. Both are tried; a host page can name a URL
 // outright with `window.__pontRuntimeConfigUrl`.
 
-/** The shape of GET /auth/v1/runtime-config. */
+/** The shape of GET /v1/frontend/runtime-config. */
 export interface RuntimeConfig {
   pontkit_version: string;
   catalog_revision?: number;
@@ -29,8 +29,8 @@ export interface RuntimeConfig {
 }
 
 export const RUNTIME_CONFIG_PATHS = [
-  "/__pontive/auth/v1/runtime-config",
-  "/auth/v1/runtime-config",
+  "/__pontive/v1/frontend/runtime-config",
+  "/v1/frontend/runtime-config",
 ] as const;
 
 /** How long to wait for the platform before loading the stamped release. */

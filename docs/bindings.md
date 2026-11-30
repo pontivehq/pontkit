@@ -8,7 +8,7 @@ CDN at the release the platform decides.
 | `@pontive/pontkit-react` | `Provider`, the hooks and control components, the widget wrappers |
 | `@pontive/pontkit-nextjs` | `.` re-exports `@pontive/pontkit-react`; `./server` is the auth proxy and server sessions |
 | `@pontive/pontkit-vue` | the loader plugin, `isPontElement`, `PONT_ELEMENTS` and the element types |
-| `@pontive/pontkit-loader` | resolves the release (`/auth/v1/runtime-config`), loads its module and stylesheet with SRI |
+| `@pontive/pontkit-loader` | resolves the release (`/v1/frontend/runtime-config`), loads its module and stylesheet with SRI |
 
 Core never imports the auth SDK: `<pont-provider>` is given one (`sdk`). The React `Provider`
 injects `Auth` from `@pontive/oidc-client` (a dependency of `@pontive/pontkit-react`); Vue and
@@ -122,10 +122,12 @@ the detail; the binding listens for the events instead and never sets those prop
 server-render safely: the tags go out empty and upgrade when the bundle loads.
 
 `domain="/__pontive"` goes through the auth proxy (`createAuthProxy`), which forwards
-`/auth/v1` and `/oauth2`, so the provider's `runtime-config`, `widget-messages` and
-`theme.css` reads go through it too. **The account widgets' API does not**: `apiBaseUrl` must
-be the absolute regional gateway URL (`https://api.us.pontive.com`; the default account
-client refuses anything else), read for example from a `NEXT_PUBLIC_` variable.
+`/v1/frontend`, `/v1/me` and `/oauth2`, so the provider's `runtime-config`, `widget-messages`
+and `theme` reads, and the signed-in user's own `/v1/me` calls (profile, sessions,
+memberships, billing), go through it too. **Organization management does not**: `apiBaseUrl`
+must be the absolute regional API URL (`https://api.us.pontive.com`, whose routes are under
+`/v1`; the default account client refuses anything else), read for example from a
+`NEXT_PUBLIC_` variable.
 
 ## Vue
 
