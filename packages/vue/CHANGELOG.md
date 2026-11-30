@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.15.1](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.15.0...pontkit-vue-v1.15.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/pontkit-core 1.65.0 in every package (root, loader, react, vue, gen-wrappers) ([ce21072](https://github.com/revotech-group/pontkit/commit/ce21072cc5fe69d373c6e136a842512d8463b061))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.15.0 to ^1.15.1
+
 ## [1.15.0](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.14.0...pontkit-vue-v1.15.0) (2026-11-30)
 
 
