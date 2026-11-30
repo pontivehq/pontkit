@@ -6,7 +6,7 @@
 // (pontive-spec/21-element-versioning-and-compatibility.md §9). This package
 // reads it once, before importing the bundle, so an embedded widget renders
 // with the same release the hosted login pages do. The build-time stamp
-// (CORE_ELEMENTS_VERSION) is the fallback when the answer cannot be read.
+// (PONTKIT_CORE_VERSION) is the fallback when the answer cannot be read.
 //
 // The endpoint is reached through the app's own origin when the SDK's proxy is
 // mounted (`/__pontive/auth/v1/...`), and directly on `/auth/v1/...` when the app
@@ -15,7 +15,7 @@
 
 /** The shape of GET /auth/v1/runtime-config. */
 export interface RuntimeConfig {
-  core_elements_version: string;
+  pontkit_version: string;
   catalog_revision?: number;
   source?: string;
   assets?: { js: string; css: string };
@@ -104,10 +104,10 @@ async function readOne(
     if (!response.ok) return null;
 
     const body = (await response.json()) as Partial<RuntimeConfig> | null;
-    if (!body || !isExactVersion(body.core_elements_version)) return null;
+    if (!body || !isExactVersion(body.pontkit_version)) return null;
 
     const config: RuntimeConfig = {
-      core_elements_version: body.core_elements_version,
+      pontkit_version: body.pontkit_version,
       source: typeof body.source === "string" ? body.source : undefined,
       catalog_revision:
         typeof body.catalog_revision === "number" ? body.catalog_revision : undefined,

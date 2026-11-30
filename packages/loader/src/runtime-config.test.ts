@@ -52,7 +52,7 @@ describe("fetchRuntimeConfig", () => {
       [RUNTIME_CONFIG_PATHS[0]]: {
         ok: true,
         body: {
-          core_elements_version: "2.16.4",
+          pontkit_version: "2.16.4",
           source: "deployment",
           assets: { js: "https://cdn.example/index.mjs", css: "https://cdn.example/styles.css" },
         },
@@ -62,7 +62,7 @@ describe("fetchRuntimeConfig", () => {
     const config = await fetchRuntimeConfig({ fetchImpl });
 
     expect(config).toEqual({
-      core_elements_version: "2.16.4",
+      pontkit_version: "2.16.4",
       source: "deployment",
       catalog_revision: undefined,
       assets: { js: "https://cdn.example/index.mjs", css: "https://cdn.example/styles.css" },
@@ -73,18 +73,18 @@ describe("fetchRuntimeConfig", () => {
   it("falls through to the direct path when the proxied one is not there", async () => {
     const { fetchImpl, calls } = fetchAnswering({
       [RUNTIME_CONFIG_PATHS[0]]: { ok: false },
-      [RUNTIME_CONFIG_PATHS[1]]: { ok: true, body: { core_elements_version: "2.16.4" } },
+      [RUNTIME_CONFIG_PATHS[1]]: { ok: true, body: { pontkit_version: "2.16.4" } },
     });
 
     const config = await fetchRuntimeConfig({ fetchImpl });
 
-    expect(config?.core_elements_version).toBe("2.16.4");
+    expect(config?.pontkit_version).toBe("2.16.4");
     expect(calls).toEqual([...RUNTIME_CONFIG_PATHS]);
   });
 
   it("returns null when nothing trustworthy answers", async () => {
     const { fetchImpl } = fetchAnswering({
-      [RUNTIME_CONFIG_PATHS[0]]: { ok: true, body: { core_elements_version: "^2" } },
+      [RUNTIME_CONFIG_PATHS[0]]: { ok: true, body: { pontkit_version: "^2" } },
       [RUNTIME_CONFIG_PATHS[1]]: { throws: true, ok: false },
     });
 
@@ -97,14 +97,14 @@ describe("fetchRuntimeConfig", () => {
       css: "sha384-MHNODXtGlRwZMbyYhTAPX1NrzfskSAsFgXT3bR1Vba0aDqjPLFWrWkI7YJz/BMDy",
     };
     const withPair = fetchAnswering({
-      [RUNTIME_CONFIG_PATHS[0]]: { ok: true, body: { core_elements_version: "2.16.5", integrity: good } },
+      [RUNTIME_CONFIG_PATHS[0]]: { ok: true, body: { pontkit_version: "2.16.5", integrity: good } },
     });
     expect((await fetchRuntimeConfig({ fetchImpl: withPair.fetchImpl }))?.integrity).toEqual(good);
 
     const half = fetchAnswering({
       [RUNTIME_CONFIG_PATHS[0]]: {
         ok: true,
-        body: { core_elements_version: "2.16.5", integrity: { js: good.js } },
+        body: { pontkit_version: "2.16.5", integrity: { js: good.js } },
       },
     });
     expect((await fetchRuntimeConfig({ fetchImpl: half.fetchImpl }))?.integrity).toBeUndefined();
@@ -112,7 +112,7 @@ describe("fetchRuntimeConfig", () => {
     const junk = fetchAnswering({
       [RUNTIME_CONFIG_PATHS[0]]: {
         ok: true,
-        body: { core_elements_version: "2.16.5", integrity: { js: "md5-abc", css: good.css } },
+        body: { pontkit_version: "2.16.5", integrity: { js: "md5-abc", css: good.css } },
       },
     });
     expect((await fetchRuntimeConfig({ fetchImpl: junk.fetchImpl }))?.integrity).toBeUndefined();
@@ -122,7 +122,7 @@ describe("fetchRuntimeConfig", () => {
     const { fetchImpl } = fetchAnswering({
       [RUNTIME_CONFIG_PATHS[0]]: {
         ok: true,
-        body: { core_elements_version: "2.16.4", assets: { js: "/index.mjs", css: "" } },
+        body: { pontkit_version: "2.16.4", assets: { js: "/index.mjs", css: "" } },
       },
     });
 
@@ -151,7 +151,7 @@ describe("fetchRuntimeConfig", () => {
     const { fetchImpl, calls } = fetchAnswering({
       "https://auth.example.com/auth/v1/runtime-config": {
         ok: true,
-        body: { core_elements_version: "2.16.4" },
+        body: { pontkit_version: "2.16.4" },
       },
     });
 

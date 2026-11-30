@@ -16,4 +16,4 @@ export {
   RUNTIME_CONFIG_PATHS,
   RUNTIME_CONFIG_TIMEOUT_MS,
 } from "./runtime-config";
-export { CORE_ELEMENTS_VERSION } from "./core-elements-version";
+export { PONTKIT_CORE_VERSION } from "./pontkit-core-version";

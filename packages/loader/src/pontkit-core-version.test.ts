@@ -1,22 +1,22 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 
-import { CORE_ELEMENTS_VERSION } from "./core-elements-version";
+import { PONTKIT_CORE_VERSION } from "./pontkit-core-version";
 
 // The release the CDN loader fetches is decided at build time from the
 // installed dev dependency. This pins the two invariants that make that safe:
 // it is an exact version (immutable on the CDN, hashable), and it is the one
 // this suite ran against.
-describe("CORE_ELEMENTS_VERSION", () => {
+describe("PONTKIT_CORE_VERSION", () => {
   it("is an exact release, never a range", () => {
-    expect(CORE_ELEMENTS_VERSION).toMatch(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
+    expect(PONTKIT_CORE_VERSION).toMatch(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
   });
 
   it("is the release pinned in devDependencies", () => {
     const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 
     expect(pkg.devDependencies["@pontive/pontkit-core"]).toBe(
-      CORE_ELEMENTS_VERSION,
+      PONTKIT_CORE_VERSION,
     );
   });
 
@@ -31,7 +31,7 @@ describe("CORE_ELEMENTS_VERSION", () => {
     expect(pkg.dependencies?.["@pontive/pontkit-core"]).toBeUndefined();
     expect(pkg.peerDependencies?.["@pontive/pontkit-core"]).toBeUndefined();
     expect(pkg.devDependencies["@pontive/pontkit-core"]).toBe(
-      CORE_ELEMENTS_VERSION,
+      PONTKIT_CORE_VERSION,
     );
   });
 });

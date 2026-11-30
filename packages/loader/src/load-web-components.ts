@@ -1,4 +1,4 @@
-import { CORE_ELEMENTS_VERSION } from "./core-elements-version";
+import { PONTKIT_CORE_VERSION } from "./pontkit-core-version";
 import { fetchRuntimeConfig } from "./runtime-config";
 
 let core: any = null;
@@ -39,10 +39,10 @@ const CSS_TEMPLATES = [
 // Now the project's auth server says which release its screens load
 // (GET /auth/v1/runtime-config, see ./runtime-config.ts), so an embedded widget
 // renders with the same bundle the hosted login pages do, and a canary or a
-// promotion reaches it without a rebuild. CORE_ELEMENTS_VERSION — the exact
+// promotion reaches it without a rebuild. PONTKIT_CORE_VERSION — the exact
 // release this package was built and tested with — is the fallback when that
 // endpoint cannot be read.
-const FALLBACK_VERSION = CORE_ELEMENTS_VERSION;
+const FALLBACK_VERSION = PONTKIT_CORE_VERSION;
 
 function loadCss(url: string, integrity?: string) {
   return new Promise<void>((resolve, reject) => {
@@ -78,7 +78,7 @@ function loadVerifiedModule(url: string, integrity: string): Promise<any> {
     script.crossOrigin = "anonymous";
     script.onload = () => resolve();
     script.onerror = () =>
-      reject(new Error(`core-elements module at ${url} failed to load or did not match its integrity hash`));
+      reject(new Error(`pontkit-core module at ${url} failed to load or did not match its integrity hash`));
     document.head.appendChild(script);
   }).then(
     () =>
@@ -127,7 +127,7 @@ export async function loadWebComponents(): Promise<any> {
 
 async function loadFromCdn(): Promise<any> {
   const runtime = await fetchRuntimeConfig();
-  const resolvedVersion = runtime?.core_elements_version ?? FALLBACK_VERSION;
+  const resolvedVersion = runtime?.pontkit_version ?? FALLBACK_VERSION;
 
   const CDN_SOURCES = CDN_TEMPLATES.map((fn) => fn(resolvedVersion));
   const CSS_SOURCES = CSS_TEMPLATES.map((fn) => fn(resolvedVersion));

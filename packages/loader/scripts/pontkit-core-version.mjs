@@ -1,6 +1,6 @@
 // Resolves the exact @pontive/pontkit-core release this package is built
 // against, for vite.config.ts and vitest.config.ts to inject as
-// __CORE_ELEMENTS_VERSION__.
+// __PONTKIT_CORE_VERSION__.
 //
 // Read from the INSTALLED package rather than from package.json's
 // devDependencies entry, so the value baked into the bundle is the release the
@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 
 const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
-export function coreElementsVersion() {
+export function pontkitCoreVersion() {
   // Resolved rather than assembled from a path. This used to join
   // "../node_modules/@pontive/pontkit-core", which only holds when the package
   // is installed beside its consumer — in a workspace npm hoists it to the root

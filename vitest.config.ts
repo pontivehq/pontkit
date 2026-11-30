@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import { resolve } from "path";
-import { coreElementsVersion } from "./scripts/core-elements-version.mjs";
+import { pontkitCoreVersion } from "./scripts/pontkit-core-version.mjs";
 
 // Standalone rather than extending vite.config.ts, which carries the
 // declaration build and the multi-entry library config — neither of which has
@@ -9,8 +9,8 @@ import { coreElementsVersion } from "./scripts/core-elements-version.mjs";
 export default defineConfig({
   define: {
     // Same source as the build's, so the suite runs against the release that
-    // ships. See src/core-elements-version.ts.
-    __CORE_ELEMENTS_VERSION__: JSON.stringify(coreElementsVersion()),
+    // ships. See src/pontkit-core-version.ts.
+    __PONTKIT_CORE_VERSION__: JSON.stringify(pontkitCoreVersion()),
   },
   resolve: {
     alias: {

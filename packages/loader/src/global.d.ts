@@ -21,7 +21,7 @@ declare global {
    * tested against. Injected by the build (vite.config.ts `define`) and by the
    * test runner (vitest.config.ts) from the installed dev dependency, so the
    * value that ships is the one the suite ran with. Read it through
-   * src/core-elements-version.ts, never directly.
+   * src/pontkit-core-version.ts, never directly.
    */
-  const __CORE_ELEMENTS_VERSION__: string;
+  const __PONTKIT_CORE_VERSION__: string;
 }

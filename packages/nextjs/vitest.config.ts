@@ -1,12 +1,12 @@
 import { defineConfig } from "vitest/config";
 import { resolve } from "node:path";
-import { coreElementsVersion } from "../loader/scripts/core-elements-version.mjs";
+import { pontkitCoreVersion } from "../loader/scripts/pontkit-core-version.mjs";
 
 export default defineConfig({
   // The workspace link resolves @pontive/pontkit-loader to its source, so this
   // package's tests compile the loader too — including the constant its build
   // normally injects.
-  define: { __CORE_ELEMENTS_VERSION__: JSON.stringify(coreElementsVersion()) },
+  define: { __PONTKIT_CORE_VERSION__: JSON.stringify(pontkitCoreVersion()) },
   resolve: {
     // Spelled out because resolving the link to a source entry loses the
     // exports map: a bare "@pontive/pontkit-loader/proxy" then resolves to

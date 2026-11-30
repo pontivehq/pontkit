@@ -2,16 +2,16 @@ import { defineConfig } from "vite";
 import { resolve, dirname } from "path";
 import dts from "vite-plugin-dts";
 import { fileURLToPath } from "url";
-import { coreElementsVersion } from "./scripts/core-elements-version.mjs";
+import { pontkitCoreVersion } from "./scripts/pontkit-core-version.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 export default defineConfig({
   define: {
-    // The exact core-elements release the CDN loader fetches. See
-    // src/core-elements-version.ts.
-    __CORE_ELEMENTS_VERSION__: JSON.stringify(coreElementsVersion()),
+    // The exact pontkit-core release the CDN loader fetches. See
+    // src/pontkit-core-version.ts.
+    __PONTKIT_CORE_VERSION__: JSON.stringify(pontkitCoreVersion()),
   },
   resolve: {
     alias: {
