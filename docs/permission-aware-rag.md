@@ -72,7 +72,7 @@ candidates:
 | | Batch check (`checkBatch`) | Listing (`listAccessible`) |
 | --- | --- | --- |
 | Used when | distinct ids ≤ `threshold` | distinct ids > `threshold` |
-| Requests | one per 100 ids | one per page of 100 resources the principal reaches |
+| Requests | one per 100 ids (`POST /access/v1/evaluations`) | one per page of 100 resources the principal reaches (`POST /access/v1/search/resource`) |
 | Metered checks | one per id | one per listing request (per page) |
 | Cost grows with | the candidate count | the principal's reach |
 

@@ -180,7 +180,7 @@ static_resources:
 
 | Part | Why |
 | --- | --- |
-| `direct_response` routes | Envoy serves the metadata itself. `resource` is the identifier, `authorization_servers` your issuer, `scopes_supported` the API's scopes. Keep them equal to the API's, or fetch the document from `GET /mgmt/v1/apis/{api_id}/resource-metadata` when you deploy. |
+| `direct_response` routes | Envoy serves the metadata itself. `resource` is the identifier, `authorization_servers` your issuer, `scopes_supported` the API's scopes. Keep them equal to the API's, or fetch the document from `GET /v1/apis/{api_id}/resource-metadata` when you deploy. |
 | `jwt_authn` provider | `issuer` is compared with `iss`, `audiences` with `aud`: a token for another API, or with no `resource` (its `aud` is the client's own id), is refused. `remote_jwks` fetches Pontive's keys through the `pontive_jwks` cluster, over TLS, and caches them. |
 | `rules` | The metadata paths need no token; everything else needs a Pontive token. |
 | `forward: true` | Your server receives the token too, to verify it again (for example with `@pontive/pontkit-server`'s middleware, [mcp-server.md](./mcp-server.md), with the same identifier) or to read the caller. Its audience is this API, so this is not token passthrough to another API. |

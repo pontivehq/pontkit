@@ -84,18 +84,24 @@ the user but the caller is the agent: never read or write by `principal.sub`
 alone. The client sends the token, and Pontive answers for the intersection of
 the user and the agent. Any other principal is checked as itself.
 
+The client speaks AuthZEN (OpenID AuthZEN Authorization API 1.0) to the
+instance's region's authz host — `POST /access/v1/evaluation`,
+`/access/v1/evaluations` and `/access/v1/search/resource` on
+`https://authz.{region}.pontive.com`, derived from `managementUrl` (its
+`api.` label becomes `authz.`), or `authzUrl` when you set it.
+
 ```ts
 import { createAuthorizationClient } from "@pontive/pontkit-server/authorization";
 
 const authz = createAuthorizationClient({
-  managementUrl: "https://api.us.pontive.com",
+  managementUrl: "https://api.us.pontive.com",         // the authz host is https://authz.us.pontive.com
   issuer: "https://acme.auth.us.pontive.app",          // to exchange client credentials
   credential: { clientId: "svc_…", clientSecret: "…" }, // holds sys:authz:check; or a key, or () => token
 });
 
 await authz.check(principal, "doc:write", { type: "doc", id: "doc_1" }, { scopes: ["files:write"] });
 await authz.checkBatch(principal, items);          // one answer per item, 100 per request
-await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:read" }); // permission required when delegated
+await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:read" }); // permission required when delegated; { data, nextPageToken, total }
 await authz.filterAccessible(principal, chunks, (c) => c.docId, { resourceType: "doc", permission: "doc:read" });
 ```
 
@@ -107,9 +113,9 @@ batch, more by listing the principal's reach (capped at 10,000 resources,
 
 Pontive does not interpret scopes in a check: pass `scopes` and the answer is
 also held to the token's granted scopes. A refused request throws
-`AuthorizationError` with `status` and the management API's `error.code`
+`AuthorizationError` with `status` and the authz host's `error.code`
 (`invalid_token` means the token must be obtained again; `actor_invalid`,
 `actor_refused` and `delegated_permission_required` are the delegated
-refusals); a denial resolves `false`. A token is never put in a URL: a
-delegated listing is `POST /mgmt/v1/authz/accessible-resources` with the token
-in the body, and a listing by subject is a `GET`.
+refusals); a denial resolves `false`. A token is never put in a URL: every
+call is a `POST`, and a delegated principal is the subject
+`{ "type": "token", "id": <token> }` in the body.

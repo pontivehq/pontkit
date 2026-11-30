@@ -126,7 +126,7 @@ export interface ApiScopeTool {
 }
 
 /**
- * An API scope as the management API returns it (`GET /mgmt/v1/apis/{api_id}`,
+ * An API scope as the management API returns it (`GET /v1/apis/{api_id}`,
  * pontive-spec 44 §5), so the dashboard's scopes can be pasted as they are.
  * Only `key` and `tools` are read here.
  */
@@ -179,14 +179,14 @@ export interface ResourceServerConfig {
    * dashboard. It is fetched on first use and cached for five minutes.
    *
    * When no configured scope lists tools, `requireTool` reads the scopes and
-   * their tools from the same API (`GET /mgmt/v1/apis/{api_id}`, with the
+   * their tools from the same API (`GET /v1/apis/{api_id}`, with the
    * same credential and `sys:api:read`), cached the same way.
    */
   metadata?: {
     fetch: {
       /** The API's id (`api_…`). */
       apiId: string;
-      /** A credential the management API accepts for `GET /mgmt/v1/apis/{api_id}/resource-metadata`. */
+      /** A credential the management API accepts for `GET /v1/apis/{api_id}/resource-metadata`. */
       credential: MetadataCredential;
       /** The management API's origin in the instance's region, e.g. `https://api.us.pontive.com`. */
       managementUrl: string;
@@ -486,7 +486,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
 
   const fetchMetadata = async (): Promise<ProtectedResourceMetadata> => {
     const { apiId, managementUrl } = config.metadata!.fetch;
-    const url = `${trimSlash(managementUrl)}/mgmt/v1/apis/${encodeURIComponent(apiId)}/resource-metadata`;
+    const url = `${trimSlash(managementUrl)}/v1/apis/${encodeURIComponent(apiId)}/resource-metadata`;
     const res = await fetchImpl(url, { headers: { authorization: `Bearer ${await credentialToken()}` } });
     if (!res.ok) throw new Error(`resource metadata fetch failed: ${res.status}`);
 
@@ -530,7 +530,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
 
   const fetchToolMap = async (): Promise<Map<string, string[]>> => {
     const { apiId, managementUrl } = config.metadata!.fetch;
-    const url = `${trimSlash(managementUrl)}/mgmt/v1/apis/${encodeURIComponent(apiId)}`;
+    const url = `${trimSlash(managementUrl)}/v1/apis/${encodeURIComponent(apiId)}`;
     const res = await fetchImpl(url, { headers: { authorization: `Bearer ${await credentialToken()}` } });
     if (!res.ok) throw new Error(`api fetch failed: ${res.status}`);
 

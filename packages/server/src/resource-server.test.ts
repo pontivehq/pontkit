@@ -95,12 +95,12 @@ class FakeNetwork {
       }
     }
 
-    if (url === `${MGMT}/mgmt/v1/apis/api_1/resource-metadata`) {
+    if (url === `${MGMT}/v1/apis/api_1/resource-metadata`) {
       this.metadataAuth.push(new Headers(init?.headers).get("authorization"));
       return Response.json(this.metadataDoc);
     }
 
-    if (url === `${MGMT}/mgmt/v1/apis/api_1`) {
+    if (url === `${MGMT}/v1/apis/api_1`) {
       this.apiAuth.push(new Headers(init?.headers).get("authorization"));
       if (this.apiStatus !== 200) return new Response("nope", { status: this.apiStatus });
       return Response.json(this.apiDoc);

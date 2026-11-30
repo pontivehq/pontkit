@@ -34,7 +34,7 @@ In the dashboard: *APIs* → *New API*, identifier `https://mcp.acme.com/mcp`.
 Or with a secret key:
 
 ```sh
-curl -sS https://api.us.pontive.com/mgmt/v1/apis \
+curl -sS https://api.us.pontive.com/v1/apis \
   -H "Authorization: Bearer $PONTIVE_SECRET_KEY" \
   -H "X-Pontive-Instance-ID: $PONTIVE_INSTANCE_ID" \
   -H "Content-Type: application/json" \
@@ -57,7 +57,7 @@ call only returns the diff:
 
 ```sh
 jq '. + { dry_run: false }' tools-list.json |
-  curl -sS https://api.us.pontive.com/mgmt/v1/apis/$API_ID/scopes/import \
+  curl -sS https://api.us.pontive.com/v1/apis/$API_ID/scopes/import \
     -H "Authorization: Bearer $PONTIVE_SECRET_KEY" \
     -H "X-Pontive-Instance-ID: $PONTIVE_INSTANCE_ID" \
     -H "Content-Type: application/json" \
@@ -74,7 +74,7 @@ API only through the instance's third-party client profile. With
 profile (dashboard: *Settings* → *Third-party clients*):
 
 ```sh
-curl -sS -X PATCH https://api.us.pontive.com/mgmt/v1/settings/third-party-clients \
+curl -sS -X PATCH https://api.us.pontive.com/v1/apps/settings \
   -H "Authorization: Bearer $PONTIVE_SECRET_KEY" \
   -H "X-Pontive-Instance-ID: $PONTIVE_INSTANCE_ID" \
   -H "Content-Type: application/json" \

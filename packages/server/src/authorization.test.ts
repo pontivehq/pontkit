@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   AuthorizationError,
+  authzUrlFor,
   createAuthorizationClient,
   DEFAULT_FILTER_THRESHOLD,
   ListingTooLargeError,
@@ -13,6 +14,7 @@ import { resetOidcCaches } from "./oidc";
 import type { Principal } from "./resource-server";
 
 const MGMT = "https://api.us.pontive.com";
+const AUTHZ = "https://authz.us.pontive.com";
 const ISSUER = "https://acme.auth.us.pontive.app";
 
 const user: Principal = {
@@ -49,21 +51,20 @@ class FakeManagement {
   tokenRequests: URLSearchParams[] = [];
   /** The answer for each request; defaults to an allow. */
   answer: (call: Call) => Response = (call) => {
-    if (call.url.includes("/check/batch")) {
-      const items = (call.body?.items as unknown[]) ?? [];
+    if (call.url.endsWith("/evaluations")) {
+      const evaluations = (call.body?.evaluations as unknown[]) ?? [];
+      return Response.json({ evaluations: evaluations.map(() => ({ decision: true, ...this.context(call) })) });
+    }
+    if (call.url.endsWith("/search/resource")) {
       return Response.json({
-        results: items.map(() => ({ allowed: true })),
-        ...(call.body?.token ? { principal: this.echo } : {}),
+        results: [{ type: "doc", id: "res_1", properties: { name: "D1", roles: ["viewer"] } }],
+        page: { next_token: "", count: 1, total: 1 },
       });
     }
-    if (call.url.includes("/accessible-resources")) {
-      return Response.json({
-        data: [{ id: "res_1", resource_type: "doc", name: "D1", roles: ["viewer"] }],
-        pagination: { page: 1, limit: 20, total: 1, total_pages: 1 },
-      });
-    }
-    return Response.json({ allowed: true, ...(call.body?.token ? { principal: this.echo } : {}) });
+    return Response.json({ decision: true, ...this.context(call) });
   };
+  /** A decision's context: the verified principal, for a check by token. */
+  context = (call: Call) => (byToken(call) ? { context: { principal: this.echo } } : {});
   echo: TokenPrincipal = { sub: "usr_u", act: { sub: "agt_g" }, aud: ["https://files"], scope: "files:read", org_id: "org_a" };
 
   fetch: typeof fetch = async (input, init) => {
@@ -86,6 +87,8 @@ class FakeManagement {
   };
 }
 
+const byToken = (call: Call) => (call.body?.subject as { type?: string } | undefined)?.type === "token";
+
 let mgmt: FakeManagement;
 const client = (credential: Parameters<typeof createAuthorizationClient>[0]["credential"] = "sk_test") =>
   createAuthorizationClient({ managementUrl: `${MGMT}/`, issuer: ISSUER, credential, fetch: mgmt.fetch });
@@ -98,33 +101,48 @@ beforeEach(() => {
 const doc = { type: "doc", id: "res_1" };
 
 describe("check", () => {
-  it("checks an undelegated principal by subject", async () => {
+  it("checks an undelegated principal by subject, an AuthZEN evaluation on the authz host", async () => {
     expect(await client().check(user, "doc:write", doc)).toBe(true);
     expect(mgmt.calls).toEqual([
       {
         method: "POST",
-        url: `${MGMT}/mgmt/v1/authz/check`,
+        url: `${AUTHZ}/access/v1/evaluation`,
         auth: "Bearer sk_test",
-        body: { user_id: "usr_u", permission: "doc:write", resource_type: "doc", resource_id: "res_1" },
+        body: { subject: { type: "user", id: "usr_u" }, action: { name: "doc:write" }, resource: { type: "doc", id: "res_1" } },
       },
     ]);
   });
 
   it("checks a service-account conduit as its subject", async () => {
     await client().check(conduit, "doc:write", doc);
-    expect(mgmt.calls[0]!.body).toMatchObject({ user_id: "usr_u" });
-    expect(mgmt.calls[0]!.body).not.toHaveProperty("token");
+    expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "user", id: "usr_u" } });
+  });
+
+  it("checks a service account as itself", async () => {
+    await client().check({ ...user, sub: "svc_s", kind: "service_account" }, "doc:write", doc);
+    expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "service_account", id: "svc_s" } });
   });
 
   it("checks a delegated principal by token and never names the user (S81)", async () => {
     expect(await client().check(delegated, "doc:write", doc)).toBe(true);
     const body = mgmt.calls[0]!.body!;
-    expect(body).toEqual({ token: "delegated-token", permission: "doc:write", resource_type: "doc", resource_id: "res_1" });
-    expect(body).not.toHaveProperty("user_id");
+    expect(body).toEqual({
+      subject: { type: "token", id: "delegated-token" },
+      action: { name: "doc:write" },
+      resource: { type: "doc", id: "res_1" },
+    });
+    expect(JSON.stringify(body)).not.toContain("usr_u");
+  });
+
+  it("asks an explicit authz host, or the management origin when it has no api. label", async () => {
+    await createAuthorizationClient({ managementUrl: MGMT, authzUrl: "https://pdp.example.test/", credential: "sk", fetch: mgmt.fetch }).check(user, "doc:read", doc);
+    await createAuthorizationClient({ managementUrl: "http://localhost:9091", credential: "sk", fetch: mgmt.fetch }).check(user, "doc:read", doc);
+    expect(mgmt.calls.map((c) => c.url)).toEqual(["https://pdp.example.test/access/v1/evaluation", "http://localhost:9091/access/v1/evaluation"]);
+    expect(authzUrlFor("https://api.eu.pontive-dev.com/")).toBe("https://authz.eu.pontive-dev.com");
   });
 
   it("passes the server's denial through", async () => {
-    mgmt.answer = () => Response.json({ allowed: false, principal: mgmt.echo });
+    mgmt.answer = () => Response.json({ decision: false, context: { principal: mgmt.echo } });
     expect(await client().check(delegated, "doc:write", doc)).toBe(false);
   });
 
@@ -191,33 +209,32 @@ describe("checkBatch", () => {
 
   it("sends a delegated batch by token, in chunks of 100, answering in order", async () => {
     mgmt.answer = (call) => {
-      const its = call.body!.items as { resource_id: string }[];
+      const evs = call.body!.evaluations as { resource: { id: string } }[];
       return Response.json({
-        results: its.map((it) => ({ allowed: Number(it.resource_id.slice(4)) % 2 === 0 })),
-        principal: mgmt.echo,
+        evaluations: evs.map((e) => ({ decision: Number(e.resource.id.slice(4)) % 2 === 0, context: { principal: mgmt.echo } })),
       });
     };
     const out = await client().checkBatch(delegated, items(MAX_BATCH_ITEMS + 5));
     expect(out).toHaveLength(105);
     expect(out.slice(0, 4)).toEqual([true, false, true, false]);
     expect(out[104]).toBe(true);
-    expect(mgmt.calls.map((c) => c.url)).toEqual([`${MGMT}/mgmt/v1/authz/check/batch`, `${MGMT}/mgmt/v1/authz/check/batch`]);
-    expect((mgmt.calls[0]!.body!.items as unknown[]).length).toBe(100);
-    expect((mgmt.calls[1]!.body!.items as unknown[]).length).toBe(5);
+    expect(mgmt.calls.map((c) => c.url)).toEqual([`${AUTHZ}/access/v1/evaluations`, `${AUTHZ}/access/v1/evaluations`]);
+    expect((mgmt.calls[0]!.body!.evaluations as unknown[]).length).toBe(100);
+    expect((mgmt.calls[1]!.body!.evaluations as unknown[]).length).toBe(5);
     for (const c of mgmt.calls) {
-      expect(c.body).toHaveProperty("token", "delegated-token");
-      expect(c.body).not.toHaveProperty("user_id");
+      expect(c.body).toHaveProperty("subject", { type: "token", id: "delegated-token" });
     }
   });
 
-  it("sends an undelegated batch by subject", async () => {
+  it("sends an undelegated batch by subject, every evaluation answered", async () => {
     expect(await client().checkBatch(user, items(2))).toEqual([true, true]);
     expect(mgmt.calls[0]!.body).toEqual({
-      user_id: "usr_u",
-      items: [
-        { permission: "doc:read", resource_type: "doc", resource_id: "res_0" },
-        { permission: "doc:read", resource_type: "doc", resource_id: "res_1" },
+      subject: { type: "user", id: "usr_u" },
+      evaluations: [
+        { action: { name: "doc:read" }, resource: { type: "doc", id: "res_0" } },
+        { action: { name: "doc:read" }, resource: { type: "doc", id: "res_1" } },
       ],
+      options: { evaluations_semantic: "execute_all" },
     });
   });
 
@@ -231,31 +248,35 @@ describe("checkBatch", () => {
   });
 
   it("refuses an answer that does not cover every item", async () => {
-    mgmt.answer = () => Response.json({ results: [{ allowed: true }] });
+    mgmt.answer = () => Response.json({ evaluations: [{ decision: true }] });
     await expect(client().checkBatch(user, items(2))).rejects.toBeInstanceOf(AuthorizationError);
   });
 });
 
 describe("listAccessible", () => {
-  it("lists a delegated principal's reach by token, in a POST body, never in the URL", async () => {
-    const page = await client().listAccessible(delegated, { resourceType: "doc", permission: "doc:read", page: 2, limit: 10 });
-    expect(page.data.map((r) => r.id)).toEqual(["res_1"]);
-    expect(page.pagination?.total).toBe(1);
+  it("lists a delegated principal's reach by token, an AuthZEN resource search, never in the URL", async () => {
+    const page = await client().listAccessible(delegated, { resourceType: "doc", permission: "doc:read", pageToken: "2", limit: 10 });
+    expect(page.data).toEqual([{ id: "res_1", resource_type: "doc", name: "D1", roles: ["viewer"] }]);
+    expect(page.total).toBe(1);
+    expect(page.nextPageToken).toBeUndefined();
 
     const call = mgmt.calls[0]!;
     expect(call.method).toBe("POST");
-    expect(call.url).toBe(`${MGMT}/mgmt/v1/authz/accessible-resources`);
+    expect(call.url).toBe(`${AUTHZ}/access/v1/search/resource`);
     expect(call.url).not.toContain("delegated-token");
-    expect(call.body).toEqual({ token: "delegated-token", resource_type: "doc", permission: "doc:read", page: 2, limit: 10 });
+    expect(call.body).toEqual({
+      subject: { type: "token", id: "delegated-token" },
+      action: { name: "doc:read" },
+      resource: { type: "doc" },
+      page: { token: "2", limit: 10 },
+    });
   });
 
-  it("lists an undelegated principal by subject", async () => {
-    await client().listAccessible(user, { resourceType: "doc", organizationId: "org_a" });
-    const params = new URL(mgmt.calls[0]!.url).searchParams;
-    expect(params.get("principal")).toBe("usr_u");
-    expect(params.get("organization_id")).toBe("org_a");
-    expect(params.has("token")).toBe(false);
-    expect(mgmt.calls[0]!.method).toBe("GET");
+  it("lists an undelegated principal by subject, its organization in context", async () => {
+    mgmt.answer = () => Response.json({ results: [{ type: "doc", id: "res_1", properties: {} }], page: { next_token: "2", count: 1, total: 30 } });
+    const page = await client().listAccessible(user, { resourceType: "doc", organizationId: "org_a" });
+    expect(mgmt.calls[0]!.body).toEqual({ subject: { type: "user", id: "usr_u" }, resource: { type: "doc" }, context: { organization_id: "org_a" } });
+    expect(page).toEqual({ data: [{ id: "res_1", resource_type: "doc", name: "", roles: [] }], nextPageToken: "2", total: 30 });
   });
 
   it("needs a permission for a delegated principal, before asking", async () => {
@@ -287,27 +308,28 @@ describe("filterAccessible", () => {
   // Allows even-numbered res_N ids, by batch; lists them, by page.
   const even = (id: string) => Number(id.slice(4)) % 2 === 0;
   const answerEven = (reach: string[], pageSize?: number) => (call: Call) => {
-    if (call.url.includes("/check/batch")) {
-      const its = call.body!.items as { resource_id: string }[];
-      return Response.json({
-        results: its.map((it) => ({ allowed: even(it.resource_id) })),
-        ...(call.body?.token ? { principal: { ...mgmt.echo, scope: "files:read files:write" } } : {}),
-      });
+    if (call.url.endsWith("/evaluations")) {
+      const evs = call.body!.evaluations as { resource: { id: string } }[];
+      const context = byToken(call) ? { context: { principal: { ...mgmt.echo, scope: "files:read files:write" } } } : {};
+      return Response.json({ evaluations: evs.map((e) => ({ decision: even(e.resource.id), ...context })) });
     }
-    const q = call.body ?? Object.fromEntries(new URL(call.url).searchParams);
-    const page = Number(q.page ?? 1);
-    const limit = pageSize ?? Number(q.limit ?? 20);
+    const q = (call.body!.page ?? {}) as { token?: string; limit?: number };
+    const page = Number(q.token ?? 1);
+    const limit = pageSize ?? q.limit ?? 20;
     const rows: AccessibleResource[] = reach
       .slice((page - 1) * limit, page * limit)
       .map((id) => ({ id, resource_type: "doc", name: id, roles: ["viewer"] }));
     return Response.json({
-      data: rows,
-      pagination: { page, limit, total: reach.length, total_pages: Math.ceil(reach.length / limit) },
+      results: rows.map(({ id, resource_type, ...properties }) => ({ type: resource_type, id, properties })),
+      page: { next_token: page * limit < reach.length ? String(page + 1) : "", count: rows.length, total: reach.length },
     });
   };
   const ids = (n: number, from = 0) => Array.from({ length: n }, (_, i) => `res_${from + i}`);
-  const batchCalls = () => mgmt.calls.filter((c) => c.url.includes("/check/batch"));
-  const listCalls = () => mgmt.calls.filter((c) => c.url.includes("/accessible-resources"));
+  const batchCalls = () => mgmt.calls.filter((c) => c.url.endsWith("/evaluations"));
+  const listCalls = () => mgmt.calls.filter((c) => c.url.endsWith("/search/resource"));
+  // A search answer with no page: the listing ends at the first short or empty page.
+  const results = (list: string[], extra: Record<string, unknown> = {}) =>
+    Response.json({ results: list.map((id) => ({ type: "doc", id, properties: { name: id, roles: [], ...extra } })) });
 
   it("defaults its threshold to one batch request", () => {
     expect(DEFAULT_FILTER_THRESHOLD).toBe(MAX_BATCH_ITEMS);
@@ -326,13 +348,8 @@ describe("filterAccessible", () => {
     expect(batchCalls()).toHaveLength(1);
     const body = batchCalls()[0]!.body!;
     // Each distinct id is asked about once.
-    expect((body.items as { resource_id: string }[]).map((i) => i.resource_id)).toEqual(["res_2", "res_1", "res_4"]);
-    if (who.isDelegated) {
-      expect(body).toHaveProperty("token", "delegated-token");
-      expect(body).not.toHaveProperty("user_id");
-    } else {
-      expect(body).toHaveProperty("user_id", "usr_u");
-    }
+    expect((body.evaluations as { resource: { id: string } }[]).map((e) => e.resource.id)).toEqual(["res_2", "res_1", "res_4"]);
+    expect(body).toHaveProperty("subject", who.isDelegated ? { type: "token", id: "delegated-token" } : { type: "user", id: "usr_u" });
   });
 
   it("asks nothing for no items, or none with an id", async () => {
@@ -346,7 +363,7 @@ describe("filterAccessible", () => {
     const items = ids(250).map((id) => chunk(id));
     const out = await client().filterAccessible(delegated, items, byDoc, { ...opts, threshold: Infinity });
     expect(out).toHaveLength(125);
-    expect(batchCalls().map((c) => (c.body!.items as unknown[]).length)).toEqual([100, 100, 50]);
+    expect(batchCalls().map((c) => (c.body!.evaluations as unknown[]).length)).toEqual([100, 100, 50]);
     expect(listCalls()).toEqual([]);
   });
 
@@ -363,42 +380,29 @@ describe("filterAccessible", () => {
 
     expect(batchCalls()).toEqual([]);
     expect(listCalls()).toHaveLength(3);
-    const pages = listCalls().map((c) => (who.isDelegated ? c.body! : Object.fromEntries(new URL(c.url).searchParams)));
-    expect(pages.map((p) => String(p.page))).toEqual(["1", "2", "3"]);
-    for (const p of pages) {
-      expect(String(p.limit)).toBe("100");
-      expect(p.permission).toBe("doc:read");
-      expect(p.resource_type).toBe("doc");
-    }
-    if (who.isDelegated) {
-      for (const c of listCalls()) {
-        expect(c.method).toBe("POST");
-        expect(c.body).toHaveProperty("token", "delegated-token");
-      }
-    } else {
-      for (const c of listCalls()) expect(new URL(c.url).searchParams.get("principal")).toBe("usr_u");
+    const bodies = listCalls().map((c) => c.body!);
+    expect(bodies.map((b) => (b.page as { token?: string }).token)).toEqual([undefined, "2", "3"]);
+    for (const b of bodies) {
+      expect((b.page as { limit: number }).limit).toBe(100);
+      expect(b.action).toEqual({ name: "doc:read" });
+      expect(b.resource).toEqual({ type: "doc" });
+      expect(b.subject).toEqual(who.isDelegated ? { type: "token", id: "delegated-token" } : { type: "user", id: "usr_u" });
     }
   });
 
-  it("pages until a short page when the listing carries no pagination", async () => {
-    const reach = ids(150, 0);
-    mgmt.answer = (call) => {
-      const page = Number(call.body!.page);
-      return Response.json({
-        data: reach.slice((page - 1) * 100, page * 100).map((id) => ({ id, resource_type: "doc", name: id, roles: [] })),
-      });
-    };
+  it("stops when the listing carries no next page token", async () => {
+    mgmt.answer = () => results(ids(150, 0));
     const out = await client().filterAccessible(delegated, ids(10).map((id) => chunk(id)), byDoc, { ...opts, threshold: 0 });
     expect(out).toHaveLength(10);
-    expect(listCalls()).toHaveLength(2);
+    expect(listCalls()).toHaveLength(1);
   });
 
   it("keeps no ancestor listed only via a descendant", async () => {
     mgmt.answer = () =>
       Response.json({
-        data: [
-          { id: "res_1", resource_type: "doc", name: "a", roles: [], via_descendant: true },
-          { id: "res_2", resource_type: "doc", name: "b", roles: ["viewer"] },
+        results: [
+          { type: "doc", id: "res_1", properties: { name: "a", roles: [], via_descendant: true } },
+          { type: "doc", id: "res_2", properties: { name: "b", roles: ["viewer"] } },
         ],
       });
     const out = await client().filterAccessible(user, [chunk("res_1"), chunk("res_2")], byDoc, { ...opts, threshold: 0 });
@@ -416,8 +420,13 @@ describe("filterAccessible", () => {
   });
 
   it("gives up past maxListed when the listing carries no total", async () => {
-    mgmt.answer = (call) =>
-      Response.json({ data: ids(100, Number(call.body!.page) * 100).map((id) => ({ id, resource_type: "doc", name: id, roles: [] })) });
+    mgmt.answer = (call) => {
+      const page = Number((call.body!.page as { token?: string }).token ?? 1);
+      return Response.json({
+        results: ids(100, page * 100).map((id) => ({ type: "doc", id, properties: { name: id, roles: [] } })),
+        page: { next_token: String(page + 1) },
+      });
+    };
     await expect(
       client().filterAccessible(delegated, [chunk("res_1")], byDoc, { ...opts, threshold: 0, maxListed: 250 }),
     ).rejects.toBeInstanceOf(ListingTooLargeError);

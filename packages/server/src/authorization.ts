@@ -3,7 +3,10 @@ import type { Principal } from "./resource-server";
 
 /**
  * Authorization checks against Pontive for a verified principal (pontive-spec
- * 20 C3, G1, OD-21; agent-identity-implementation-plan §9.5).
+ * 20 C3, G1, OD-21; agent-identity-implementation-plan §9.5), asked of the
+ * authz host in the OpenID AuthZEN Authorization API 1.0's shapes
+ * (`POST /access/v1/evaluation`, `/access/v1/evaluations`,
+ * `/access/v1/search/resource`; pontive-spec api-route-review D11, D24).
  *
  * Pass the `Principal` the resource server verified, never an id you took
  * from it. For a delegated principal (an agent acting for a user,
@@ -61,11 +64,13 @@ export interface ListAccessibleParams {
   permission?: string;
   /** Only resources belonging to this organization. */
   organizationId?: string;
-  page?: number;
+  /** The `nextPageToken` of the page before; none for the first page. */
+  pageToken?: string;
+  /** The page's size, 1 to 100. */
   limit?: number;
 }
 
-/** One resource the principal can reach, as the management API lists it. */
+/** One resource the principal can reach: a resource search's result, its properties spread. */
 export interface AccessibleResource {
   object?: string;
   id: string;
@@ -84,16 +89,12 @@ export interface AccessibleResource {
   updated_at?: string;
 }
 
-export interface Pagination {
-  page: number;
-  limit: number;
-  total: number;
-  total_pages: number;
-}
-
 export interface AccessibleResourcePage {
   data: AccessibleResource[];
-  pagination?: Pagination;
+  /** The token of the next page, for `pageToken`; none on the last page. */
+  nextPageToken?: string;
+  /** How many resources the principal reaches in all, when the server says. */
+  total?: number;
 }
 
 /** The principal Pontive verified a token as, echoed by a check by token. */
@@ -125,8 +126,19 @@ export class AuthorizationError extends Error {
 }
 
 export interface AuthorizationClientConfig {
-  /** The management API's origin in the instance's region, e.g. `https://api.us.pontive.com`. */
+  /**
+   * The management API's origin in the instance's region, e.g.
+   * `https://api.us.pontive.com`: the audience a client-credentials exchange
+   * asks a management token for, and where the authz host is derived from.
+   */
   managementUrl: string;
+  /**
+   * The authz host, AuthZEN's decision point (`https://authz.us.pontive.com`).
+   * Defaults to `managementUrl` with its leading `api.` label replaced by
+   * `authz.`, or `managementUrl` itself when it has none (a local
+   * management API serves `/access/v1` too).
+   */
+  authzUrl?: string;
   /**
    * A credential holding `sys:authz:check` in the instance: a secret key or
    * management token, a function returning one, or a service account's client
@@ -142,7 +154,7 @@ export interface AuthorizationClientConfig {
 export interface AuthorizationClient {
   /** Whether the principal holds `permission` on `resource`. */
   check(principal: Principal, permission: string, resource: ResourceRef, options?: CheckOptions): Promise<boolean>;
-  /** One answer per item, in order. Sent 100 items per request; each item counts as one check. */
+  /** One answer per item, in order. Sent 100 evaluations per request; each item counts as one check. */
   checkBatch(principal: Principal, items: CheckItem[], options?: CheckOptions): Promise<boolean[]>;
   /**
    * The resources of one type the principal can reach, a page at a time. A
@@ -206,7 +218,7 @@ export class ListingTooLargeError extends Error {
   }
 }
 
-/** The batch check's most items per request. */
+/** The most evaluations per AuthZEN evaluations request. */
 export const MAX_BATCH_ITEMS = 100;
 
 /**
@@ -235,18 +247,47 @@ const hasScopes = (granted: Iterable<string>, required: string[] | undefined): b
 // The scopes a check's answer is held to: for a check by token, those of the
 // principal Pontive verified and echoed (the verified token's own when the
 // answer echoes none); otherwise the verified token's.
-const grantedScopes = (principal: Principal, echoed: TokenPrincipal | undefined): string[] =>
-  principal.isDelegated && echoed ? (echoed.scope ?? "").split(" ").filter(Boolean) : principal.scopes;
+const grantedScopes = (principal: Principal, verified: TokenPrincipal | undefined): string[] =>
+  principal.isDelegated && verified ? (verified.scope ?? "").split(" ").filter(Boolean) : principal.scopes;
 
-const wireItem = (item: CheckItem) => ({
-  permission: item.permission,
-  resource_type: item.resource.type,
-  resource_id: item.resource.id,
+/**
+ * The authz host for a management API origin: its leading `api.` label
+ * replaced by `authz.` (`https://api.us.pontive.com` →
+ * `https://authz.us.pontive.com`, api-route-review D11), or the origin itself
+ * when it has none.
+ */
+export function authzUrlFor(managementUrl: string): string {
+  const base = trimSlash(managementUrl.trim());
+  try {
+    const url = new URL(base);
+    if (!url.hostname.startsWith("api.")) return base;
+    url.hostname = `authz.${url.hostname.slice("api.".length)}`;
+    return trimSlash(url.toString());
+  } catch {
+    return base;
+  }
+}
+
+// An evaluation's action and resource, AuthZEN's shapes.
+const evaluation = (item: CheckItem) => ({
+  action: { name: item.permission },
+  resource: { type: item.resource.type, id: item.resource.id },
 });
+
+// The principal a decision's context echoes for a check by token.
+const echoed = (context: unknown): TokenPrincipal | undefined => {
+  const principal = context && typeof context === "object" ? (context as { principal?: unknown }).principal : undefined;
+  return principal && typeof principal === "object" ? (principal as TokenPrincipal) : undefined;
+};
+
+interface Decision {
+  decision?: boolean;
+  context?: Record<string, unknown>;
+}
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 
-// A refusal's code and message. The management API answers
+// A refusal's code and message. The authz host answers
 // `{ error: { code, message, … } }`; an OAuth-style `{ error, error_description }`
 // and a flat `{ code, message }` are read too.
 async function refusal(res: Response): Promise<{ code?: string; message?: string }> {
@@ -268,7 +309,7 @@ async function refusal(res: Response): Promise<{ code?: string; message?: string
 export function createAuthorizationClient(config: AuthorizationClientConfig): AuthorizationClient {
   if (!config.managementUrl) throw new Error("authorization client: managementUrl is required");
   const fetchImpl = config.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
-  const base = `${trimSlash(config.managementUrl)}/mgmt/v1/authz`;
+  const base = `${config.authzUrl ? trimSlash(config.authzUrl) : authzUrlFor(config.managementUrl)}/access/v1`;
   const credentialToken = managementTokenSource({
     credential: config.credential,
     managementUrl: config.managementUrl,
@@ -276,14 +317,13 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     fetch: fetchImpl,
   });
 
-  const request = async <T>(url: string, body?: unknown): Promise<T> => {
-    const headers: Record<string, string> = { authorization: `Bearer ${await credentialToken()}`, accept: "application/json" };
-    if (body !== undefined) headers["content-type"] = "application/json";
-
+  // Every AuthZEN call is a POST with a JSON body, so a token never goes in a
+  // URL, where proxies and access logs keep it.
+  const request = async <T>(url: string, body: unknown): Promise<T> => {
     const res = await fetchImpl(url, {
-      method: body === undefined ? "GET" : "POST",
-      headers,
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      method: "POST",
+      headers: { authorization: `Bearer ${await credentialToken()}`, accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const { code, message } = await refusal(res);
@@ -292,33 +332,34 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     return (await res.json()) as T;
   };
 
-  // The principal part of a request: the token for a delegated principal,
-  // which Pontive evaluates as the (user, agent) pair; the subject otherwise.
-  const who = (principal: Principal): { token: string } | { user_id: string } =>
-    principal.isDelegated ? { token: principal.token } : { user_id: principal.sub };
+  // The AuthZEN subject: the token for a delegated principal, which Pontive
+  // evaluates as the (user, agent) pair (subject type `token`, Pontive's
+  // extension); the principal by its kind and id otherwise.
+  const subject = (principal: Principal): { type: string; id: string } =>
+    principal.isDelegated ? { type: "token", id: principal.token } : { type: principal.kind, id: principal.sub };
 
   const check: AuthorizationClient["check"] = async (principal, permission, resource, options) => {
-    const res = await request<{ allowed?: boolean; principal?: TokenPrincipal }>(`${base}/check`, {
-      ...who(principal),
-      ...wireItem({ permission, resource }),
+    const res = await request<Decision>(`${base}/evaluation`, {
+      subject: subject(principal),
+      ...evaluation({ permission, resource }),
     });
-    return res.allowed === true && hasScopes(grantedScopes(principal, res.principal), options?.scopes);
+    return res.decision === true && hasScopes(grantedScopes(principal, echoed(res.context)), options?.scopes);
   };
 
   const checkBatch: AuthorizationClient["checkBatch"] = async (principal, items, options) => {
     const out: boolean[] = [];
     for (let i = 0; i < items.length; i += MAX_BATCH_ITEMS) {
       const chunk = items.slice(i, i + MAX_BATCH_ITEMS);
-      const res = await request<{ results?: { allowed?: boolean }[]; principal?: TokenPrincipal }>(`${base}/check/batch`, {
-        ...who(principal),
-        items: chunk.map(wireItem),
+      const res = await request<{ evaluations?: Decision[] }>(`${base}/evaluations`, {
+        subject: subject(principal),
+        evaluations: chunk.map(evaluation),
+        options: { evaluations_semantic: "execute_all" },
       });
-      const results = res.results ?? [];
+      const results = res.evaluations ?? [];
       if (results.length !== chunk.length) {
-        throw new AuthorizationError(502, undefined, `batch check answered ${results.length} of ${chunk.length} items`);
+        throw new AuthorizationError(502, undefined, `evaluations answered ${results.length} of ${chunk.length} items`);
       }
-      const scoped = hasScopes(grantedScopes(principal, res.principal), options?.scopes);
-      for (const r of results) out.push(scoped && r.allowed === true);
+      for (const r of results) out.push(r.decision === true && hasScopes(grantedScopes(principal, echoed(r.context)), options?.scopes));
     }
     return out;
   };
@@ -333,29 +374,29 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     // Without the API's scopes the token reaches nothing here: ask nothing.
     if (!hasScopes(principal.scopes, options?.scopes)) return { data: [] };
 
-    const filters = {
-      resource_type: params.resourceType,
-      ...(params.permission ? { permission: params.permission } : {}),
-      ...(params.organizationId ? { organization_id: params.organizationId } : {}),
-      ...(params.page !== undefined ? { page: params.page } : {}),
+    const page = {
+      ...(params.pageToken ? { token: params.pageToken } : {}),
       ...(params.limit !== undefined ? { limit: params.limit } : {}),
     };
+    const res = await request<{
+      results?: { type?: string; id?: string; properties?: Record<string, unknown> }[];
+      page?: { next_token?: string; total?: number };
+    }>(`${base}/search/resource`, {
+      subject: subject(principal),
+      ...(params.permission ? { action: { name: params.permission } } : {}),
+      resource: { type: params.resourceType },
+      ...(params.organizationId ? { context: { organization_id: params.organizationId } } : {}),
+      ...(Object.keys(page).length ? { page } : {}),
+    });
 
-    // A token never goes in a URL, where proxies and access logs keep it: a
-    // delegated listing is a POST with the token in its body. A listing by
-    // subject stays a GET.
-    let res: AccessibleResourcePage & { principal?: TokenPrincipal };
-    if (principal.isDelegated) {
-      res = await request(`${base}/accessible-resources`, { token: principal.token, ...filters });
-    } else {
-      const query = new URLSearchParams();
-      for (const [key, value] of Object.entries(filters)) query.set(key, String(value));
-      query.set("principal", principal.sub);
-      res = await request(`${base}/accessible-resources?${query.toString()}`);
-    }
-    // A listing echoes no principal; the verified token's own scopes hold it then.
-    if (!hasScopes(grantedScopes(principal, res.principal), options?.scopes)) return { data: [] };
-    return { data: res.data ?? [], ...(res.pagination ? { pagination: res.pagination } : {}) };
+    const data = (res.results ?? [])
+      .filter((r) => typeof r.id === "string" && r.id)
+      .map((r) => ({ roles: [], name: "", ...r.properties, id: r.id!, resource_type: r.type ?? params.resourceType }) as AccessibleResource);
+    return {
+      data,
+      ...(res.page?.next_token ? { nextPageToken: res.page.next_token } : {}),
+      ...(typeof res.page?.total === "number" ? { total: res.page.total } : {}),
+    };
   };
 
   const filterAccessible: AuthorizationClient["filterAccessible"] = async (principal, items, idOf, options) => {
@@ -380,16 +421,16 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     } else {
       const params = { resourceType: options.resourceType, permission: options.permission, limit: LIST_PAGE_SIZE };
       let listed = 0;
-      for (let page = 1; ; page++) {
-        const res = await listAccessible(principal, { ...params, page }, scoped);
-        if (res.pagination && res.pagination.total > maxListed) throw new ListingTooLargeError(options.resourceType, maxListed);
+      let pageToken: string | undefined;
+      do {
+        const res = await listAccessible(principal, { ...params, ...(pageToken ? { pageToken } : {}) }, scoped);
+        if (res.total !== undefined && res.total > maxListed) throw new ListingTooLargeError(options.resourceType, maxListed);
         listed += res.data.length;
         if (listed > maxListed) throw new ListingTooLargeError(options.resourceType, maxListed);
         // An ancestor listed only because something below it is reachable grants nothing.
         for (const r of res.data) if (!r.via_descendant) allowed.add(r.id);
-        const last = res.pagination ? page >= res.pagination.total_pages : res.data.length < LIST_PAGE_SIZE;
-        if (last || !res.data.length) break;
-      }
+        pageToken = res.data.length ? res.nextPageToken : undefined;
+      } while (pageToken);
     }
 
     return items.filter((item) => {

@@ -37,7 +37,7 @@ export const rs = createResourceServer({
 | --- | --- |
 | `issuer` | Your auth domain. A list when the instance has a custom auth domain beside its default one: a token from any is accepted, and each is listed in the metadata. |
 | `resource` | The API's identifier. Tokens must carry it in `aud`; it is also the metadata's `resource`, so the two cannot differ. |
-| `scopes` | The API's scopes, for `scopes_supported`: keys, or the scopes as the dashboard and `GET /mgmt/v1/apis/{api_id}` give them (`{ key, description, tools, … }`), whose `tools` say which MCP tools each scope allows ([per tool](#per-tool-scopes)). A verified token carrying a scope not listed here is logged once, so configuration drift shows. |
+| `scopes` | The API's scopes, for `scopes_supported`: keys, or the scopes as the dashboard and `GET /v1/apis/{api_id}` give them (`{ key, description, tools, … }`), whose `tools` say which MCP tools each scope allows ([per tool](#per-tool-scopes)). A verified token carrying a scope not listed here is logged once, so configuration drift shows. |
 | `unlistedTools` | `"deny"` (default) or `"allow"`: what `requireTool` does with a tool no scope lists ([per tool](#per-tool-scopes)). |
 | `resourceName`, `resourceDocumentation`, `logoUri` | The metadata's display fields. |
 | `metadata.fetch` | `{ apiId, credential, managementUrl }`: read the metadata from Pontive instead (below). |
@@ -162,7 +162,7 @@ the tools it allows. A tool may sit in more than one scope; a token holding
 **any** scope that lists a tool may call it (pontive-spec 44 §12).
 
 **Where the map comes from.** Give the resource server the scopes with their
-tools, as the dashboard shows them or `GET /mgmt/v1/apis/{api_id}` returns
+tools, as the dashboard shows them or `GET /v1/apis/{api_id}` returns
 them, so the check needs no credential and no network call:
 
 ```ts
@@ -178,7 +178,7 @@ export const rs = createResourceServer({
 
 With [`metadata.fetch`](#metadata-kept-in-the-dashboard) and no tools in
 `scopes`, the map is read from the API in Pontive instead
-(`GET /mgmt/v1/apis/{api_id}`, the same credential, `sys:api:read`) on the
+(`GET /v1/apis/{api_id}`, the same credential, `sys:api:read`) on the
 first tool call, and cached for five minutes like the metadata. A failed
 refresh keeps the last map.
 
