@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.15.2](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.15.1...pontkit-react-v1.15.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **react:** depend on @pontive/oidc-client ^1.9.0, the first release with the /v1/frontend flow routes and getMeToken ([935afec](https://github.com/revotech-group/pontkit/commit/935afec269ebdb7e8eab10cd7eec5b6e7999e624))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.15.1 to ^1.15.2
+
 ## [1.15.1](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.15.0...pontkit-react-v1.15.1) (2026-11-30)
 
 

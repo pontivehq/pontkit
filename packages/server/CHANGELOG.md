@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.2](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.1...pontkit-server-v1.15.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **server:** managementUrl is read as the management API's origin — a /v1, /mgmt or /mgmt/v1 suffix is dropped once, so the token audience stays {origin}/mgmt, the API routes {origin}/v1/… and the derived authz host its bare origin ([b6f7f66](https://github.com/revotech-group/pontkit/commit/b6f7f669df487a0acc073aee753e09ddea94be5a))
+
 ## [1.15.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.0...pontkit-server-v1.15.1) (2026-11-30)
 
 
