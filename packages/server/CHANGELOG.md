@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.3](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.2...pontkit-server-v1.15.3) (2026-11-30)
+
+
+### Miscellaneous Chores
+
+* **pontkit-server:** Synchronize pontkit versions
+
 ## [1.15.2](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.1...pontkit-server-v1.15.2) (2026-11-30)
 
 

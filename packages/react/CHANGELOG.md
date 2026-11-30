@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.15.3](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.15.2...pontkit-react-v1.15.3) (2026-11-30)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/pontkit-core 1.67.0 in every package — the account client draws the me token for every /v1/me call ([2598450](https://github.com/revotech-group/pontkit/commit/25984509d32f78cc408a446ac399cb5634bb3a7b))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.15.2 to ^1.15.3
+
 ## [1.15.2](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.15.1...pontkit-react-v1.15.2) (2026-11-30)
 
 
