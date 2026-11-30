@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.13.0...pontkit-loader-v1.14.0) (2026-11-30)
+
+
+### Features
+
+* **loader:** the build-time release is PONTKIT_CORE_VERSION and runtime-config's field is pontkit_version — core-elements was a leftover name for @pontive/pontkit-core (api-route-review D26) ([7d276ab](https://github.com/revotech-group/pontkit/commit/7d276ab6de80739ff87383f71450d9bd62570a81))
+
 ## [1.13.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.12.0...pontkit-loader-v1.13.0) (2026-11-29)
 
 
