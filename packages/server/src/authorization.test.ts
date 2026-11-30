@@ -141,6 +141,23 @@ describe("check", () => {
     expect(authzUrlFor("https://api.eu.pontive-dev.com/")).toBe("https://authz.eu.pontive-dev.com");
   });
 
+  it("reads managementUrl with a /v1, /mgmt or /mgmt/v1 suffix as the bare origin", async () => {
+    for (const suffix of ["/v1", "/v1/", "/mgmt", "/mgmt/v1"]) {
+      await createAuthorizationClient({
+        managementUrl: `${MGMT}${suffix}`,
+        issuer: ISSUER,
+        credential: { clientId: "svc_1", clientSecret: "s" },
+        fetch: mgmt.fetch,
+      }).check(user, "doc:read", doc);
+    }
+    expect(mgmt.calls.map((c) => c.url)).toEqual(Array(4).fill(`${AUTHZ}/access/v1/evaluation`));
+    expect(mgmt.tokenRequests.map((r) => r.get("resource"))).toEqual(Array(4).fill(`${MGMT}/mgmt`));
+    expect(authzUrlFor(`${MGMT}/v1`)).toBe(AUTHZ);
+    expect(authzUrlFor("https://API.us.pontive.com/mgmt/v1?x=1")).toBe(AUTHZ);
+    expect(authzUrlFor("http://localhost:9091/v1")).toBe("http://localhost:9091");
+    expect(authzUrlFor("https://gw.acme.test/pontive/v1")).toBe("https://gw.acme.test/pontive");
+  });
+
   it("passes the server's denial through", async () => {
     mgmt.answer = () => Response.json({ decision: false, context: { principal: mgmt.echo } });
     expect(await client().check(delegated, "doc:write", doc)).toBe(false);

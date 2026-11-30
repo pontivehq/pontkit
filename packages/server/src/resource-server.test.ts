@@ -446,6 +446,19 @@ describe("protected resource metadata", () => {
     expect(net.metadataAuth).toHaveLength(1);
   });
 
+  it("reads managementUrl with a /v1, /mgmt or /mgmt/v1 suffix as the bare origin", async () => {
+    for (const suffix of ["/v1", "/mgmt/", "/mgmt/v1"]) {
+      net.tokenRequests = [];
+      net.metadataAuth = [];
+      const rs = server({
+        metadata: { fetch: { apiId: "api_1", managementUrl: `${MGMT}${suffix}`, credential: { clientId: "svc_1", clientSecret: "s" } } },
+      });
+      await rs.metadata();
+      expect(net.tokenRequests[0]!.get("resource")).toBe(`${MGMT}/mgmt`);
+      expect(net.metadataAuth).toEqual(["Bearer mgmt-token"]);
+    }
+  });
+
   it("accepts a token getter as the credential", async () => {
     const rs = server({ metadata: { fetch: { apiId: "api_1", managementUrl: MGMT, credential: async () => "given" } } });
     await rs.metadata();
@@ -750,6 +763,12 @@ describe("tool scopes", () => {
       expect(await rs.scopesForTool("read_file")).toEqual(["tool:read_file"]);
       await rs.authorizeTool(await rs.verifyToken(await token({ scope: "tool:read_file" })), "read_file");
 
+      expect(net.apiAuth).toEqual(["Bearer mgmt-key"]);
+    });
+
+    it("reads the API from the bare origin when managementUrl carries /v1", async () => {
+      const rs = fetchServer({ metadata: { fetch: { apiId: "api_1", credential: "mgmt-key", managementUrl: `${MGMT}/v1/` } } });
+      expect(await rs.scopesForTool("read_file")).toEqual(["tool:read_file"]);
       expect(net.apiAuth).toEqual(["Bearer mgmt-key"]);
     });
 

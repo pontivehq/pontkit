@@ -7,7 +7,7 @@ import {
   type JWTVerifyGetKey,
 } from "jose";
 
-import { managementTokenSource, type ManagementCredential } from "./management-credential";
+import { managementBase, managementTokenSource, type ManagementCredential } from "./management-credential";
 import { discover } from "./oidc";
 
 /**
@@ -188,7 +188,10 @@ export interface ResourceServerConfig {
       apiId: string;
       /** A credential the management API accepts for `GET /v1/apis/{api_id}/resource-metadata`. */
       credential: MetadataCredential;
-      /** The management API's origin in the instance's region, e.g. `https://api.us.pontive.com`. */
+      /**
+       * The management API's origin in the instance's region, e.g. `https://api.us.pontive.com`.
+       * A `/v1`, `/mgmt` or `/mgmt/v1` suffix is dropped (`managementBase`).
+       */
       managementUrl: string;
     };
   };
@@ -486,7 +489,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
 
   const fetchMetadata = async (): Promise<ProtectedResourceMetadata> => {
     const { apiId, managementUrl } = config.metadata!.fetch;
-    const url = `${trimSlash(managementUrl)}/v1/apis/${encodeURIComponent(apiId)}/resource-metadata`;
+    const url = `${managementBase(managementUrl)}/v1/apis/${encodeURIComponent(apiId)}/resource-metadata`;
     const res = await fetchImpl(url, { headers: { authorization: `Bearer ${await credentialToken()}` } });
     if (!res.ok) throw new Error(`resource metadata fetch failed: ${res.status}`);
 
@@ -530,7 +533,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
 
   const fetchToolMap = async (): Promise<Map<string, string[]>> => {
     const { apiId, managementUrl } = config.metadata!.fetch;
-    const url = `${trimSlash(managementUrl)}/v1/apis/${encodeURIComponent(apiId)}`;
+    const url = `${managementBase(managementUrl)}/v1/apis/${encodeURIComponent(apiId)}`;
     const res = await fetchImpl(url, { headers: { authorization: `Bearer ${await credentialToken()}` } });
     if (!res.ok) throw new Error(`api fetch failed: ${res.status}`);
 

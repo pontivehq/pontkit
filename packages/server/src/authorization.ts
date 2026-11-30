@@ -1,4 +1,4 @@
-import { managementTokenSource, type ManagementCredential } from "./management-credential";
+import { managementBase, managementTokenSource, type ManagementCredential } from "./management-credential";
 import type { Principal } from "./resource-server";
 
 /**
@@ -129,7 +129,8 @@ export interface AuthorizationClientConfig {
   /**
    * The management API's origin in the instance's region, e.g.
    * `https://api.us.pontive.com`: the audience a client-credentials exchange
-   * asks a management token for, and where the authz host is derived from.
+   * asks a management token for (`{origin}/mgmt`), and where the authz host is
+   * derived from. A `/v1`, `/mgmt` or `/mgmt/v1` suffix is dropped.
    */
   managementUrl: string;
   /**
@@ -251,18 +252,20 @@ const grantedScopes = (principal: Principal, verified: TokenPrincipal | undefine
   principal.isDelegated && verified ? (verified.scope ?? "").split(" ").filter(Boolean) : principal.scopes;
 
 /**
- * The authz host for a management API origin: its leading `api.` label
- * replaced by `authz.` (`https://api.us.pontive.com` →
- * `https://authz.us.pontive.com`, api-route-review D11), or the origin itself
- * when it has none.
+ * The authz host for a management API origin (api-route-review D11): the
+ * management API's base (`managementBase`, so a `/v1`, `/mgmt` or `/mgmt/v1`
+ * suffix is dropped) with its leading `api.` label replaced by `authz.`
+ * (`https://api.us.pontive.com/v1` → `https://authz.us.pontive.com`), or that
+ * base itself when it has none (a local management API serves `/access/v1`
+ * too).
  */
 export function authzUrlFor(managementUrl: string): string {
-  const base = trimSlash(managementUrl.trim());
+  const base = managementBase(managementUrl);
   try {
     const url = new URL(base);
-    if (!url.hostname.startsWith("api.")) return base;
+    if (!url.hostname.toLowerCase().startsWith("api.")) return base;
     url.hostname = `authz.${url.hostname.slice("api.".length)}`;
-    return trimSlash(url.toString());
+    return trimSlash(`${url.origin}${url.pathname}`);
   } catch {
     return base;
   }
