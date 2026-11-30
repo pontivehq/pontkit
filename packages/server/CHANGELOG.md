@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.14.0...pontkit-server-v1.15.0) (2026-11-30)
+
+
+### Features
+
+* **server:** authorization checks speak AuthZEN on the authz host — evaluation, evaluations and resource search — and the API metadata is read from /v1/apis (pontive-spec api-route-review D11, D12, D24) ([ae40fd1](https://github.com/revotech-group/pontkit/commit/ae40fd1b15a8fc6e4032883fef9aa011e4bef0e4))
+
 ## [1.14.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.13.0...pontkit-server-v1.14.0) (2026-11-30)
 
 

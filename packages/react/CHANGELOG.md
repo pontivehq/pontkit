@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.15.0](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.14.0...pontkit-react-v1.15.0) (2026-11-30)
+
+
+### Features
+
+* **loader:** the auth proxy forwards /v1/frontend, /v1/me and /oauth2, and the release is read from /v1/frontend/runtime-config (pontive-spec api-route-review D31, D32, D35) ([c0927ae](https://github.com/revotech-group/pontkit/commit/c0927aed4cc8c9473e90e930579a04752164b635))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.14.0 to ^1.15.0
+
 ## [1.14.0](https://github.com/revotech-group/pontkit/compare/pontkit-react-v1.13.0...pontkit-react-v1.14.0) (2026-11-30)
 
 
