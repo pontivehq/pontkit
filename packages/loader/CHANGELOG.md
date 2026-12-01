@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.4](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.15.3...pontkit-loader-v1.15.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/pontkit-core 1.75.0 in every package — checkout sends the chosen package as package, an id or a key ([7eedc49](https://github.com/revotech-group/pontkit/commit/7eedc49438ef8561d242a55930fa1f248504d764))
+
 ## [1.15.3](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.15.2...pontkit-loader-v1.15.3) (2026-11-30)
 
 
