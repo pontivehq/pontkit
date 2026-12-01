@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.15.4](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.15.3...pontkit-vue-v1.15.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/pontkit-core 1.75.0 in every package — checkout sends the chosen package as package, an id or a key ([7eedc49](https://github.com/revotech-group/pontkit/commit/7eedc49438ef8561d242a55930fa1f248504d764))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.15.3 to ^1.15.4
+
 ## [1.15.3](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.15.2...pontkit-vue-v1.15.3) (2026-11-30)
 
 
