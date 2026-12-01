@@ -15,9 +15,9 @@ export type ManagementCredential =
  * The management API's base for a configured `managementUrl`: its origin and
  * any gateway path, without a trailing slash and without a `/v1`, `/mgmt` or
  * `/mgmt/v1` suffix (as pontkit-core and oidc-client read `apiBaseUrl`). The
- * routes (`{base}/v1/…`, api-route-review D12) and the audience
- * (`{base}/mgmt`) are both built on it, so `https://api.us.pontive.com`,
- * `…/v1` and `…/mgmt` configure the same API. Query and fragment are dropped.
+ * routes are built on it (`{base}/v1/…`, api-route-review D12), so
+ * `https://api.us.pontive.com` and `…/v1` configure the same API. Query and
+ * fragment are dropped.
  */
 export function managementBase(managementUrl: string): string {
   const raw = managementUrl.trim();
@@ -32,10 +32,27 @@ export function managementBase(managementUrl: string): string {
 }
 
 /**
+ * The management API's audience for a configured `managementUrl`: its origin,
+ * `https://api.us.pontive.com`, with no path and no trailing slash, whatever
+ * path the URL carries (api-route-review D51; pontive-core's
+ * `directory.ManagementAudience` and oidc-client's `managementAudience()`
+ * derive it the same way). A value that is not an absolute URL is returned
+ * trimmed, so the token request fails visibly.
+ */
+export function managementAudience(managementUrl: string): string {
+  const raw = managementUrl.trim();
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return raw.replace(/\/+$/, "");
+  }
+}
+
+/**
  * A function that returns a management API bearer token for `credential`.
  * Client credentials are exchanged at `issuer` for the management API's
- * audience (`{managementBase(managementUrl)}/mgmt`) and the token is reused until a minute
- * before it expires.
+ * audience (`managementAudience(managementUrl)`) and the token is reused until
+ * a minute before it expires.
  */
 export function managementTokenSource(input: {
   credential: ManagementCredential;
@@ -53,7 +70,7 @@ export function managementTokenSource(input: {
     if (!input.issuer) throw new Error("pontive: client credentials need the issuer to exchange them at");
 
     const res = await clientCredentialsToken({ issuer: input.issuer, ...credential }, input.fetch, {
-      resource: `${managementBase(managementUrl)}/mgmt`,
+      resource: managementAudience(managementUrl),
     });
     cached = { value: res.access_token, until: Date.now() + ((res.expires_in ?? 300) - 60) * 1000 };
     return res.access_token;

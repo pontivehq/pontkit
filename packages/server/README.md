@@ -90,8 +90,8 @@ instance's region's authz host — `POST /access/v1/evaluation`,
 `https://authz.{region}.pontive.com`, derived from `managementUrl` (its
 `api.` label becomes `authz.`), or `authzUrl` when you set it. `managementUrl`
 is read as the management API's origin: a `/v1`, `/mgmt` or `/mgmt/v1` suffix
-is dropped, so the token audience stays `{origin}/mgmt` and the routes
-`{origin}/v1/…`.
+is dropped, so the routes are `{origin}/v1/…`, and the token audience is the
+origin itself, `https://api.us.pontive.com` (route review D51).
 
 ```ts
 import { createAuthorizationClient } from "@pontive/pontkit-server/authorization";

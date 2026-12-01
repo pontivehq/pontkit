@@ -6,6 +6,7 @@ import {
   createAuthorizationClient,
   DEFAULT_FILTER_THRESHOLD,
   ListingTooLargeError,
+  managementAudience,
   MAX_BATCH_ITEMS,
   type AccessibleResource,
   type TokenPrincipal,
@@ -151,7 +152,7 @@ describe("check", () => {
       }).check(user, "doc:read", doc);
     }
     expect(mgmt.calls.map((c) => c.url)).toEqual(Array(4).fill(`${AUTHZ}/access/v1/evaluation`));
-    expect(mgmt.tokenRequests.map((r) => r.get("resource"))).toEqual(Array(4).fill(`${MGMT}/mgmt`));
+    expect(mgmt.tokenRequests.map((r) => r.get("resource"))).toEqual(Array(4).fill(MGMT));
     expect(authzUrlFor(`${MGMT}/v1`)).toBe(AUTHZ);
     expect(authzUrlFor("https://API.us.pontive.com/mgmt/v1?x=1")).toBe(AUTHZ);
     expect(authzUrlFor("http://localhost:9091/v1")).toBe("http://localhost:9091");
@@ -211,7 +212,7 @@ describe("check", () => {
     await c.check(user, "doc:read", doc);
     expect(mgmt.tokenRequests).toHaveLength(1);
     expect(mgmt.tokenRequests[0]!.get("grant_type")).toBe("client_credentials");
-    expect(mgmt.tokenRequests[0]!.get("resource")).toBe(`${MGMT}/mgmt`);
+    expect(mgmt.tokenRequests[0]!.get("resource")).toBe(MGMT);
     expect(mgmt.calls.map((c) => c.auth)).toEqual(["Bearer mgmt-token", "Bearer mgmt-token"]);
   });
 
@@ -493,5 +494,15 @@ describe("filterAccessible", () => {
     await expect(client().filterAccessible(user, [chunk("res_1")], byDoc, { resourceType: "doc", permission: "" })).rejects.toThrow(
       /permission/,
     );
+  });
+});
+
+describe("managementAudience", () => {
+  it("is the management API's origin, with no path and no trailing slash (route review D51)", () => {
+    for (const url of ["https://api.us.pontive.com", "https://api.us.pontive.com/", "https://api.us.pontive.com/v1", "https://API.us.pontive.com/mgmt/v1?x=1#y"]) {
+      expect(managementAudience(url)).toBe("https://api.us.pontive.com");
+    }
+    expect(managementAudience(" http://localhost:9091/v1 ")).toBe("http://localhost:9091");
+    expect(managementAudience("api.us.pontive.com/")).toBe("api.us.pontive.com");
   });
 });

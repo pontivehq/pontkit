@@ -439,7 +439,7 @@ describe("protected resource metadata", () => {
     });
     expect(net.tokenRequests).toHaveLength(1);
     expect(net.tokenRequests[0]!.get("grant_type")).toBe("client_credentials");
-    expect(net.tokenRequests[0]!.get("resource")).toBe(`${MGMT}/mgmt`);
+    expect(net.tokenRequests[0]!.get("resource")).toBe(MGMT);
     expect(net.metadataAuth).toEqual(["Bearer mgmt-token"]);
 
     await rs.metadata();
@@ -454,7 +454,7 @@ describe("protected resource metadata", () => {
         metadata: { fetch: { apiId: "api_1", managementUrl: `${MGMT}${suffix}`, credential: { clientId: "svc_1", clientSecret: "s" } } },
       });
       await rs.metadata();
-      expect(net.tokenRequests[0]!.get("resource")).toBe(`${MGMT}/mgmt`);
+      expect(net.tokenRequests[0]!.get("resource")).toBe(MGMT);
       expect(net.metadataAuth).toEqual(["Bearer mgmt-token"]);
     }
   });

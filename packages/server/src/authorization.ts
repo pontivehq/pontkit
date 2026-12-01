@@ -129,8 +129,9 @@ export interface AuthorizationClientConfig {
   /**
    * The management API's origin in the instance's region, e.g.
    * `https://api.us.pontive.com`: the audience a client-credentials exchange
-   * asks a management token for (`{origin}/mgmt`), and where the authz host is
-   * derived from. A `/v1`, `/mgmt` or `/mgmt/v1` suffix is dropped.
+   * asks a management token for (the origin itself, api-route-review D51), and
+   * where the authz host is derived from. A `/v1`, `/mgmt` or `/mgmt/v1`
+   * suffix is dropped.
    */
   managementUrl: string;
   /**
@@ -445,5 +446,6 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
   return { check, checkBatch, listAccessible, filterAccessible };
 }
 
+export { managementAudience } from "./management-credential";
 export type { ManagementCredential } from "./management-credential";
 export type { DelegatedPrincipal, Principal, PrincipalActor, UndelegatedPrincipal } from "./resource-server";
