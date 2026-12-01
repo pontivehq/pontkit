@@ -1,6 +1,6 @@
 {
   "name": "@pontive/pontkit-loader",
-  "version": "1.15.4",
+  "version": "1.15.5",
   "license": "MIT",
   "description": "Loads @pontive/pontkit-core from the CDN at the release the platform decides.",
   "type": "module",

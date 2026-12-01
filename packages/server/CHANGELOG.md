@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.5](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.4...pontkit-server-v1.15.5) (2026-12-01)
+
+
+### Bug Fixes
+
+* **server:** a management token is requested for the management API's origin, route review D51 ([97613f7](https://github.com/revotech-group/pontkit/commit/97613f70dd9e10d417f8b5b3a302d6c68a3d4471))
+
 ## [1.15.4](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.3...pontkit-server-v1.15.4) (2026-12-01)
 
 
