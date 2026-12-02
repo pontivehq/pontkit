@@ -73,6 +73,20 @@ export interface ServerAuthConfig {
    * (Safari, Firefox's partitioning) withholds them in the frame anyway.
    */
   iframeSafe?: boolean | "auto";
+  /**
+   * Whether sign-in uses the auth domain's hosted preview callback as its
+   * `redirect_uri` (pontive-spec 06, *Builder previews*): for an app builder's
+   * preview, whose host changes per draft and cannot be registered. The app
+   * turns the builder on in its *Builder previews* setting, on a development
+   * instance. The sign-in then runs in a popup; the callback page hands the
+   * code back to this page, which forwards it to the `callback` route, and the
+   * code is redeemed here with `redirect_uri` the hosted callback. `"auto"`,
+   * the default, does so when the public origin is a preview host of a known
+   * builder (`*.lovableproject.com`, `*.vusercontent.net`,
+   * `*.<server>.replit.dev`, …); `"always"` everywhere, `"never"` never — for
+   * a preview whose exact callback is registered.
+   */
+  previewCallback?: "auto" | "always" | "never";
   /** The session cookie's lifetime. Default 7 days. */
   sessionMaxAgeSeconds?: number;
   /** Refresh when fewer than this many seconds remain. Default 60. */
@@ -101,6 +115,7 @@ export interface ResolvedConfig {
   cookieName: string;
   secureCookies?: boolean;
   iframeSafe: boolean | "auto";
+  previewCallback: "auto" | "always" | "never";
   sessionMaxAgeSeconds: number;
   refreshSkewSeconds: number;
   fetch: typeof fetch;
@@ -147,6 +162,7 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     cookieName: config.cookieName ?? "pontive_session",
     secureCookies: config.secureCookies,
     iframeSafe: config.iframeSafe ?? "auto",
+    previewCallback: config.previewCallback ?? "auto",
     sessionMaxAgeSeconds: config.sessionMaxAgeSeconds ?? SEVEN_DAYS,
     refreshSkewSeconds: config.refreshSkewSeconds ?? 60,
     fetch: config.fetch ?? ((...args) => fetch(...args)),

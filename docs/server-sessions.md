@@ -143,6 +143,33 @@ previews*):
 A browser that blocks third-party cookies (Safari, Firefox's partitioning)
 still withholds them inside the frame; open the preview in its own tab there.
 
+### The hosted preview callback
+
+A preview's host changes per draft under the builder's shared domain, so its
+callback cannot be registered on the app. On a **development instance**, turn
+the builder on in the app's **Builder previews** setting (`builder_previews`:
+`lovable`, `v0`, `vercel`, `replit`, `bolt`, `codesandbox`; pontive-spec 06,
+*Builder previews*). On a preview host of a known builder the SDK then signs
+in through the auth domain's hosted preview callback, with nothing to
+configure:
+
+- The authorization request's `redirect_uri` is
+  `https://<auth domain>/oauth2/preview-callback?origin=<the preview's origin>`,
+  which the app admits without registering it. The callback page hands the
+  code to the window that opened the sign-in popup, on the preview's origin
+  only; the code is never redirected to the builder's shared host.
+- That window forwards it to `<basePath>/callback` on its own origin, which
+  checks `state` and `iss` and redeems the code on the server with the same
+  `redirect_uri` and the PKCE verifier from the sign-in cookie.
+- `/api/auth/login` opened as a page — a link, not `openSignInPopup` —
+  answers a small page with a **Sign in** button that opens the popup inside
+  the click and does the forwarding. `openSignInPopup` from
+  `@pontive/oidc-client` does the same for a page that opens the popup itself.
+
+`previewCallback: "never"` keeps the app's own callback, for a preview whose
+exact callback is registered; `"always"` uses the hosted one everywhere. A
+production instance refuses the setting.
+
 ## Organizations (B2B)
 
 A session can act in one organization. Its access token then says so (`org_id`)

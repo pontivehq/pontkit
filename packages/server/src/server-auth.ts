@@ -23,7 +23,12 @@ import {
   type ClientCredentials,
   type TokenResponse,
 } from "./oidc";
-import { isBuilderPreviewHost } from "./preview-hosts";
+import {
+  AUTHORIZATION_RESPONSE_MESSAGE_TYPE,
+  builderPreviewPreset,
+  isBuilderPreviewHost,
+  previewCallbackRedirectUri,
+} from "./preview-hosts";
 import { RefreshCoordinator } from "./refresh";
 import { seal, unseal } from "./seal";
 import {
@@ -72,6 +77,15 @@ interface SignInTransaction {
   returnTo: string;
   /** Started in a popup (`login?popup=1`): the callback hands back to the opener rather than redirecting. */
   popup?: boolean;
+  /**
+   * The redirect_uri the authorization request named, which the token request
+   * repeats: the auth domain's hosted preview callback for a sign-in on an
+   * app builder's preview, which the page that opened the popup forwards to
+   * the callback route itself.
+   */
+  redirectUri?: string;
+  /** The redirect_uri was the hosted preview callback. */
+  previewCallback?: boolean;
 }
 
 /** What a refresh produced, for the middleware to apply. */
@@ -169,6 +183,49 @@ function popupResponse(location: string, origin: string, setCookies: string[]): 
   return new Response(body, { status: 200, headers });
 }
 
+/**
+ * The page a sign-in on an app builder's preview starts from when it was not
+ * opened in a popup (pontive-spec 06, *Builder previews*): the hosted preview
+ * callback hands the authorization response to the window that opened the
+ * popup, so this page opens it, inside the click, and is that window. It
+ * takes the response only from that popup on the auth domain's origin,
+ * forwards it to the callback route on this origin, and goes there.
+ *
+ * The script is fixed and runs by nonce; the data rides in a JSON block whose
+ * `<` is escaped.
+ */
+function previewSignInPage(data: { popupUrl: string; authOrigin: string; callbackUrl: string }): Response {
+  const nonce = randomValue();
+  const json = JSON.stringify({ ...data, type: AUTHORIZATION_RESPONSE_MESSAGE_TYPE }).replace(/</g, "\\u003c");
+  const body =
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+    `<title>Sign in</title>` +
+    `<style>body{font-family:system-ui,sans-serif;margin:4rem auto;max-width:28rem;padding:0 1rem}</style>` +
+    `<p>This preview signs in in a new window.</p><p><button id="go" type="button">Sign in</button></p><p id="status"></p>` +
+    `<script type="application/json" id="pontive-preview-signin">${json}</script>` +
+    `<script nonce="${nonce}">(function(){var d=JSON.parse(document.getElementById("pontive-preview-signin").textContent);` +
+    `var s=document.getElementById("status");var w=null;` +
+    `window.addEventListener("message",function(e){if(!w||e.source!==w||e.origin!==d.authOrigin)return;` +
+    `var m=e.data;if(!m||m.type!==d.type||!m.response||typeof m.response!=="object")return;` +
+    `var u=new URL(d.callbackUrl);["code","state","iss","error","error_description","error_uri"].forEach(function(k){` +
+    `var v=m.response[k];if(typeof v==="string")u.searchParams.set(k,v)});try{w.close()}catch(x){}` +
+    `if(u.origin===location.origin)location.replace(u.toString())});` +
+    `document.getElementById("go").addEventListener("click",function(){` +
+    `w=window.open(d.popupUrl,"pontive_signin_popup","popup=yes,width=500,height=680");` +
+    `s.textContent=w?"Finish signing in in the new window.":"The sign-in window was blocked. Allow popups for this site and try again."})})()</script>`;
+
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'`,
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    },
+  });
+}
+
 function publicOrigin(cfg: ResolvedConfig, request: Request): string {
   if (cfg.baseUrl) return cfg.baseUrl;
 
@@ -221,7 +278,16 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
     (cfg.iframeSafe === "auto" && isBuilderPreviewHost(new URL(publicOrigin(cfg, request)).hostname));
   const cookieAttrs = (request: Request, maxAge: number): CookieAttributes =>
     crossSite(request) ? { maxAge, secure: true, sameSite: "None" } : { maxAge, secure: secure(request) };
-  const redirectUri = (request: Request) => cfg.redirectUri ?? `${publicOrigin(cfg, request)}${cfg.basePath}/callback`;
+  // An app builder's preview signs in through the auth domain's hosted
+  // preview callback (ServerAuthConfig.previewCallback).
+  const usesPreviewCallback = (request: Request) =>
+    cfg.previewCallback === "always" ||
+    (cfg.previewCallback === "auto" && builderPreviewPreset(publicOrigin(cfg, request)) !== null);
+  const callbackUrl = (request: Request) => `${publicOrigin(cfg, request)}${cfg.basePath}/callback`;
+  const redirectUri = (request: Request) =>
+    usesPreviewCallback(request)
+      ? previewCallbackRedirectUri(cfg.issuer, publicOrigin(cfg, request))
+      : (cfg.redirectUri ?? callbackUrl(request));
   const toSignIn = (request: Request, error?: string) => {
     const url = new URL(cfg.signInPath, publicOrigin(cfg, request));
     if (error) url.searchParams.set("error", error);
@@ -253,16 +319,36 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
 
   async function signIn(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    const previewCallback = usesPreviewCallback(request);
+    const popup = url.searchParams.get("popup") === "1";
+
+    // On a builder preview the response comes back to the window that opened
+    // the popup, so a sign-in not started in one starts from a page that
+    // opens it.
+    if (previewCallback && !popup) {
+      const popupUrl = new URL(`${cfg.basePath}/login`, publicOrigin(cfg, request));
+      url.searchParams.forEach((value, key) => popupUrl.searchParams.set(key, value));
+      popupUrl.searchParams.set("popup", "1");
+
+      return previewSignInPage({
+        popupUrl: popupUrl.toString(),
+        authOrigin: new URL(cfg.issuer).origin,
+        callbackUrl: callbackUrl(request),
+      });
+    }
+
     const tx: SignInTransaction = {
       state: randomValue(),
       verifier: randomValue(),
       nonce: randomValue(),
       returnTo: safePath(url.searchParams.get("returnTo") ?? url.searchParams.get("next"), cfg.afterSignInPath),
-      popup: url.searchParams.get("popup") === "1",
+      popup,
+      redirectUri: redirectUri(request),
+      previewCallback,
     };
 
     const location = await authorizationUrl(client, cfg.fetch, {
-      redirectUri: redirectUri(request),
+      redirectUri: tx.redirectUri!,
       scopes: cfg.scopes,
       state: tx.state,
       nonce: tx.nonce,
@@ -290,9 +376,13 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
     const raw = cookies.get(txCookie);
     const tx = raw ? await unseal<SignInTransaction>(raw, cfg.sessionSecret) : null;
     const code = url.searchParams.get("code");
-    // A sign-in that ran in a popup ends by handing back to its opener.
+    // A sign-in that ran in a popup ends by handing back to its opener —
+    // unless it went through the hosted preview callback, which handed back
+    // already: this request is the opener's own.
     const finish = (location: string) =>
-      tx?.popup ? popupResponse(location, publicOrigin(cfg, request), setCookies) : redirect(location, setCookies);
+      tx?.popup && !tx.previewCallback
+        ? popupResponse(location, publicOrigin(cfg, request), setCookies)
+        : redirect(location, setCookies);
 
     const issuerError = url.searchParams.get("error");
     if (issuerError) return finish(toSignIn(request, issuerError));
@@ -301,11 +391,19 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
       return finish(toSignIn(request, "invalid_state"));
     }
 
+    // A response the page forwarded from the hosted preview callback names
+    // its issuer (RFC 9207); one naming another is not this sign-in's.
+    const iss = url.searchParams.get("iss");
+    if (tx.previewCallback && iss !== null && iss !== cfg.issuer) {
+      return finish(toSignIn(request, "invalid_issuer"));
+    }
+
     try {
       const tokens = await exchangeCode(client, cfg.fetch, {
         code,
         codeVerifier: tx.verifier,
-        redirectUri: redirectUri(request),
+        // Exactly as the authorization request named it.
+        redirectUri: tx.redirectUri ?? redirectUri(request),
       });
       if (!tokens.id_token) throw new Error("the token response carried no id_token; is the openid scope requested?");
 

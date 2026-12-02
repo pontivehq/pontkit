@@ -523,3 +523,92 @@ describe("in an app builder's preview", () => {
     expect(new URL(data.message.url).pathname).toBe("/login");
   });
 });
+
+// A preview of a builder the app turned on (pontive-spec 06, Builder
+// previews): the sign-in names the auth domain's hosted preview callback, runs
+// in a popup, and the page that opened it forwards the response to the
+// callback route, which redeems the code with that same redirect_uri.
+describe("on a builder preview, through the hosted preview callback", () => {
+  const PREVIEW = "https://3f2a9c1e.lovableproject.com";
+  const HOSTED = `${ISSUER}/oauth2/preview-callback?origin=${encodeURIComponent(PREVIEW)}`;
+
+  it("starts a sign-in not opened in a popup from a page that opens one", async () => {
+    auth = makeAuth({ baseUrl: PREVIEW });
+
+    const res = (await auth.handle(new Request(`${PREVIEW}/api/auth/login?returnTo=/projects`)))!;
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.getSetCookie()).toEqual([]);
+
+    const csp = res.headers.get("content-security-policy")!;
+    const nonce = /'nonce-([^']+)'/.exec(csp)![1];
+    const html = await res.text();
+    expect(html).toContain(`<script nonce="${nonce}">`);
+    expect(csp).not.toContain("unsafe-inline'; script");
+
+    const data = JSON.parse(/<script type="application\/json" id="pontive-preview-signin">(.*?)<\/script>/.exec(html)![1]);
+    expect(data).toEqual({
+      popupUrl: `${PREVIEW}/api/auth/login?returnTo=%2Fprojects&popup=1`,
+      authOrigin: ISSUER,
+      callbackUrl: `${PREVIEW}/api/auth/callback`,
+      type: "pontive:authorization-response",
+    });
+    expect(html).toContain("e.source!==w||e.origin!==d.authOrigin");
+  });
+
+  it("names the hosted callback as redirect_uri, and redeems the code with it", async () => {
+    auth = makeAuth({ baseUrl: PREVIEW });
+    const jar = new Jar();
+
+    const start = (await auth.handle(new Request(`${PREVIEW}/api/auth/login?popup=1&returnTo=/projects`)))!;
+    expect(start.status).toBe(302);
+    jar.applyResponse(start);
+
+    const authorize = new URL(start.headers.get("location")!);
+    expect(authorize.searchParams.get("redirect_uri")).toBe(HOSTED);
+    issuer.nonce = authorize.searchParams.get("nonce")!;
+
+    // The page that opened the popup forwards what the hosted callback handed it.
+    const cb = (await auth.handle(
+      new Request(`${PREVIEW}/api/auth/callback?code=c1&state=${authorize.searchParams.get("state")}&iss=${encodeURIComponent(ISSUER)}`, {
+        headers: { cookie: jar.header() },
+      }),
+    ))!;
+
+    expect(cb.status).toBe(302);
+    expect(cb.headers.get("location")).toBe(`${PREVIEW}/projects`);
+    expect(cb.headers.getSetCookie().some((c) => c.startsWith("pontive_session="))).toBe(true);
+
+    const exchange = issuer.tokenCalls.find((c) => c.body.get("grant_type") === "authorization_code")!;
+    expect(exchange.body.get("redirect_uri")).toBe(HOSTED);
+  });
+
+  it("refuses a forwarded response that names another issuer", async () => {
+    auth = makeAuth({ baseUrl: PREVIEW });
+    const jar = new Jar();
+
+    const start = (await auth.handle(new Request(`${PREVIEW}/api/auth/login?popup=1`)))!;
+    jar.applyResponse(start);
+    const state = new URL(start.headers.get("location")!).searchParams.get("state");
+
+    const cb = (await auth.handle(
+      new Request(`${PREVIEW}/api/auth/callback?code=c1&state=${state}&iss=${encodeURIComponent("https://evil.example")}`, {
+        headers: { cookie: jar.header() },
+      }),
+    ))!;
+
+    expect(new URL(cb.headers.get("location")!).searchParams.get("error")).toBe("invalid_issuer");
+    expect(issuer.tokenCalls.some((c) => c.body.get("grant_type") === "authorization_code")).toBe(false);
+  });
+
+  it("keeps the app's own callback when told never, and anywhere else", async () => {
+    auth = makeAuth({ baseUrl: PREVIEW, previewCallback: "never" });
+    let start = (await auth.handle(new Request(`${PREVIEW}/api/auth/login`)))!;
+    expect(new URL(start.headers.get("location")!).searchParams.get("redirect_uri")).toBe(`${PREVIEW}/api/auth/callback`);
+
+    auth = makeAuth({});
+    start = (await auth.handle(new Request(`${ORIGIN}/api/auth/login`)))!;
+    expect(new URL(start.headers.get("location")!).searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback`);
+  });
+});
