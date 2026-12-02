@@ -12,7 +12,8 @@
     "packages/react": {},
     "packages/nextjs": {},
     "packages/vue": {},
-    "packages/server": {}
+    "packages/server": {},
+    "packages/cli": {}
   },
   "plugins": [
     {
@@ -23,7 +24,8 @@
         "pontkit-react",
         "pontkit-nextjs",
         "pontkit-vue",
-        "pontkit-server"
+        "pontkit-server",
+        "pontive"
       ],
       "merge": false
     },
