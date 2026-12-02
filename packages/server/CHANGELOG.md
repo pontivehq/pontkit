@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.17.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.16.0...pontkit-server-v1.17.0) (2026-12-02)
+
+
+### Features
+
+* **server:** on an app builder's preview, server sessions sign in through the auth domain's hosted preview callback ([15577e2](https://github.com/revotech-group/pontkit/commit/15577e256f67cad02922fe552ed5ab3d4300a147))
+
 ## [1.16.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.5...pontkit-server-v1.16.0) (2026-12-02)
 
 
