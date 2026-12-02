@@ -19,6 +19,7 @@ Node.js 20 or later. Nothing to install first.
 | `pontive claim` | Mints a claim link, opens it in your browser, and waits up to 5 minutes for the claim. |
 | `pontive status` | The instance, its region, when it is deleted unless claimed (or that it is claimed), and which `PONTIVE_*` variables are set. Names only, never values. |
 | `pontive init --reset` | Creates a new unclaimed instance and points `.env.local` at it, after asking (or with `--yes`). |
+| `pontive migrate` | Moves users, passwords, TOTP, social sign-ins and organizations from Auth0, Clerk, Supabase, Firebase or Cognito into an instance. See [Migrating users](#migrating-users-pontive-migrate). |
 
 `pontive <command> --help` lists each command's options.
 
@@ -90,6 +91,134 @@ says so and stops (exit `5`); it never creates a replacement silently, since
 the new instance would have none of your users. `pontive init --reset` creates
 a new one when you choose to.
 
+## Migrating users: `pontive migrate`
+
+Moves users, their passwords, TOTP and social sign-ins, and organizations with
+their members from another system into a Pontive instance. Everything goes
+through the management API with the instance's secret key, read from
+`PONTIVE_SECRET_KEY` (never a flag); the key's region picks the API
+(`pontive_sk_live_us_…` → `api.us.pontive.com`), and `PONTIVE_MGMT_URL`
+overrides it in development.
+
+```sh
+export PONTIVE_SECRET_KEY=pontive_sk_live_us_…
+pontive migrate source create --name "Auth0 production" --type auth0     # → msrc_…
+pontive migrate export auth0 --hashes hashes.ndjson                       # → pontive-users.ndjson
+pontive migrate import pontive-users.ndjson --source msrc_…               # a dry run
+pontive migrate import pontive-users.ndjson --source msrc_… --apply       # asks, then imports
+pontive migrate records uimp_… --outcome failed
+pontive migrate revert uimp_… --apply                                     # undo
+```
+
+| Subcommand | Does |
+| --- | --- |
+| `export <provider> [--out file]` | Writes the provider's users, then its organizations, as `pontive-users/v1`. |
+| `import <file> [--run uimp_…] [--source msrc_…] [--apply]` | Creates an import run (or uses `--run`), sends users in batches of 100, then organizations in batches of 100 rows and 1,000 members, one batch at a time. |
+| `run <provider> --source msrc_… [--apply]` | `export` and `import` in one go, with nothing written to disk. |
+| `status [uimp_…]` | A run with its options and counters, or the latest runs. |
+| `records <uimp_…> [--outcome failed] [--kind user\|organization]` | Every record of a run, page by page. |
+| `revert <uimp_…> [--apply]` | What the run created that can be deleted; with `--apply`, deletes it, calling until nothing remains. |
+| `source create\|get\|update\|validate\|list\|delete` | Migration sources: `--name`, `--type`, and Firebase's hash parameters. |
+
+**Dry run first, always.** `import`, `run` and `revert` only dry-run without
+`--apply`: every batch is sent with `dry_run: true` and the report says what
+would happen. With `--apply` the CLI runs the full dry run, prints its
+summary, asks, and then applies the same batches. `--yes` answers the
+question. In a dry run, an organization whose members are users the same
+import creates is reported as *pending users*, not failed: a dry run creates
+no users for it to find.
+
+**Resumable.** `import` keeps `.pontive-import-state.json` beside the file:
+the run, the file's SHA-256, the phase and the last batch applied. Run the
+same command again and it continues in the same run from the next batch;
+batches are idempotent anyway, since a re-sent row matches what it created and
+is skipped. Changing the run's options part way is refused; delete the state
+file to start a new run.
+
+**Import options**, fixed on the run once its first batch is applied:
+
+| Option | |
+| --- | --- |
+| `--on-existing skip\|update` | A row matching an existing user, by its legacy id or `external_id` (never by email). Default `skip`. |
+| `--allow-weak-passwords` | An imported password that breaks the password policy is not forced to change at first sign-in. |
+| `--identity-connection google=app_…:google` | Import external identities of that type into that app's connection. Repeatable. Without one for a type, those identities are left out (counted in the report) and the users re-link by email at their first sign-in. |
+| `--totp-app app_…` | Store imported TOTP secrets under that app's issuer. Repeatable. Without one, TOTP secrets are left out and the users enroll again. |
+| `--no-events` | No `pontive.user.created` per imported user. |
+| `--role-map org:admin=owner,org:member=member` | Organization roles. With a map, a member holding a role it does not name is left out and reported (`role_not_mapped`); without one, roles are sent as exported. A new organization needs an `owner`. |
+| `--name <name>` | The run's name. |
+| `--delete-after` | With `--apply`: delete the file and its state once applied. |
+
+**The report** at the end has the counts (created, updated, skipped, failed)
+for users and organizations, the failures grouped by error code with the rows'
+keys (`identifier_conflict`, `owners_required`, `password_hash_invalid`, …),
+the warnings, how many password users were exported without a hash (they set
+a new password by email at their first Pontive sign-in), and what to do next.
+
+### Exporters
+
+Each reads its provider's own credentials from the environment. The heavy SDKs
+are not installed with `pontive`: run with `npx -p pontive -p pg pontive …`,
+or `npm install --no-save pg` in the directory, and the CLI says which.
+
+| Provider | Reads | Environment | Passwords | TOTP | Organizations |
+| --- | --- | --- | --- | --- | --- |
+| `auth0` | Management API users export job; organizations and members with roles | `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` (scopes `read:users`, `read:organizations`, `read:organization_members`, `read:organization_member_roles`) | bcrypt, from Auth0 support's hash export, decrypted, with `--hashes <file>` | not exported | yes |
+| `clerk` | Backend API users, organizations, memberships | `CLERK_SECRET_KEY` | from the dashboard's CSV export, `--csv <file>` | from the same CSV | yes |
+| `supabase` | `auth.users`, `auth.identities`, `auth.mfa_factors` over Postgres; never the app's tables | `SUPABASE_DB_URL` (or `--db-url`); needs `pg` | bcrypt | verified TOTP factors | none |
+| `firebase` | Admin SDK `listUsers` | `GOOGLE_APPLICATION_CREDENTIALS`; needs `firebase-admin` | Firebase scrypt; the account needs `firebaseauth.configs.getHashConfig` | not exportable | none |
+| `cognito` | `ListUsers`, groups as `metadata.cognito_groups` | AWS credentials, `--user-pool-id`; needs `@aws-sdk/client-cognito-identity-provider` | none: users reset | none | none |
+
+`--external-id none` leaves `external_id` unset; by default it is the
+provider's user id, as `legacy_subject` always is, so an app whose database
+keys users by the old id keeps working. Users without an email (phone-only)
+are left out and listed: Pontive requires one. Microsoft and Entra identities
+are left out (their subject differs per app registration, so Pontive cannot
+import it); those users re-link by email. Firebase's hash parameters go on the
+migration source, never in the file:
+
+```sh
+FIREBASE_SIGNER_KEY=… pontive migrate source create --name Firebase --type firebase \
+  --salt-separator Bw== --rounds 8 --mem-cost 14       # or --hash-config <file>
+PONTIVE_SAMPLE_PASSWORD=… pontive migrate source validate msrc_… --file pontive-users.ndjson --email known@user.com
+```
+
+### The `pontive-users/v1` format
+
+NDJSON, one JSON object per line. Any system can write it and skip `export`:
+
+```json
+{"format":"pontive-users/v1","source_type":"auth0","exported_at":"2026-12-02T10:00:00Z"}
+{"kind":"user","legacy_subject":"auth0|65f2c1…","email":"jane@acme.com","email_verified":true,"password_hash":{"hasher":"bcrypt","value":"$2b$10$…"}}
+{"kind":"organization","external_id":"org_8Hq2…","name":"Acme Corp","members":[{"legacy_subject":"auth0|65f2c1…","roles":["owner"]}]}
+{"kind":"summary","users":1,"organizations":1,"password_users_without_hash":0}
+```
+
+- The header (first line) and the summary (last line) are optional.
+- A `user` line is `POST /v1/users/import`'s user object, an `organization`
+  line `POST /v1/organizations/import`'s organization object, each with
+  `kind` beside its fields. Users come before organizations.
+- `legacy_subject` needs a migration source on the run (`--source`).
+
+An export holds password hashes and TOTP secrets: the CLI writes it with mode
+`0600` and refuses to overwrite one (`--force`). Keep it out of git and delete
+it once imported (`--delete-after`). The CLI never prints a credential, hash,
+TOTP secret or password.
+
+### Agent mode
+
+As for every command (below): JSON only on stdout, and never a prompt, so
+`import --apply`, `run --apply`, `revert --apply` and `source delete` need
+`--yes`; without it they stop before calling anything, with exit `2`. An
+agent runs the dry run, reads its `report`, and applies with
+`--apply --yes`.
+
+```json
+{ "ok": true, "command": "migrate", "run_id": "uimp_…", "applied": false,
+  "report": { "dry_run": true, "users": { "created": 97, "updated": 0, "skipped": 1, "failed": 2 },
+              "failures": [{ "code": "identifier_conflict", "kind": "user", "count": 2, "keys": ["auth0|7a01…", "jo@acme.com"] }],
+              "password_users_without_hash": 0, "next_steps": ["…"] } }
+```
+
 ## Agent mode
 
 On when `CLAUDECODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `GEMINI_CLI` or `CI` is
@@ -125,6 +254,8 @@ with the same idempotency key, so a retry never creates a second instance.
 | Variable | |
 | --- | --- |
 | `PONTIVE_API_URL` | Where the provisioning routes live. Default `https://api.pontive.com`. |
+| `PONTIVE_SECRET_KEY` | `migrate`: the instance's secret key. |
+| `PONTIVE_MGMT_URL` | `migrate`: the management API. Default `https://api.{region}.pontive.com`, the key's region. |
 | `PONTIVE_REGION` | The default for `--region`. |
 | `PONTIVE_MCP_URL` | The MCP server `init` connects agents to. Default `https://mcp.<region>.pontive.com/mcp`. |
 

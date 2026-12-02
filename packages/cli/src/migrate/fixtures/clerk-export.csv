@@ -1,0 +1,3 @@
+id,first_name,last_name,username,primary_email_address,password_digest,password_hasher,totp_secret
+user_2aFAKE000000000000000001,Ada,Lovelace,ada,ada@example.com,$2a$10$FAKEFAKEFAKEFAKEFAKEFuOnlyATestFixtureNotARealHashYYYYY,bcrypt,JBSWY3DPEHPK3PXP
+user_2aFAKE000000000000000002,Bob,,,bob@example.com,"md5digest,with,commas",md5,

@@ -1,0 +1,2 @@
+{"_id":{"$oid":"65f2c1aa00000000000000a1"},"email":"jane@example.com","email_verified":true,"connection":"Username-Password-Authentication","passwordHash":"$2b$10$FAKEFAKEFAKEFAKEFAKEFuOnlyATestFixtureNotARealHashXXXXX","tenant":"example","version":"1.1"}
+{"_id":"65f2c1aa00000000000000zz","email":"other@example.com","connection":"Username-Password-Authentication","passwordHash":"not-bcrypt"}

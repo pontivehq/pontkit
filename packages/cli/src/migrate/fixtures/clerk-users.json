@@ -1,0 +1,49 @@
+[
+  {
+    "id": "user_2aFAKE000000000000000001",
+    "external_id": null,
+    "primary_email_address_id": "idn_e1",
+    "email_addresses": [
+      { "id": "idn_e0", "email_address": "old@example.com", "verification": { "status": "unverified" } },
+      { "id": "idn_e1", "email_address": "ada@example.com", "verification": { "status": "verified", "strategy": "email_code" } }
+    ],
+    "primary_phone_number_id": null,
+    "phone_numbers": [],
+    "username": "ada",
+    "first_name": "Ada",
+    "last_name": "Lovelace",
+    "image_url": "https://img.clerk.com/default",
+    "has_image": false,
+    "public_metadata": { "plan": "team" },
+    "private_metadata": { "stripe": "cus_FAKE" },
+    "unsafe_metadata": { "theme": "dark" },
+    "created_at": 1700000000000,
+    "banned": false,
+    "password_enabled": true,
+    "totp_enabled": true,
+    "external_accounts": [
+      { "provider": "oauth_google", "provider_user_id": "1170000000000000000001", "email_address": "ada@example.com" },
+      { "provider": "oauth_microsoft", "provider_user_id": "ms-pairwise-1", "email_address": "ada@example.com" },
+      { "provider": "custom_okta", "provider_user_id": "00u1fake", "email_address": "ada@example.com" }
+    ]
+  },
+  {
+    "id": "user_2aFAKE000000000000000002",
+    "external_id": "cust-42",
+    "primary_email_address_id": "idn_e2",
+    "email_addresses": [{ "id": "idn_e2", "email_address": "bob@example.com", "verification": null }],
+    "primary_phone_number_id": "idn_p2",
+    "phone_numbers": [{ "id": "idn_p2", "phone_number": "+15555550100", "verification": { "status": "verified" } }],
+    "first_name": "Bob",
+    "last_name": null,
+    "has_image": true,
+    "image_url": "https://img.clerk.com/bob",
+    "public_metadata": {},
+    "private_metadata": null,
+    "created_at": 1700000100000,
+    "banned": true,
+    "password_enabled": true,
+    "totp_enabled": false,
+    "external_accounts": []
+  }
+]
