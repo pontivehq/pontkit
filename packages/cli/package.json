@@ -22,7 +22,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@pontive/pontkit-server": "^1.18.0",
+    "@pontive/pontkit-server": "^1.19.0",
     "jose": "^6.2.3"
   }
 }
