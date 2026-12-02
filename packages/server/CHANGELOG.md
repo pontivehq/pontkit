@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.5...pontkit-server-v1.16.0) (2026-12-02)
+
+
+### Features
+
+* **server:** in an app builder's preview, server sessions write SameSite=None cookies and sign in through a popup ([f70baea](https://github.com/revotech-group/pontkit/commit/f70baea3da8225febe8fd4de44353bae41e42ce5))
+
 ## [1.15.5](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.15.4...pontkit-server-v1.15.5) (2026-12-01)
 
 
