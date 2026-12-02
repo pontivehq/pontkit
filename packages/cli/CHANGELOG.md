@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.20.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.19.0...pontive-v1.20.0) (2026-12-02)
+
+
+### Features
+
+* **cli:** the pontive CLI writes keyless files through pontkit-server's keyless module, and Next.js apps get the provider's props from the server ([573416f](https://github.com/revotech-group/pontkit/commit/573416fa75181ac70204efc5da1ca372b66453c4))
+
+
+### Bug Fixes
+
+* **cli:** depend on @pontive/pontkit-server at the current lockstep version ([0b9ac71](https://github.com/revotech-group/pontkit/commit/0b9ac719c0944ebfb90bb5b04cc584c776b0c1b4))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-server bumped from ^1.19.0 to ^1.20.0
+
 ## [1.19.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.18.0...pontive-v1.19.0) (2026-12-02)
 
 
