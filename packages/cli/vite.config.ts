@@ -18,6 +18,9 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: false,
     rollupOptions: {
+      // An SSR build bundles a linked workspace package; this one stays an
+      // import, so the CLI runs the very keyless code pontkit's dev server does.
+      external: [/^@pontive\/pontkit-server(\/|$)/, /^jose$/],
       output: {
         format: "es",
         entryFileNames: "cli.js",

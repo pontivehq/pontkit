@@ -1,21 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { PontiveApi, apiBaseUrl, retryAfterSeconds, type ProvisionRequest } from "./api";
+import { PontiveApi, apiBaseUrl, type CreateUnclaimedInstanceRequest } from "./api";
 import { ExitCode } from "./exit-codes";
 import { errorBody, fakeFetch, json } from "./testing";
 
-const now = new Date("2026-12-02T10:00:00Z");
-const body = { encryption_key: { kty: "EC", crv: "P-256", x: "x", y: "y" }, client: { name: "pontive-cli", version: "1" } } as ProvisionRequest;
+const body: CreateUnclaimedInstanceRequest = { encryption_key: { kty: "EC", crv: "P-256", x: "x", y: "y" }, client: { name: "pontive-cli", version: "1" } };
 
 function api(handler: Parameters<typeof fakeFetch>[0]) {
   const { fetch, calls } = fakeFetch(handler);
   const sleeps: number[] = [];
-  const client = new PontiveApi({
-    baseUrl: "https://api.example.test",
-    fetch,
-    sleep: async (ms) => void sleeps.push(ms),
-    now: () => now,
-    userAgent: "pontive-cli/test",
-  });
+  const client = new PontiveApi({ baseUrl: "https://api.example.test", fetch, sleep: async (ms) => void sleeps.push(ms) });
   return { client, calls, sleeps };
 }
 
@@ -27,32 +20,40 @@ describe("the API client", () => {
 
   it("retries a 5xx with the same idempotency key, backing off", async () => {
     let n = 0;
-    const { client, calls, sleeps } = api(() => (++n < 3 ? json(502, {}) : json(201, { instance_id: "inst_1" })));
+    const { client, calls, sleeps } = api(() => (++n < 4 ? json(503, {}) : json(201, { instance_id: "inst_1" })));
     await expect(client.provision(body, "idem-1")).resolves.toMatchObject({ instance_id: "inst_1" });
-    expect(calls.map((c) => c.headers["x-idempotency-key"])).toEqual(["idem-1", "idem-1", "idem-1"]);
-    expect(sleeps).toEqual([1000, 2000]);
+    expect(new Set(calls.map((c) => c.headers["x-idempotency-key"]))).toEqual(new Set(["idem-1"]));
+    expect(calls[0].path).toBe("/v1/unclaimed-instances");
+    expect(sleeps).toEqual([1000, 2000, 4000]);
   });
 
   it("retries a network failure", async () => {
     let n = 0;
     const { client } = api(() => {
-      if (++n === 1) throw new TypeError("fetch failed");
+      if (++n <= 2) throw new TypeError("fetch failed");
       return json(201, { instance_id: "inst_1" });
     });
     await expect(client.provision(body, "k")).resolves.toMatchObject({ instance_id: "inst_1" });
   });
 
   it("gives up after its retries with the 503's code and Retry-After", async () => {
-    const { client, calls } = api(() => json(503, errorBody("unclaimed_instances_unavailable"), { "retry-after": "120" }));
+    const { client, sleeps } = api(() => json(503, errorBody("unclaimed_instances_unavailable"), { "retry-after": "120" }));
     await expect(client.provision(body, "k")).rejects.toMatchObject({
       code: "unclaimed_instances_unavailable",
       exitCode: ExitCode.Error,
       extra: { retry_after: 120 },
     });
-    expect(calls).toHaveLength(4);
+    expect(sleeps).toEqual([1000, 2000, 4000]);
   });
 
-  it("maps 429 to exit 3 with retry_after", async () => {
+  it("waits a short Retry-After rather than its own backoff", async () => {
+    let n = 0;
+    const { client, sleeps } = api(() => (++n === 1 ? json(503, {}, { "retry-after": "7" }) : json(201, {})));
+    await client.provision(body, "k");
+    expect(sleeps).toEqual([7000]);
+  });
+
+  it("maps 429 to exit 3 with retry_after, without retrying", async () => {
     const { client, calls } = api(() => json(429, errorBody("unclaimed_instance_limit"), { "retry-after": "3600" }));
     await expect(client.provision(body, "k")).rejects.toMatchObject({
       code: "unclaimed_instance_limit",
@@ -84,11 +85,5 @@ describe("the API client", () => {
     await client.mintClaimLink("inst_1", "pontive_ct_secret");
     expect(calls[0].path).toBe("/v1/unclaimed-instances/inst_1/claim-links");
     expect(calls[0].headers["x-pontive-claim-token"]).toBe("pontive_ct_secret");
-  });
-
-  it("reads Retry-After as seconds or a date", () => {
-    expect(retryAfterSeconds("30", now)).toBe(30);
-    expect(retryAfterSeconds("Wed, 02 Dec 2026 10:01:00 GMT", now)).toBe(60);
-    expect(retryAfterSeconds(null, now)).toBeUndefined();
   });
 });

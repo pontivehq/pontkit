@@ -11,15 +11,22 @@ function plan(files: Record<string, string | object>) {
 }
 
 describe("scaffolding", () => {
-  it("writes Next.js's route, lib and middleware, a web app", () => {
+  it("writes Next.js's lib, route, provider and middleware, a web app", () => {
     const { dir, plan: p } = plan({ "package.json": { dependencies: { next: "15.2.0" } }, "tsconfig.json": "{}", "app/page.tsx": "" });
     expect(p.appType).toBe("web");
     expect(p.packages).toEqual(["@pontive/pontkit-nextjs"]);
     const result = writeScaffold(dir, p.files);
-    expect(result.written).toEqual(["lib/pontive.ts", "app/api/auth/[...pontive]/route.ts", "middleware.ts"]);
+    expect(result.written).toEqual(["lib/pontive.ts", "app/api/auth/[...pontive]/route.ts", "app/pontive-provider.tsx", "middleware.ts"]);
     expect(readFileSync(join(dir, "app/api/auth/[...pontive]/route.ts"), "utf8")).toContain('from "../../../../lib/pontive"');
     expect(readFileSync(join(dir, "middleware.ts"), "utf8")).toContain("export function middleware(req: NextRequest)");
-    expect(readFileSync(join(dir, "lib/pontive.ts"), "utf8")).toContain("process.env.PONTIVE_CLIENT_SECRET");
+    // The PONTIVE_* variables through pontiveAuth's own fallback, and the
+    // provider's props from the server: no NEXT_PUBLIC_ copy anywhere.
+    expect(readFileSync(join(dir, "lib/pontive.ts"), "utf8")).toContain("export const pontive = pontiveAuth();");
+    const provider = readFileSync(join(dir, "app/pontive-provider.tsx"), "utf8");
+    expect(provider.startsWith('"use client";')).toBe(true);
+    expect(provider).toContain('Pick<ProviderProps, "appId" | "domain" | "claimUrl">');
+    expect(p.nextSteps.join(" ")).toContain("await pontive.providerProps()");
+    for (const file of result.written) expect(readFileSync(join(dir, file), "utf8")).not.toContain("NEXT_PUBLIC_");
   });
 
   it("writes proxy.ts for Next 16 under src/", () => {
@@ -42,7 +49,7 @@ describe("scaffolding", () => {
     expect(p.redirectUris).toEqual(["http://localhost/", "http://127.0.0.1/"]);
     expect(writeScaffold(dir, p.files).written).toEqual(["src/pontive.tsx", "vite.pontive.ts"]);
     const plugin = readFileSync(join(dir, "vite.pontive.ts"), "utf8");
-    expect(plugin).toContain('loadEnv(mode, process.cwd(), "PONTIVE_")');
+    expect(plugin).toContain('loadEnv(mode, envDir, "PONTIVE_")');
     // Only the client id reaches the browser bundle.
     expect(plugin).not.toMatch(/PONTIVE_(SECRET_KEY|CLIENT_SECRET)/);
   });
@@ -52,6 +59,7 @@ describe("scaffolding", () => {
     writeScaffold(ts.dir, ts.plan.files);
     const tsModule = readFileSync(join(ts.dir, "pontive.ts"), "utf8");
     expect(tsModule).toContain("export function pontiveRoutes(req: IncomingMessage");
+    expect(tsModule).toContain("export const pontive = createServerAuth();");
     expect(ts.plan.nextSteps[0]).toContain("app.use(pontiveRoutes)");
 
     const cjs = plan({ "package.json": { dependencies: { express: "5" } } });

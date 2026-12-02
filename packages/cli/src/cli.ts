@@ -2,9 +2,10 @@ import { main } from "./main";
 import { streamOutput } from "./output";
 import { nodeRuntime } from "./runtime";
 
-const [major] = process.versions.node.split(".").map(Number);
-if (major < 20) {
-  process.stderr.write(`pontive needs Node.js 20 or later; this is ${process.versions.node}.\n`);
+// pontkit-server's keyless file handling reaches node:fs through
+// process.getBuiltinModule: Node 20.16 and later, 22.3 and later.
+if (typeof (process as { getBuiltinModule?: unknown }).getBuiltinModule !== "function") {
+  process.stderr.write(`pontive needs Node.js 20.16 or later; this is ${process.versions.node}.\n`);
   process.exit(1);
 }
 

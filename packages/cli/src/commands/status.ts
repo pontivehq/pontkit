@@ -1,9 +1,9 @@
-import type { UnclaimedInstance } from "../api";
+import type { UnclaimedInstanceStatus } from "../api";
 import type { Command, CommandResult, Context } from "../command";
 import { CliError } from "../errors";
 import { ExitCode } from "../exit-codes";
 import { apiFor, humanDate, isExpired, markClaimed } from "../keyless";
-import { CONTRACT_VARIABLES, ENV_FILE, KEYLESS_FILE, readEnvFile, readKeyless } from "../project/files";
+import { CONTRACT_VARIABLES, ENV_FILE, KEYLESS_FILE, readEnvLocal, readKeyless } from "../project/files";
 
 /**
  * `pontive status` (spec 47 §6.4): the instance, its region, when it expires
@@ -14,15 +14,15 @@ import { CONTRACT_VARIABLES, ENV_FILE, KEYLESS_FILE, readEnvFile, readKeyless } 
 type State = "unclaimed" | "claimed" | "expired" | "configured" | "none";
 
 async function run(ctx: Context): Promise<CommandResult> {
-  const keyless = readKeyless(ctx.cwd);
-  const envFile = readEnvFile(ctx.cwd);
+  const keyless = await readKeyless(ctx.cwd);
+  const envFile = await readEnvLocal(ctx.cwd);
 
   const set = CONTRACT_VARIABLES.filter((name) => Boolean(envFile.get(name) || ctx.env[name]));
   const missing = CONTRACT_VARIABLES.filter((name) => !set.includes(name));
   const variables = { set, missing };
 
   let state: State;
-  let live: UnclaimedInstance | undefined;
+  let live: UnclaimedInstanceStatus | undefined;
   let checked = false;
 
   if (!keyless) {
@@ -59,7 +59,7 @@ async function run(ctx: Context): Promise<CommandResult> {
       ? null
       : {
           instance_id: instanceId ?? null,
-          region: live?.region ?? keyless?.region ?? null,
+          region: (typeof live?.region === "string" ? live.region : undefined) ?? keyless?.region ?? null,
           issuer: issuer ?? null,
           app_id: keyless?.app_id ?? envFile.get("PONTIVE_CLIENT_ID") ?? null,
           status: state,

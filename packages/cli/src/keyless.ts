@@ -1,31 +1,23 @@
 import { PontiveApi, apiBaseUrl } from "./api";
 import type { Context } from "./command";
-import { readKeyless, withKeylessLock, writeKeyless, type KeylessFile } from "./project/files";
+import { keylessExpired, readKeyless, withLock, writeKeylessRecord, type KeylessRecord } from "./project/files";
 
-/** The API client for a command, with its retries tied to the command's clock and Ctrl-C. */
+/** The API client for a command, its retries tied to the command's clock and Ctrl-C. */
 export function apiFor(ctx: Context): PontiveApi {
-  return new PontiveApi({
-    baseUrl: apiBaseUrl(ctx.env),
-    fetch: ctx.fetch,
-    sleep: ctx.sleep,
-    now: ctx.now,
-    signal: ctx.signal,
-    userAgent: `pontive-cli/${ctx.version}`,
-  });
+  return new PontiveApi({ baseUrl: apiBaseUrl(ctx.env), fetch: ctx.fetch, sleep: ctx.sleep, signal: ctx.signal });
 }
 
-export function isExpired(keyless: KeylessFile, now: Date): boolean {
-  const at = Date.parse(keyless.expires_at);
-  return !Number.isNaN(at) && at <= now.getTime();
+export function isExpired(keyless: KeylessRecord, now: Date): boolean {
+  return keylessExpired(keyless, now.getTime());
 }
 
 /** The instance is claimed: its claim token is dead, so it is removed from keyless.json (spec 47 §6.4). */
 export async function markClaimed(ctx: Context): Promise<void> {
-  await withKeylessLock(ctx.cwd, { sleep: ctx.sleep, signal: ctx.signal }, async () => {
-    const current = readKeyless(ctx.cwd);
+  await withLock(ctx.cwd, async () => {
+    const current = await readKeyless(ctx.cwd);
     if (!current?.claim_token) return;
     const { claim_token: _dead, ...rest } = current;
-    writeKeyless(ctx.cwd, rest);
+    await writeKeylessRecord(ctx.cwd, rest);
   });
 }
 

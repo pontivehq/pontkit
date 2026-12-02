@@ -9,7 +9,7 @@ instance into your workspace whenever you sign up.
 npx pontive@latest init
 ```
 
-Node.js 20 or later. Nothing to install first.
+Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 
 ## Commands
 
@@ -27,8 +27,8 @@ Node.js 20 or later. Nothing to install first.
 
 | Framework | Detected by | Installs | Writes |
 | --- | --- | --- | --- |
-| Next.js | `next` | `@pontive/pontkit-nextjs` | `lib/pontive.ts`, `app/api/auth/[...pontive]/route.ts`, `middleware.ts` (`proxy.ts` from Next 16); under `src/` when the app is |
-| Vite + React | `vite` and `react` | `@pontive/pontkit-react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), `vite.pontive.ts` (the dev server's `/__pontive` proxy) |
+| Next.js | `next` | `@pontive/pontkit-nextjs` | `lib/pontive.ts` (`pontiveAuth()`), `app/api/auth/[...pontive]/route.ts`, `app/pontive-provider.tsx` (rendered with `pontive.providerProps()`, so no `NEXT_PUBLIC_` copy), `middleware.ts` (`proxy.ts` from Next 16); under `src/` when the app is |
+| Vite + React | `vite` and `react` | `@pontive/pontkit-react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), `vite.pontive.ts` (the dev server's `/__pontive` proxy; it hands the browser the client id and no other variable) |
 | Express | `express` | `@pontive/pontkit-server` | `pontive.ts`: `pontiveRoutes` and `pontiveSession` middleware |
 | Node | anything else | `@pontive/pontkit-server` | `pontive.ts`: `handlePontive(req, res)` for `node:http` |
 
@@ -53,7 +53,9 @@ and writes:
 
 The secrets come back encrypted to a P-256 key the CLI generates for the call
 and keeps only in memory, so they never travel in a response body anything in
-between could keep. An instance already in `.pontive/keyless.json`, or already
+between could keep. The files are written by `@pontive/pontkit-server/keyless`,
+the same code pontkit's dev server uses in keyless mode, under the same lock
+(`.pontive/keyless.lock`), so the two never create two instances. An instance already in `.pontive/keyless.json`, or already
 configured in `.env.local`, is used rather than replaced.
 
 | Option | |

@@ -40,8 +40,8 @@ describe("pontive claim", () => {
     expect(calls.every((c) => c.headers["x-pontive-claim-token"] === SECRETS.claim_token)).toBe(true);
     expect(calls.map((c) => c.path).join(" ")).not.toContain(SECRETS.claim_token);
     expectNoSecrets(all);
-    expect(readKeyless(dir)).toEqual({ ...KEYLESS, claim_token: undefined });
-    expect(readKeyless(dir)).not.toHaveProperty("claim_token");
+    expect(await readKeyless(dir)).toEqual({ ...KEYLESS, claim_token: undefined });
+    expect(await readKeyless(dir)).not.toHaveProperty("claim_token");
   });
 
   it("opens the browser in human mode", async () => {
@@ -60,7 +60,7 @@ describe("pontive claim", () => {
     expect(code).toBe(0);
     expect(result).toMatchObject({ status: "unclaimed", claim_url: LINK.url, waited_seconds: 300 });
     expect(calls.filter((c) => c.method === "GET")).toHaveLength(60);
-    expect(readKeyless(dir)?.claim_token).toBe(SECRETS.claim_token);
+    expect((await readKeyless(dir))?.claim_token).toBe(SECRETS.claim_token);
   });
 
   it("--no-wait returns the link at once", async () => {
@@ -77,7 +77,7 @@ describe("pontive claim", () => {
     const { code, result } = await runCli(dir, ["claim"], { fetch });
     expect(code).toBe(0);
     expect(result.status).toBe("claimed");
-    expect(readKeyless(dir)?.claim_token).toBeUndefined();
+    expect((await readKeyless(dir))?.claim_token).toBeUndefined();
   });
 
   it("exits 5 when Pontive no longer knows the instance", async () => {

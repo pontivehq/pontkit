@@ -31,7 +31,7 @@ function timeoutSeconds(ctx: Context): number {
 
 async function run(ctx: Context): Promise<CommandResult> {
   const timeout = timeoutSeconds(ctx);
-  const keyless = readKeyless(ctx.cwd);
+  const keyless = await readKeyless(ctx.cwd);
   if (!keyless) {
     throw new CliError("no_unclaimed_instance", `No ${KEYLESS_FILE} here, so no unclaimed instance to claim. Run pontive init first.`);
   }

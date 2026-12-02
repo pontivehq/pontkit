@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { apiBaseUrl, type ProvisionRequest, type ProvisionResponse } from "../api";
+import { envVarsFor } from "@pontive/pontkit-server/keyless";
+import { apiBaseUrl, type CreateUnclaimedInstanceRequest, type UnclaimedInstance } from "../api";
 import { confirm, type Command, type CommandResult, type Context } from "../command";
 import { CliError, cancelled } from "../errors";
 import { ExitCode } from "../exit-codes";
@@ -9,17 +10,17 @@ import { loadLogin } from "../login";
 import { FRAMEWORKS, detectProject, installCommand, isInstalled, projectName, type Framework, type Project } from "../project/detect";
 import {
   ENV_FILE,
+  GITIGNORE_ENTRIES,
   KEYLESS_FILE,
-  PONTIVE_DIR,
   ensureGitignore,
-  readEnvFile,
+  generateSessionSecret,
+  readEnvLocal,
   readKeyless,
-  sessionSecret,
-  withKeylessLock,
+  withLock,
   writeEnv,
-  writeKeyless,
+  writeKeylessRecord,
   type EnvWrite,
-  type KeylessFile,
+  type KeylessRecord,
 } from "../project/files";
 import { MCP_AGENTS, agentFromProject, isMcpAgent, mcpConfigFile, mcpManualStep, mcpUrl, writeMcpConfig, type McpAgent } from "../project/mcp";
 import { scaffoldPlan, writeScaffold, type ScaffoldPlan } from "../project/scaffold";
@@ -81,12 +82,12 @@ async function install(ctx: Context, project: Project, plan: ScaffoldPlan): Prom
   return missing;
 }
 
-async function provision(ctx: Context, project: Project, plan: ScaffoldPlan): Promise<{ response: ProvisionResponse; secrets: ProvisionedSecrets }> {
+async function provision(ctx: Context, project: Project, plan: ScaffoldPlan): Promise<{ response: UnclaimedInstance; secrets: ProvisionedSecrets }> {
   const key = await ephemeralKey();
   const region = option(ctx, "region") ?? ctx.env.PONTIVE_REGION;
   const tenancy = tenancyOption(ctx);
 
-  const body: ProvisionRequest = {
+  const body: CreateUnclaimedInstanceRequest = {
     name: option(ctx, "name") ?? projectName(project),
     ...(region ? { region } : {}),
     ...(tenancy ? { tenancy_mode: tenancy } : {}),
@@ -117,18 +118,18 @@ async function provision(ctx: Context, project: Project, plan: ScaffoldPlan): Pr
 
 const REPLACED_ON_RESET = new Set(["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_CLIENT_SECRET", "PONTIVE_SECRET_KEY", "PONTIVE_INSTANCE_ID"]);
 
-function envEntries(response: ProvisionResponse, secrets: ProvisionedSecrets): [string, string][] {
-  return [
-    ["PONTIVE_ISSUER", response.issuer],
-    ["PONTIVE_CLIENT_ID", response.app_id],
-    ...(secrets.client_secret ? ([["PONTIVE_CLIENT_SECRET", secrets.client_secret]] as [string, string][]) : []),
-    ...(secrets.client_secret ? ([["PONTIVE_SESSION_SECRET", sessionSecret()]] as [string, string][]) : []),
-    ["PONTIVE_SECRET_KEY", secrets.secret_key],
-    ["PONTIVE_INSTANCE_ID", response.instance_id],
-  ];
+/**
+ * The §6.1 variables, as pontkit's dev server writes them (envVarsFor), from
+ * the decrypted secrets. A session secret only for a web app, the one that
+ * seals a session; one already in .env.local is reused.
+ */
+function envVars(response: UnclaimedInstance, secrets: ProvisionedSecrets, envFile: Map<string, string>): Record<string, string | undefined> {
+  const vars = envVarsFor({ ...response, ...secrets }, envFile.get("PONTIVE_SESSION_SECRET") || generateSessionSecret());
+  if (!secrets.client_secret) delete vars.PONTIVE_SESSION_SECRET;
+  return vars;
 }
 
-type Provisioned = { kind: "raced"; keyless: KeylessFile } | { kind: "new"; keyless: KeylessFile; env: EnvWrite; secretKey: string };
+type Provisioned = { kind: "raced"; keyless: KeylessRecord } | { kind: "new"; keyless: KeylessRecord; env: EnvWrite; secretKey: string };
 
 interface McpOutcome {
   agent: McpAgent;
@@ -162,7 +163,7 @@ async function connectMcp(ctx: Context, secretKey: string | undefined, region: s
     return { agent, written: false, file, url, reason: ctx.agentMode ? "needs --yes" : "declined" };
   }
 
-  const result = writeMcpConfig(ctx.cwd, agent, url, secretKey);
+  const result = await writeMcpConfig(ctx.cwd, agent, url, secretKey);
   if (!result.written) {
     nextSteps.push(result.manual);
     return { agent, written: false, file: result.file, url, reason: result.reason };
@@ -184,7 +185,7 @@ async function run(ctx: Context): Promise<CommandResult> {
 
   // Refuse an expired instance before touching anything: never provision a
   // second one over the first silently (spec 47 §6.2).
-  const existing = readKeyless(ctx.cwd);
+  const existing = await readKeyless(ctx.cwd);
   if (!reset && existing?.claim_token && isExpired(existing, ctx.now())) {
     throw new CliError(
       "instance_expired",
@@ -197,9 +198,10 @@ async function run(ctx: Context): Promise<CommandResult> {
   const installed = await install(ctx, project, plan);
   const files = writeScaffold(ctx.cwd, plan.files);
   for (const skipped of files.skipped) if (skipped.manual) nextSteps.push(skipped.manual);
-  const gitignore = ensureGitignore(ctx.cwd, [ENV_FILE, `${PONTIVE_DIR}/`]);
+  // .gitignore first, so the secrets are never committable, even for a moment.
+  const gitignore = await ensureGitignore(ctx.cwd, GITIGNORE_ENTRIES);
 
-  const envFile = readEnvFile(ctx.cwd);
+  const envFile = await readEnvLocal(ctx.cwd);
   const configuredIssuer = envFile.get("PONTIVE_ISSUER") || ctx.env.PONTIVE_ISSUER;
 
   let instance: InstanceOutcome;
@@ -224,13 +226,13 @@ async function run(ctx: Context): Promise<CommandResult> {
     const login = await loadLogin(ctx.env);
     if (login) throw new CliError("not_supported", "Signed-in init is not supported by this version of the CLI.");
 
-    const provisioned = await withKeylessLock<Provisioned>(ctx.cwd, { sleep: ctx.sleep, signal: ctx.signal }, async () => {
+    const provisioned = await withLock<Provisioned>(ctx.cwd, async () => {
       // A dev server may have provisioned while we waited for the lock.
-      const raced = reset ? null : readKeyless(ctx.cwd);
+      const raced = reset ? null : await readKeyless(ctx.cwd);
       if (raced) return { kind: "raced", keyless: raced };
 
       const { response, secrets } = await provision(ctx, project, plan);
-      const keyless: KeylessFile = {
+      const keyless: KeylessRecord = {
         instance_id: response.instance_id,
         issuer: response.issuer,
         app_id: response.app_id,
@@ -239,8 +241,11 @@ async function run(ctx: Context): Promise<CommandResult> {
         region: response.region,
       };
       // The claim token first: it is the instance's ownership.
-      writeKeyless(ctx.cwd, keyless);
-      const written = writeEnv(ctx.cwd, envEntries(response, secrets), reset ? REPLACED_ON_RESET : new Set());
+      await writeKeylessRecord(ctx.cwd, keyless);
+      const written = await writeEnv(ctx.cwd, envVars(response, secrets, envFile), {
+        replace: reset ? REPLACED_ON_RESET : undefined,
+        comment: `Pontive: unclaimed development instance ${response.instance_id}, deleted ${response.expires_at} unless claimed`,
+      });
 
       return { kind: "new", keyless, env: written, secretKey: secrets.secret_key };
     });

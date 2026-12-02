@@ -38,20 +38,28 @@ function nextjs(project: Project): ScaffoldPlan {
   const ts = project.typescript;
   const ext = ts ? "ts" : "js";
   const base = project.srcDir ? "src/" : "";
-  const bang = ts ? "!" : "";
   const proxyFile = (project.nextMajor ?? 0) >= 16;
   const middlewareName = proxyFile ? "proxy" : "middleware";
   const middlewarePath = `${base}${middlewareName}.${ext}`;
 
   const lib = `import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
 
-// ${HEADER}
-export const pontive = pontiveAuth({
-  issuer: process.env.PONTIVE_ISSUER${bang},
-  clientId: process.env.PONTIVE_CLIENT_ID${bang},
-  clientSecret: process.env.PONTIVE_CLIENT_SECRET,
-  sessionSecret: process.env.PONTIVE_SESSION_SECRET,
-});
+// Written by \`pontive init\`. Configured from .env.local, the PONTIVE_*
+// variables: PONTIVE_ISSUER, PONTIVE_CLIENT_ID, PONTIVE_CLIENT_SECRET and
+// PONTIVE_SESSION_SECRET. Anything passed here wins over them.
+export const pontive = pontiveAuth();
+`;
+
+  const provider = `"use client";
+
+// Written by \`pontive init\`. The browser gets the app's id from the server,
+// never from a public variable: render it in app/layout with
+// <PontiveProvider {...await pontive.providerProps()}>{children}</PontiveProvider>
+${ts ? 'import type { ReactNode } from "react";\nimport { Provider, type ProviderProps } from "@pontive/pontkit-nextjs";' : 'import { Provider } from "@pontive/pontkit-nextjs";'}
+
+export function PontiveProvider({ children, ...props }${ts ? ': Pick<ProviderProps, "appId" | "domain" | "claimUrl"> & { children: ReactNode }' : ""}) {
+  return <Provider {...props}>{children}</Provider>;
+}
 `;
 
   const route = `// Pontive's sign-in routes: /api/auth/login, /api/auth/callback, /api/auth/logout.
@@ -81,6 +89,7 @@ export const config = {
     files: [
       { path: `${base}lib/pontive.${ext}`, contents: lib },
       { path: `${base}app/api/auth/[...pontive]/route.${ext}`, contents: route },
+      { path: `${base}app/pontive-provider.${ts ? "tsx" : "jsx"}`, contents: provider },
       {
         path: middlewarePath,
         contents: middleware,
@@ -89,6 +98,7 @@ export const config = {
       },
     ],
     nextSteps: [
+      `In ${base}app/layout, make RootLayout async and wrap {children} in <PontiveProvider {...await pontive.providerProps()}>, importing PontiveProvider from "./pontive-provider" and pontive from "../lib/pontive".`,
       "Sign in at /api/auth/login and out at /api/auth/logout.",
       "Read the session on the server with await pontive.auth().",
     ],
@@ -124,8 +134,11 @@ import { viteAuthProxy } from "@pontive/pontkit-loader/proxy";
 export function pontive()${ts ? ": Plugin" : ""} {
   return {
     name: "pontive",
-    config(_config, { mode }) {
-      const env = loadEnv(mode, process.cwd(), "PONTIVE_");
+    config(config, { mode }) {
+      // Read here, on the dev server, and never handed to the browser: only
+      // the client id is, through define. PONTIVE_ is not an envPrefix.
+      const envDir = typeof config.envDir === "string" ? config.envDir : (config.root ?? process.cwd());
+      const env = loadEnv(mode, envDir, "PONTIVE_");
       return {
         ...(env.PONTIVE_ISSUER ? { server: { proxy: viteAuthProxy({ authHost: env.PONTIVE_ISSUER }) } } : {}),
         define: { "import.meta.env.PONTIVE_CLIENT_ID": JSON.stringify(env.PONTIVE_CLIENT_ID ?? "") },
@@ -169,12 +182,8 @@ try {
   // No .env.local: the variables come from the environment.
 }
 
-${exp}const pontive = createServerAuth({
-  issuer: process.env.PONTIVE_ISSUER${t("!")},
-  clientId: process.env.PONTIVE_CLIENT_ID${t("!")},
-  clientSecret: process.env.PONTIVE_CLIENT_SECRET,
-  sessionSecret: process.env.PONTIVE_SESSION_SECRET,
-});
+// Configured from the PONTIVE_* variables; anything passed here wins over them.
+${exp}const pontive = createServerAuth();
 ${t("\ntype Next = (error?: unknown) => void;\n")}
 function toRequest(req${t(": IncomingMessage")})${t(": Request")} {
   const headers = new Headers();

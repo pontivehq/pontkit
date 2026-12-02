@@ -85,7 +85,7 @@ export type McpWrite =
   | { written: false; agent: McpAgent; file?: string; url: string; reason: string; manual: string };
 
 /** Adds (or replaces) the `pontive` server in the agent's project MCP config. */
-export function writeMcpConfig(cwd: string, agent: McpAgent, url: string, secretKey: string): McpWrite {
+export async function writeMcpConfig(cwd: string, agent: McpAgent, url: string, secretKey: string): Promise<McpWrite> {
   const target = TARGETS[agent];
   const manual = mcpManualStep(agent, url);
   if (!target) return { written: false, agent, url, reason: "no project-level config for this agent", manual };
@@ -112,5 +112,5 @@ export function writeMcpConfig(cwd: string, agent: McpAgent, url: string, secret
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
 
-  return { written: true, agent, file: target.file, url, gitignore: ensureGitignore(cwd, [target.file.split("\\").join("/")]) };
+  return { written: true, agent, file: target.file, url, gitignore: await ensureGitignore(cwd, [target.file.split("\\").join("/")]) };
 }

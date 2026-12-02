@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readEnvFile, readKeyless } from "../project/files";
+import { readEnvLocal, readKeyless } from "../project/files";
 import { SECRETS, errorBody, expectNoSecrets, fakeFetch, json, provisioned, runCli, tempProject } from "../testing";
 
 const NEXT = { "package.json": { name: "acme-notes", dependencies: { next: "15.1.0", react: "19" } }, "tsconfig.json": "{}", "app/page.tsx": "", "package-lock.json": "{}" };
@@ -40,7 +40,7 @@ describe("pontive init, signed out", () => {
       client: { name: "pontive-cli", version: "9.9.9", agent: "claude-code" },
     });
 
-    const env = readEnvFile(dir);
+    const env = (await readEnvLocal(dir));
     expect(Object.fromEntries(env)).toEqual({
       PONTIVE_ISSUER: "https://acme-notes-k3x9q2pa-dev.auth.eu.pontive.dev",
       PONTIVE_CLIENT_ID: "app_01test",
@@ -49,7 +49,7 @@ describe("pontive init, signed out", () => {
       PONTIVE_SECRET_KEY: SECRETS.secret_key,
       PONTIVE_INSTANCE_ID: "inst_01test",
     });
-    expect(readKeyless(dir)).toEqual({
+    expect(await readKeyless(dir)).toEqual({
       instance_id: "inst_01test",
       issuer: "https://acme-notes-k3x9q2pa-dev.auth.eu.pontive.dev",
       app_id: "app_01test",
@@ -77,7 +77,7 @@ describe("pontive init, signed out", () => {
     const { code } = await runCli(dir, ["init", "--skip-install"], { fetch });
     expect(code).toBe(0);
     expect(calls[0].body.app).toEqual({ type: "spa", redirect_uris: ["http://localhost/", "http://127.0.0.1/"] });
-    const env = readEnvFile(dir);
+    const env = (await readEnvLocal(dir));
     expect(env.has("PONTIVE_CLIENT_SECRET")).toBe(false);
     expect(env.has("PONTIVE_SESSION_SECRET")).toBe(false);
   });
@@ -86,7 +86,7 @@ describe("pontive init, signed out", () => {
     const dir = tempProject({ ...NEXT, ".env.local": "PONTIVE_SESSION_SECRET=mine-mine-mine-mine-mine-mine-mine\n" });
     const { fetch } = api();
     const { result } = await runCli(dir, ["init", "--skip-install"], { fetch });
-    expect(readEnvFile(dir).get("PONTIVE_SESSION_SECRET")).toBe("mine-mine-mine-mine-mine-mine-mine");
+    expect((await readEnvLocal(dir)).get("PONTIVE_SESSION_SECRET")).toBe("mine-mine-mine-mine-mine-mine-mine");
     expect(result.env.kept).toEqual(["PONTIVE_SESSION_SECRET"]);
   });
 
@@ -124,7 +124,7 @@ describe("pontive init, signed out", () => {
   it("--reset needs --yes in agent mode, then replaces the instance's lines", async () => {
     const dir = tempProject(NEXT);
     await runCli(dir, ["init", "--skip-install"], { fetch: api().fetch });
-    const before = readEnvFile(dir);
+    const before = (await readEnvLocal(dir));
 
     const refused = await runCli(dir, ["init", "--reset", "--skip-install"], { fetch: api().fetch });
     expect(refused.code).toBe(2);
@@ -134,11 +134,11 @@ describe("pontive init, signed out", () => {
     const { code, result } = await runCli(dir, ["init", "--reset", "--yes", "--skip-install"], { fetch: fresh.fetch });
     expect(code).toBe(0);
     expect(result.instance).toMatchObject({ status: "provisioned", instance_id: "inst_02new" });
-    const after = readEnvFile(dir);
+    const after = (await readEnvLocal(dir));
     expect(after.get("PONTIVE_INSTANCE_ID")).toBe("inst_02new");
     expect(after.get("PONTIVE_ISSUER")).toBe("https://new.example");
     expect(after.get("PONTIVE_SESSION_SECRET")).toBe(before.get("PONTIVE_SESSION_SECRET"));
-    expect(readKeyless(dir)?.instance_id).toBe("inst_02new");
+    expect((await readKeyless(dir))?.instance_id).toBe("inst_02new");
   });
 
   it("asks before --reset in human mode", async () => {
@@ -153,7 +153,7 @@ describe("pontive init, signed out", () => {
     const { code, result } = await runCli(dir, ["init", "--skip-install"], { fetch });
     expect(code).toBe(3);
     expect(result).toEqual({ ok: false, command: "init", error: { code: "unclaimed_instance_limit", message: "3 a day" }, retry_after: 7200 });
-    expect(readKeyless(dir)).toBeNull();
+    expect(await readKeyless(dir)).toBeNull();
     expect(existsSync(join(dir, ".pontive/keyless.lock"))).toBe(false);
   });
 

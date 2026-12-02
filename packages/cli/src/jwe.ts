@@ -9,12 +9,12 @@ import { CliError } from "./errors";
  * process's memory for the one call; it is never written anywhere.
  */
 
-export interface PublicJwk {
+export type PublicJwk = {
   kty: "EC";
   crv: "P-256";
   x: string;
   y: string;
-}
+};
 
 export interface EphemeralKey {
   publicJwk: PublicJwk;
