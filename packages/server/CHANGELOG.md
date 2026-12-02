@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.17.0...pontkit-server-v1.18.0) (2026-12-02)
+
+
+### Features
+
+* **server:** config falls back to the PONTIVE_ variables, and development with no issuer runs in keyless mode ([223c1e1](https://github.com/revotech-group/pontkit/commit/223c1e16d83ba6becb1194b3dda4da4de5b6055b))
+
 ## [1.17.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.16.0...pontkit-server-v1.17.0) (2026-12-02)
 
 
