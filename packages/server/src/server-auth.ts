@@ -4,6 +4,7 @@ import { createBrowserAuth } from "./browser-mode";
 import { resolveConfig, type ResolvedConfig, type ServerAuthConfig } from "./config";
 import {
   clearChunked,
+  type CookieAttributes,
   formatCookieHeader,
   parseCookies,
   readChunked,
@@ -22,6 +23,7 @@ import {
   type ClientCredentials,
   type TokenResponse,
 } from "./oidc";
+import { isBuilderPreviewHost } from "./preview-hosts";
 import { RefreshCoordinator } from "./refresh";
 import { seal, unseal } from "./seal";
 import {
@@ -68,6 +70,8 @@ interface SignInTransaction {
   verifier: string;
   nonce: string;
   returnTo: string;
+  /** Started in a popup (`login?popup=1`): the callback hands back to the opener rather than redirecting. */
+  popup?: boolean;
 }
 
 /** What a refresh produced, for the middleware to apply. */
@@ -129,6 +133,42 @@ function redirect(location: string, setCookies: string[] = []): Response {
   return new Response(null, { status: 302, headers });
 }
 
+/** The `type` of the message a sign-in popup sends its opener: `@pontive/oidc-client`'s `POPUP_MESSAGE_TYPE`. */
+export const POPUP_MESSAGE_TYPE = "pontive:popup-complete";
+
+/**
+ * The end of a sign-in that ran in a popup (`login?popup=1`): an app
+ * builder's preview, framed on the builder's site, cannot send itself to the
+ * sign-in page (pontive-spec 06, *SDK in builder previews*). The page hands
+ * `location` — where a redirect would have gone, on this app's origin — to
+ * the window that opened it, by `postMessage` to `origin` only, and closes.
+ * Opened without an opener (the user went to the URL directly), it goes
+ * there itself.
+ *
+ * The data rides in a JSON block whose `<` is escaped, so nothing in it can
+ * end the script; the script itself is fixed.
+ */
+function popupResponse(location: string, origin: string, setCookies: string[]): Response {
+  const data = JSON.stringify({ message: { type: POPUP_MESSAGE_TYPE, url: location }, origin }).replace(/</g, "\\u003c");
+  const body =
+    `<!doctype html><meta charset="utf-8"><title>Signing in</title>` +
+    `<script type="application/json" id="pontive-popup">${data}</script>` +
+    `<script>(function(){var d=JSON.parse(document.getElementById("pontive-popup").textContent);` +
+    `var go=function(){window.location.replace(d.message.url)};` +
+    `if(window.opener&&window.opener!==window){try{window.opener.postMessage(d.message,d.origin)}catch(e){}` +
+    `window.close();setTimeout(go,1000)}else{go()}})()</script>`;
+
+  const headers = new Headers({
+    "content-type": "text/html; charset=utf-8",
+    "cache-control": "no-store",
+    "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'",
+    "x-content-type-options": "nosniff",
+  });
+  for (const cookie of setCookies) headers.append("set-cookie", cookie);
+
+  return new Response(body, { status: 200, headers });
+}
+
 function publicOrigin(cfg: ResolvedConfig, request: Request): string {
   if (cfg.baseUrl) return cfg.baseUrl;
 
@@ -174,6 +214,13 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
   const coordinator = new RefreshCoordinator<StoredSession | null>();
 
   const secure = (request: Request) => cfg.secureCookies ?? publicOrigin(cfg, request).startsWith("https:");
+  // On an app builder's preview host the page is framed on the builder's
+  // site, where a Lax cookie is never sent (ServerAuthConfig.iframeSafe).
+  const crossSite = (request: Request) =>
+    cfg.iframeSafe === true ||
+    (cfg.iframeSafe === "auto" && isBuilderPreviewHost(new URL(publicOrigin(cfg, request)).hostname));
+  const cookieAttrs = (request: Request, maxAge: number): CookieAttributes =>
+    crossSite(request) ? { maxAge, secure: true, sameSite: "None" } : { maxAge, secure: secure(request) };
   const redirectUri = (request: Request) => cfg.redirectUri ?? `${publicOrigin(cfg, request)}${cfg.basePath}/callback`;
   const toSignIn = (request: Request, error?: string) => {
     const url = new URL(cfg.signInPath, publicOrigin(cfg, request));
@@ -194,7 +241,7 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
   async function writeStored(cookies: Map<string, string>, stored: StoredSession, request: Request): Promise<string[]> {
     const sealed = await seal({ ...stored }, cfg.sessionSecret, cfg.sessionMaxAgeSeconds);
 
-    return writeChunked(cookies, cfg.cookieName, sealed, { maxAge: cfg.sessionMaxAgeSeconds, secure: secure(request) });
+    return writeChunked(cookies, cfg.cookieName, sealed, cookieAttrs(request, cfg.sessionMaxAgeSeconds));
   }
 
   // The organization is read from the access token each time rather than
@@ -211,6 +258,7 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
       verifier: randomValue(),
       nonce: randomValue(),
       returnTo: safePath(url.searchParams.get("returnTo") ?? url.searchParams.get("next"), cfg.afterSignInPath),
+      popup: url.searchParams.get("popup") === "1",
     };
 
     const location = await authorizationUrl(client, cfg.fetch, {
@@ -230,24 +278,27 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
 
     const sealed = await seal({ ...tx }, cfg.sessionSecret, TRANSACTION_MAX_AGE);
 
-    return redirect(location, [serializeCookie(txCookie, sealed, { maxAge: TRANSACTION_MAX_AGE, secure: secure(request) })]);
+    return redirect(location, [serializeCookie(txCookie, sealed, cookieAttrs(request, TRANSACTION_MAX_AGE))]);
   }
 
   async function callback(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const cookies = parseCookies(request.headers.get("cookie"));
     // Single use, whatever happens next.
-    const setCookies = [serializeCookie(txCookie, "", { maxAge: 0, secure: secure(request) })];
-
-    const issuerError = url.searchParams.get("error");
-    if (issuerError) return redirect(toSignIn(request, issuerError), setCookies);
+    const setCookies = [serializeCookie(txCookie, "", cookieAttrs(request, 0))];
 
     const raw = cookies.get(txCookie);
     const tx = raw ? await unseal<SignInTransaction>(raw, cfg.sessionSecret) : null;
     const code = url.searchParams.get("code");
+    // A sign-in that ran in a popup ends by handing back to its opener.
+    const finish = (location: string) =>
+      tx?.popup ? popupResponse(location, publicOrigin(cfg, request), setCookies) : redirect(location, setCookies);
+
+    const issuerError = url.searchParams.get("error");
+    if (issuerError) return finish(toSignIn(request, issuerError));
 
     if (!tx || !code || url.searchParams.get("state") !== tx.state) {
-      return redirect(toSignIn(request, "invalid_state"), setCookies);
+      return finish(toSignIn(request, "invalid_state"));
     }
 
     try {
@@ -270,17 +321,17 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
       setCookies.push(...(await writeStored(cookies, stored, request)));
     } catch (err) {
       cfg.logger.warn("[pontive] sign-in failed:", err instanceof Error ? err.message : String(err));
-      return redirect(toSignIn(request, "exchange_failed"), setCookies);
+      return finish(toSignIn(request, "exchange_failed"));
     }
 
-    return redirect(new URL(tx.returnTo, publicOrigin(cfg, request)).toString(), setCookies);
+    return finish(new URL(tx.returnTo, publicOrigin(cfg, request)).toString());
   }
 
   async function signOut(request: Request): Promise<Response> {
     const cookies = parseCookies(request.headers.get("cookie"));
     // Read before clearing: the session holds the sid the issuer's logout needs.
     const stored = await readStored(cookies);
-    const setCookies = clearChunked(cookies, cfg.cookieName, secure(request));
+    const setCookies = clearChunked(cookies, cfg.cookieName, cookieAttrs(request, 0));
 
     let location = toSignIn(request);
     try {
@@ -418,7 +469,7 @@ export function createServerAuth(config: ServerAuthConfig): ServerAuth {
       if (Date.now() < stored.expiresAt - cfg.refreshSkewSeconds * 1000) return unchanged(publicSession(stored));
 
       const signOutNow = (): RefreshOutcome => {
-        const setCookies = clearChunked(cookies, cfg.cookieName, secure(request));
+        const setCookies = clearChunked(cookies, cfg.cookieName, cookieAttrs(request, 0));
         return { session: null, setCookies, cookieHeader: formatCookieHeader(cookies) };
       };
 

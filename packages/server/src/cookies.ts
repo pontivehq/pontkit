@@ -16,6 +16,12 @@ export interface CookieAttributes {
   /** Seconds; 0 deletes the cookie. */
   maxAge: number;
   secure: boolean;
+  /**
+   * `Lax` unless said otherwise. `None` is for a page inside an app builder's
+   * preview iframe, where the browser withholds a Lax cookie from every
+   * request (`ServerAuthConfig.iframeSafe`); it is always `Secure`.
+   */
+  sameSite?: "Lax" | "None";
 }
 
 /** Parses a `Cookie` request header into name → value. */
@@ -42,13 +48,20 @@ export function formatCookieHeader(cookies: Map<string, string>): string {
 }
 
 /**
- * A `Set-Cookie` value. Always HttpOnly, host-only, `Path=/` and
- * `SameSite=Lax`: Lax is what lets the cookie ride the top-level redirect back
- * from the sign-in page, and nothing here is ever for script.
+ * A `Set-Cookie` value. Always HttpOnly, host-only and `Path=/`, and
+ * `SameSite=Lax` unless `attrs` say `None`: Lax is what lets the cookie ride
+ * the top-level redirect back from the sign-in page, and nothing here is ever
+ * for script. `SameSite=None` is always `Secure`, as browsers require.
+ *
+ * Never `Partitioned`: a preview signs in through a popup, a top-level window
+ * whose cookies are keyed to the app's own site, and a partitioned cookie
+ * written there would be invisible to the same app framed under the
+ * builder's site.
  */
 export function serializeCookie(name: string, value: string, attrs: CookieAttributes): string {
-  const parts = [`${name}=${value}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${attrs.maxAge}`];
-  if (attrs.secure) parts.push("Secure");
+  const sameSite = attrs.sameSite ?? "Lax";
+  const parts = [`${name}=${value}`, "Path=/", "HttpOnly", `SameSite=${sameSite}`, `Max-Age=${attrs.maxAge}`];
+  if (attrs.secure || sameSite === "None") parts.push("Secure");
 
   return parts.join("; ");
 }
@@ -103,7 +116,11 @@ export function writeChunked(
 }
 
 /** The `Set-Cookie` values that delete every chunk the request carried. */
-export function clearChunked(cookies: Map<string, string>, name: string, secure: boolean): string[] {
+export function clearChunked(
+  cookies: Map<string, string>,
+  name: string,
+  attrs: Omit<CookieAttributes, "maxAge">,
+): string[] {
   const out: string[] = [];
 
   for (let i = 0; i < MAX_CHUNKS; i++) {
@@ -113,7 +130,7 @@ export function clearChunked(cookies: Map<string, string>, name: string, secure:
       continue;
     }
     cookies.delete(chunk);
-    out.push(serializeCookie(chunk, "", { maxAge: 0, secure }));
+    out.push(serializeCookie(chunk, "", { ...attrs, maxAge: 0 }));
   }
 
   return out;

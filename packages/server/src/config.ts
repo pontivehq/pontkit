@@ -61,6 +61,18 @@ export interface ServerAuthConfig {
   cookieName?: string;
   /** Default: whether the public origin is https. */
   secureCookies?: boolean;
+  /**
+   * Whether the SDK's own cookies — the session and the sign-in transaction —
+   * are written `SameSite=None; Secure`, so the browser still sends them to a
+   * page inside an iframe on another site: an app builder's preview
+   * (pontive-spec 06, *SDK in builder previews*). `"auto"`, the default, does
+   * so when the public origin is a builder preview host (`*.lovable.app`,
+   * `*.lovableproject.com`, `*.vusercontent.net`, `*.v0.app`,
+   * `*.webcontainer-api.io`, `*.replit.dev`, …); `true` always, `false`
+   * never. Lax everywhere else. A browser that blocks third-party cookies
+   * (Safari, Firefox's partitioning) withholds them in the frame anyway.
+   */
+  iframeSafe?: boolean | "auto";
   /** The session cookie's lifetime. Default 7 days. */
   sessionMaxAgeSeconds?: number;
   /** Refresh when fewer than this many seconds remain. Default 60. */
@@ -88,6 +100,7 @@ export interface ResolvedConfig {
   prompt?: string;
   cookieName: string;
   secureCookies?: boolean;
+  iframeSafe: boolean | "auto";
   sessionMaxAgeSeconds: number;
   refreshSkewSeconds: number;
   fetch: typeof fetch;
@@ -133,6 +146,7 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     prompt: config.prompt,
     cookieName: config.cookieName ?? "pontive_session",
     secureCookies: config.secureCookies,
+    iframeSafe: config.iframeSafe ?? "auto",
     sessionMaxAgeSeconds: config.sessionMaxAgeSeconds ?? SEVEN_DAYS,
     refreshSkewSeconds: config.refreshSkewSeconds ?? 60,
     fetch: config.fetch ?? ((...args) => fetch(...args)),

@@ -437,3 +437,89 @@ describe("organizations", () => {
     expect(new URL(res!.headers.get("location")!).origin).toBe(ORIGIN);
   });
 });
+
+// An app builder's preview is framed on the builder's site (pontive-spec 06,
+// SDK in builder previews): the SDK's cookies are SameSite=None there, and a
+// sign-in started in a popup hands back to the frame that opened it.
+describe("in an app builder's preview", () => {
+  const PREVIEW = "https://pr-42.myapp.lovableproject.com";
+
+  async function signInAt(origin: string, path = "/api/auth/login?returnTo=/projects") {
+    const jar = new Jar();
+    const start = (await auth.handle(new Request(`${origin}${path}`, { headers: { cookie: jar.header() } })))!;
+    const startCookies = start.headers.getSetCookie();
+    jar.applyResponse(start);
+
+    const authorize = new URL(start.headers.get("location")!);
+    issuer.nonce = authorize.searchParams.get("nonce")!;
+    const cb = (await auth.handle(
+      new Request(`${origin}/api/auth/callback?code=c1&state=${authorize.searchParams.get("state")}`, {
+        headers: { cookie: jar.header() },
+      }),
+    ))!;
+
+    return { startCookies, cb, cbCookies: cb.headers.getSetCookie() };
+  }
+
+  it("writes the session and transaction cookies SameSite=None; Secure on a builder preview host", async () => {
+    auth = makeAuth({ baseUrl: PREVIEW });
+    const { startCookies, cbCookies } = await signInAt(PREVIEW);
+
+    expect(startCookies.length).toBeGreaterThan(0);
+    for (const cookie of [...startCookies, ...cbCookies]) {
+      expect(cookie).toContain("SameSite=None");
+      expect(cookie).toContain("Secure");
+      expect(cookie).not.toContain("Partitioned");
+    }
+  });
+
+  it("keeps them Lax anywhere else, and as told by iframeSafe", async () => {
+    const { startCookies, cbCookies } = await signInAt(ORIGIN);
+    for (const cookie of [...startCookies, ...cbCookies]) expect(cookie).toContain("SameSite=Lax");
+
+    auth = makeAuth({ baseUrl: PREVIEW, iframeSafe: false });
+    for (const cookie of (await signInAt(PREVIEW)).startCookies) expect(cookie).toContain("SameSite=Lax");
+
+    auth = makeAuth({ iframeSafe: true, secureCookies: false });
+    for (const cookie of (await signInAt(ORIGIN)).startCookies) {
+      expect(cookie).toContain("SameSite=None");
+      expect(cookie).toContain("Secure");
+    }
+  });
+
+  it("ends a popup sign-in by handing the return URL to the opener, on this origin only", async () => {
+    auth = makeAuth({ baseUrl: PREVIEW });
+    const { cb, cbCookies } = await signInAt(PREVIEW, "/api/auth/login?returnTo=/projects&popup=1");
+
+    expect(cb.status).toBe(200);
+    expect(cb.headers.get("content-type")).toContain("text/html");
+    expect(cb.headers.get("cache-control")).toBe("no-store");
+    expect(cbCookies.some((c) => c.startsWith("pontive_session="))).toBe(true);
+
+    const html = await cb.text();
+    const data = JSON.parse(/<script type="application\/json" id="pontive-popup">(.*?)<\/script>/.exec(html)![1]);
+    expect(data).toEqual({
+      message: { type: "pontive:popup-complete", url: `${PREVIEW}/projects` },
+      origin: PREVIEW,
+    });
+    expect(html).toContain("window.opener.postMessage(d.message,d.origin)");
+  });
+
+  it("hands a refused popup sign-in back too, and escapes what it embeds", async () => {
+    auth = makeAuth({ baseUrl: PREVIEW });
+    const jar = new Jar();
+    jar.applyResponse((await auth.handle(new Request(`${PREVIEW}/api/auth/login?popup=1`)))!);
+
+    const cb = (await auth.handle(
+      new Request(`${PREVIEW}/api/auth/callback?error=access_denied</script><script>alert(1)`, {
+        headers: { cookie: jar.header() },
+      }),
+    ))!;
+
+    const html = await cb.text();
+    expect(html).not.toContain("</script><script>alert(1)");
+    const data = JSON.parse(/<script type="application\/json" id="pontive-popup">(.*?)<\/script>/.exec(html)![1]);
+    expect(new URL(data.message.url).origin).toBe(PREVIEW);
+    expect(new URL(data.message.url).pathname).toBe("/login");
+  });
+});

@@ -112,6 +112,37 @@ starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
 - **Nothing in the page.** Both tokens live only in an HttpOnly cookie,
   encrypted with your session secret. Page JavaScript never sees either.
 
+## App builder previews
+
+Lovable, v0, Replit and Bolt show an app's preview inside an iframe on their
+own site. Two things change there (pontive-spec 06, *SDK in builder
+previews*):
+
+- **Cookies.** The browser withholds a `SameSite=Lax` cookie from a page framed
+  on another site, so on a builder preview host (`*.lovable.app`,
+  `*.lovableproject.com`, `*.vusercontent.net`, `*.v0.app`,
+  `*.webcontainer-api.io`, `*.replit.dev`, …) the SDK writes its own session
+  and sign-in cookies `SameSite=None; Secure`. `iframeSafe: true | false`
+  overrides the detection (default `"auto"`). They are never `Partitioned`: the
+  sign-in runs in a popup, a top-level window, and a partitioned cookie written
+  there would be invisible to the framed page.
+- **Sign-in.** A redirect would navigate only the frame, and Google and other
+  providers refuse to render in one. Open the login route in a popup with
+  `?popup=1`; its callback hands the return URL to the frame by `postMessage`
+  (to this app's origin only) and closes, and the frame goes there:
+
+  ```ts
+  import { openSignInPopup } from "@pontive/oidc-client";
+
+  signInLink.addEventListener("click", async (event) => {
+    event.preventDefault();
+    location.href = await openSignInPopup("/api/auth/login?popup=1&returnTo=/projects");
+  });
+  ```
+
+A browser that blocks third-party cookies (Safari, Firefox's partitioning)
+still withholds them inside the frame; open the preview in its own tab there.
+
 ## Organizations (B2B)
 
 A session can act in one organization. Its access token then says so (`org_id`)
