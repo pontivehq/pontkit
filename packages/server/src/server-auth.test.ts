@@ -2,7 +2,8 @@ import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { resetOidcCaches } from "./oidc";
-import { createServerAuth, type ServerAuth } from "./server-auth";
+import { createServerAuth } from "./auth";
+import type { ServerAuth } from "./server-auth";
 
 const ISSUER = "https://acme.auth.example";
 const ORIGIN = "https://app.example";

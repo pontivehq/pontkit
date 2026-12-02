@@ -18,6 +18,11 @@
       "import": "./dist/resource-server.js",
       "require": "./dist/resource-server.cjs"
     },
+    "./keyless": {
+      "types": "./dist/keyless.d.ts",
+      "import": "./dist/keyless.js",
+      "require": "./dist/keyless.cjs"
+    },
     "./authorization": {
       "types": "./dist/authorization.d.ts",
       "import": "./dist/authorization.js",

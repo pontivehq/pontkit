@@ -129,6 +129,23 @@ export interface ServerAuth {
    * carry the new cookie. Concurrent calls for one session share one refresh.
    */
   refresh(request: Request): Promise<RefreshOutcome>;
+  /**
+   * What the app's `<Provider>` needs, from the server: the app's id (so no
+   * `NEXT_PUBLIC_` copy of it is needed), the auth domain, and, while the
+   * instance is an unclaimed one this project created (keyless mode), the
+   * claim route for the development banner's *Claim it*. Render the provider
+   * with them from server code.
+   */
+  providerProps(): Promise<ProviderProps>;
+}
+
+/** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`). */
+export interface ProviderProps {
+  appId: string;
+  /** The issuer (confidential mode), or the auth proxy's path on this origin (browser mode). */
+  domain: string;
+  /** `{basePath}/claim`, only while this project's keyless instance is unclaimed. */
+  claimUrl?: string;
 }
 
 const DEFAULT_ACCESS_TTL_SECONDS = 900;
@@ -262,10 +279,15 @@ function expiresAtFrom(token: TokenResponse): number {
   return Date.now() + (token.expires_in ?? DEFAULT_ACCESS_TTL_SECONDS) * 1000;
 }
 
-export function createServerAuth(config: ServerAuthConfig): ServerAuth {
-  const cfg = resolveConfig(config);
-  if (cfg.mode === "browser") return createBrowserAuth(cfg);
+/** What both modes do; `createServerAuth` adds the provider's props and keyless mode's claim route. */
+export type CoreAuth = Omit<ServerAuth, "providerProps">;
 
+/** The auth for a resolved config: the confidential mode's, or the browser SDK's. */
+export function createCoreAuth(cfg: ResolvedConfig): CoreAuth {
+  return cfg.mode === "browser" ? createBrowserAuth(cfg) : createSessionAuth(cfg);
+}
+
+function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
   const client: ClientCredentials = { issuer: cfg.issuer, clientId: cfg.clientId, clientSecret: cfg.clientSecret };
   const txCookie = `${cfg.cookieName}_tx`;
   const coordinator = new RefreshCoordinator<StoredSession | null>();

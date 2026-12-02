@@ -1,0 +1,268 @@
+import { resolveConfig, type ResolvedConfig, type ServerAuthConfig } from "./config";
+import { isDevelopment, keylessApplies, processEnv, withEnvFallback } from "./env";
+import {
+  claimLinkFor,
+  ENV_FILE,
+  ensureKeylessInstance,
+  goneMessage,
+  KeylessInstanceGoneError,
+  keylessMessage,
+  KEYLESS_FILE,
+  KeylessUnavailableError,
+  loopbackCallbacks,
+  PontiveApiError,
+  readKeylessRecord,
+  type KeylessInstance,
+  type KeylessRecord,
+} from "./keyless";
+import { createCoreAuth, type CoreAuth, type ProviderProps, type RefreshOutcome, type ServerAuth } from "./server-auth";
+
+declare const __PONTKIT_SERVER_VERSION__: string;
+
+/** This package's version, sent as `client.version` when keyless mode provisions. */
+export const PONTKIT_SERVER_VERSION: string = typeof __PONTKIT_SERVER_VERSION__ === "string" ? __PONTKIT_SERVER_VERSION__ : "0.0.0";
+
+/** Options for framework packages built on this one (pontkit-nextjs). */
+export interface ServerAuthOptions {
+  /** `client.name` when keyless mode provisions an instance. Default `pontkit-server`. */
+  clientName?: string;
+  /** The project root, where `.env.local` and `.pontive/` live. Default `process.cwd()`. */
+  projectDir?: string;
+}
+
+/** The route, under `basePath`, that sends the browser to a claim link (keyless mode). */
+export const CLAIM_ROUTE = "claim";
+
+/**
+ * Server-side sessions on Web `Request`/`Response`.
+ *
+ * Every field of `config` the app leaves out falls back to its `PONTIVE_*`
+ * variable (pontive-spec 47 §6.1), so `createServerAuth()` with nothing is a
+ * complete setup when the environment holds them. With no issuer anywhere, in
+ * development, it runs in **keyless mode** (§6.2): on first use it creates an
+ * unclaimed development instance, writes its settings to `.env.local` and
+ * `.pontive/keyless.json`, and uses them at once. Outside development a missing
+ * issuer is an error, as ever.
+ */
+export function createServerAuth(config: ServerAuthConfig = {}, options: ServerAuthOptions = {}): ServerAuth {
+  const env = processEnv();
+  const merged = withEnvFallback(config, env);
+  if (keylessApplies(merged, env)) return createKeylessAuth(merged, options);
+
+  const cfg = resolveConfig(merged);
+  // An instance this project created keylessly keeps its claim route after a restart, when the
+  // issuer now comes from .env.local: read keyless.json per call, in development only.
+  const record = isDevelopment(env) ? () => matchingRecord(projectDir(options), cfg.issuer) : async () => null;
+  return withProviderProps(cfg, createCoreAuth(cfg), record);
+}
+
+function projectDir(options: ServerAuthOptions): string {
+  if (options.projectDir) return options.projectDir;
+  const proc = (globalThis as { process?: { cwd?: () => string } }).process;
+  if (typeof proc?.cwd !== "function") throw new KeylessUnavailableError("keyless mode needs a project directory (process.cwd)");
+  return proc.cwd();
+}
+
+/** keyless.json's record when it is this issuer's and still holds its claim token; null otherwise, and wherever it can't be read. */
+async function matchingRecord(dir: string, issuer: string): Promise<KeylessRecord | null> {
+  try {
+    const record = await readKeylessRecord(dir);
+    return record?.claim_token && record.issuer.replace(/\/+$/, "") === issuer ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The plain-text answer the claim route gives when it can't redirect. */
+function text(status: number, body: string): Response {
+  return new Response(`${body}\n`, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+}
+
+/**
+ * The provider's props, and `{basePath}/claim` while the instance is this
+ * project's unclaimed one: it mints a claim link with the claim token kept on
+ * the server and sends the browser there. The token never reaches the page.
+ */
+function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Promise<KeylessRecord | null>): ServerAuth {
+  const claimPath = `${cfg.basePath}/${CLAIM_ROUTE}`;
+
+  async function claim(found: KeylessRecord): Promise<Response> {
+    try {
+      const link = await claimLinkFor(found, { fetch: cfg.fetch });
+      return new Response(null, { status: 302, headers: { location: link.url, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+    } catch (err) {
+      if (err instanceof PontiveApiError && err.status === 409) {
+        return text(409, "This Pontive instance has already been claimed. Nothing in your app changes; manage it in the Pontive dashboard.");
+      }
+      if (err instanceof PontiveApiError && err.status === 404) return text(410, goneMessage(found, "expired"));
+      cfg.logger.warn("[pontive] could not create a claim link:", err instanceof Error ? err.message : String(err));
+      return text(502, "Pontive could not create a claim link just now. Try again, or run `npx pontive claim`.");
+    }
+  }
+
+  return {
+    async handle(request) {
+      if (request.method === "GET" && new URL(request.url).pathname === claimPath) {
+        const found = await record();
+        if (found) return claim(found);
+      }
+      return core.handle(request);
+    },
+    getSession: cookieHeader => core.getSession(cookieHeader),
+    refresh: request => core.refresh(request),
+    async providerProps() {
+      const found = await record();
+      return {
+        appId: cfg.clientId,
+        domain: cfg.mode === "browser" ? cfg.authPath : cfg.issuer,
+        ...(found ? { claimUrl: claimPath } : {}),
+      };
+    },
+  };
+}
+
+/** One provisioning per project directory per process; the file lock covers other processes. */
+const instances = new Map<string, Promise<KeylessInstance>>();
+/** Directories whose console message this process has printed. */
+const announced = new Set<string>();
+
+/** Forgets the per-process keyless state. For tests. */
+export function resetKeylessState(): void {
+  instances.clear();
+  announced.clear();
+}
+
+/**
+ * Keyless mode: everything waits for the instance (`keyless.json`'s, or one
+ * created now), which is resolved on the first request rather than here,
+ * since creating it needs the network.
+ */
+function createKeylessAuth(merged: ServerAuthConfig, options: ServerAuthOptions): ServerAuth {
+  const logger = merged.logger ?? console;
+  let ready: Promise<ServerAuth> | undefined;
+  let gone: KeylessInstanceGoneError | undefined;
+  let warnedUnavailable = false;
+
+  async function setup(): Promise<ServerAuth> {
+    const dir = projectDir(options);
+    const basePath = (merged.basePath ?? "/api/auth").replace(/\/+$/, "");
+    let pending = instances.get(dir);
+    if (!pending) {
+      pending = ensureKeylessInstance({
+        dir,
+        redirectUris: merged.redirectUri ? [merged.redirectUri] : loopbackCallbacks(basePath),
+        client: { name: options.clientName ?? "pontkit-server", version: PONTKIT_SERVER_VERSION },
+        fetch: merged.fetch,
+      });
+      instances.set(dir, pending);
+      pending.catch(() => instances.delete(dir));
+    }
+    const instance = await pending;
+
+    if (!announced.has(dir)) {
+      announced.add(dir);
+      logger.warn(`\n${keylessMessage(instance.record, { created: instance.created })}\n`);
+    }
+
+    // Next.js and most dev servers read .env.local only at start: the values are used in-process
+    // now, and put in process.env for the app's own code (PONTIVE_SECRET_KEY …) until the restart.
+    const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+    if (proc?.env) {
+      for (const [key, value] of Object.entries(instance.env)) {
+        if (value !== undefined && !proc.env[key]) proc.env[key] = value;
+      }
+    }
+
+    if (!merged.clientSecret && !instance.env.PONTIVE_CLIENT_SECRET) {
+      throw new Error(
+        `@pontive/pontkit-server: ${KEYLESS_FILE} names ${instance.record.instance_id}, but PONTIVE_CLIENT_SECRET is ` +
+          `neither in ${ENV_FILE} nor in the environment. Put it back, or run \`npx pontive init --reset\`.`,
+      );
+    }
+
+    const cfg = resolveConfig({
+      ...merged,
+      issuer: merged.issuer || instance.env.PONTIVE_ISSUER,
+      clientId: merged.clientId || instance.env.PONTIVE_CLIENT_ID,
+      clientSecret: merged.clientSecret || instance.env.PONTIVE_CLIENT_SECRET,
+      sessionSecret: merged.sessionSecret || instance.env.PONTIVE_SESSION_SECRET,
+      fetch: watchForRefusal(merged.fetch, instance.record, logger),
+    });
+    return withProviderProps(cfg, createCoreAuth(cfg), () => matchingRecord(dir, cfg.issuer));
+  }
+
+  function auth(): Promise<ServerAuth> {
+    if (gone) return Promise.reject(gone);
+    ready ??= setup().catch((err: unknown) => {
+      ready = undefined;
+      // Expired is final for this process; anything else (the network, a limit) is tried again next request.
+      if (err instanceof KeylessInstanceGoneError) gone = err;
+      throw err;
+    });
+    return ready;
+  }
+
+  /** An edge runtime (no file system) can't run keyless mode: it proceeds without a session instead. */
+  function unavailable(err: unknown): boolean {
+    if (!(err instanceof KeylessUnavailableError)) return false;
+    if (!warnedUnavailable) {
+      warnedUnavailable = true;
+      logger.warn(
+        `[pontive] ${err.message}. Requests here proceed without a session until the dev server restarts ` +
+          "with the PONTIVE_* variables keyless mode wrote to .env.local.",
+      );
+    }
+    return true;
+  }
+
+  return {
+    async handle(request) {
+      try {
+        return await (await auth()).handle(request);
+      } catch (err) {
+        if (unavailable(err)) return text(503, "Pontive keyless mode can't run in this runtime; restart the dev server.");
+        throw err;
+      }
+    },
+    async getSession(cookieHeader) {
+      try {
+        return await (await auth()).getSession(cookieHeader);
+      } catch (err) {
+        if (unavailable(err)) return null;
+        throw err;
+      }
+    },
+    async refresh(request): Promise<RefreshOutcome> {
+      try {
+        return await (await auth()).refresh(request);
+      } catch (err) {
+        if (unavailable(err)) return { session: null, setCookies: [], cookieHeader: request.headers.get("cookie") ?? "" };
+        throw err;
+      }
+    },
+    async providerProps() {
+      return (await auth()).providerProps();
+    },
+  };
+}
+
+/**
+ * Says so, once, when the instance refuses the app's credentials (`401` from
+ * the token endpoint): it expired, or was claimed and its keys rotated. Keyless
+ * mode never creates another instance over it.
+ */
+export function watchForRefusal(base: typeof fetch | undefined, record: KeylessRecord, logger: Pick<Console, "warn">): typeof fetch {
+  const fetchImpl = base ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  let told = false;
+  return async (input, init) => {
+    const response = await fetchImpl(input, init);
+    if (response.status === 401 && !told) {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith(record.issuer)) {
+        told = true;
+        logger.warn(`[pontive] ${goneMessage(record, "refused")}`);
+      }
+    }
+    return response;
+  };
+}

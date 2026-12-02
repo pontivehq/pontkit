@@ -1,8 +1,11 @@
 import { defineConfig } from "vite";
 import { resolve } from "node:path";
 import dts from "vite-plugin-dts";
+import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
+  // Sent as client.version when keyless mode provisions an instance.
+  define: { __PONTKIT_SERVER_VERSION__: JSON.stringify(pkg.version) },
   build: {
     lib: {
       // Server-only: no browser entry at all, so no bundler can pull session
@@ -11,6 +14,8 @@ export default defineConfig({
         index: resolve(__dirname, "src/index.ts"),
         "resource-server": resolve(__dirname, "src/resource-server.ts"),
         authorization: resolve(__dirname, "src/authorization.ts"),
+        // Keyless mode's provisioning client and files, for the pontive CLI.
+        keyless: resolve(__dirname, "src/keyless.ts"),
         "resource-server-express": resolve(__dirname, "src/resource-server-express.ts"),
         // The only entry that imports the MCP SDK, an optional peer dependency.
         "resource-server-mcp": resolve(__dirname, "src/resource-server-mcp.ts"),

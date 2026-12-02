@@ -87,6 +87,13 @@ export interface ProviderInputProps {
   autoRedirect?: boolean;
   /** `"none"` opts out of linking the published theme. */
   theme?: string;
+  /**
+   * Where the development banner's *Claim it* goes on an unclaimed
+   * development instance (pontkit-core 1.86.0+). pontkit-nextjs's
+   * `providerProps()` sets it in keyless mode; leave it unset otherwise, and
+   * the banner links to the docs on claiming.
+   */
+  claimUrl?: string;
   /** Extra request headers for the SDK and the default account client. */
   headers?: Record<string, string>;
   /** The app's own account client; wins over the default one. */

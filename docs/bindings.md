@@ -50,7 +50,8 @@ that imports the same package shares one instance. Pass `sdk` to use another cli
 
 Its props are the element's inputs, as properties: `appId`, `domain` (required), `locales`,
 `signinUrl`, `signupUrl`, `invitationUrl`, `signinRedirectUrl`, `continueHereUrl`, `scope`,
-`organizationId`, `apiBaseUrl`, `loginHint`, `autoRedirect`, `theme`, `headers`,
+`organizationId`, `apiBaseUrl`, `loginHint`, `autoRedirect`, `theme`, `claimUrl` (the development
+banner's claim link, which the server sets in keyless mode), `headers`,
 `accountClient`, `config` (your own SDK callbacks, chained after the provider's; never call
 `Auth.configure()` yourself), `sdk`. See pontkit-core `docs/kit/provider.md`.
 
@@ -120,6 +121,11 @@ the detail; the binding listens for the events instead and never sets those prop
 
 `@pontive/pontkit-nextjs` re-exports `@pontive/pontkit-react`. The components use hooks, so mount them from a client component (`"use client"`). They import and
 server-render safely: the tags go out empty and upgrade when the bundle loads.
+
+Give the `Provider` its `appId`, `domain` and `claimUrl` from the server, with
+`pontive.providerProps()` in a server component ([keyless.md](keyless.md#the-variables)): the
+client id then never needs a `NEXT_PUBLIC_` copy, and in keyless mode the development banner's
+**Claim it** goes to the app's claim route.
 
 `domain="/__pontive"` goes through the auth proxy (`createAuthProxy`), which forwards
 `/v1/frontend`, `/v1/me` and `/oauth2`, so the provider's `runtime-config`, `widget-messages`

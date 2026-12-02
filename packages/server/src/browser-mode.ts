@@ -4,7 +4,7 @@ import type { ResolvedConfig } from "./config";
 import { parseCookies } from "./cookies";
 import { sha256Hex, userInfo, verifyJwt, type ClientCredentials } from "./oidc";
 import { organizationFromClaims, SWITCH_ORGANIZATION_ROUTE } from "./organization";
-import type { RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
+import type { CoreAuth, RefreshOutcome, Session, SessionUser } from "./server-auth";
 
 /**
  * Server-side sessions for an app whose browser holds the session: a regular
@@ -41,7 +41,7 @@ function userFrom(claims: Record<string, unknown>): SessionUser {
   };
 }
 
-export function createBrowserAuth(cfg: ResolvedConfig): ServerAuth {
+export function createBrowserAuth(cfg: ResolvedConfig): CoreAuth {
   const client: ClientCredentials = { issuer: cfg.issuer, clientId: cfg.clientId };
 
   // Profiles by access token, until the token expires. An access token carries

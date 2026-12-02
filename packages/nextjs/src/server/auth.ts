@@ -1,11 +1,11 @@
-import { createServerAuth, type ServerAuthConfig, type Session } from "@pontive/pontkit-server";
+import { createServerAuth, type ProviderProps, type ServerAuthConfig, type Session } from "@pontive/pontkit-server";
 
 /**
  * Server-side sessions for a Next.js app.
  *
  * ```ts
- * // lib/pontive.ts
- * export const pontive = pontiveAuth({ issuer, clientId, clientSecret, sessionSecret, baseUrl });
+ * // lib/pontive.ts: every field falls back to its PONTIVE_* variable
+ * export const pontive = pontiveAuth();
  *
  * // app/api/auth/[...pontive]/route.ts
  * export const { GET, POST } = pontive.handlers;
@@ -17,7 +17,15 @@ import { createServerAuth, type ServerAuthConfig, type Session } from "@pontive/
  *
  * // any server component, route handler or server action
  * const session = await pontive.auth();
+ *
+ * // app/layout.tsx (a server component): the provider's app id, auth domain
+ * // and, in keyless mode, the claim route, from the server
+ * <Providers {...await pontive.providerProps()}>{children}</Providers>
  * ```
+ *
+ * In development with no issuer configured it runs in **keyless mode**: the
+ * first request creates an unclaimed development instance and writes its
+ * settings to `.env.local` (pontive-spec 47 §6.2).
  *
  * The middleware is what keeps the session current: it refreshes before the
  * request is handled, where the new cookie can always be written, and passes
@@ -26,7 +34,7 @@ import { createServerAuth, type ServerAuthConfig, type Session } from "@pontive/
  * read-only.
  */
 
-export type { Session, SessionUser, ServerAuthConfig } from "@pontive/pontkit-server";
+export type { ProviderProps, Session, SessionUser, ServerAuthConfig } from "@pontive/pontkit-server";
 
 /**
  * Decides what to do with a request once its session is known: return a
@@ -42,6 +50,13 @@ export interface PontiveAuth {
   auth(): Promise<Session | null>;
   /** Refreshes the session ahead of the request. Call it from `proxy.ts` / `middleware.ts`. */
   middleware(request: Request, decide?: MiddlewareDecision): Promise<Response>;
+  /**
+   * The `<Provider>` props the server knows: `appId` (no `NEXT_PUBLIC_` copy
+   * of the client id), `domain`, and in keyless mode `claimUrl`, the claim
+   * route the development banner links to. Call it in a server component and
+   * pass them to the client component that renders the provider.
+   */
+  providerProps(): Promise<ProviderProps>;
 }
 
 /**
@@ -87,14 +102,16 @@ function withCookies(response: Response, setCookies: string[]): Response {
   return target;
 }
 
-export function pontiveAuth(config: ServerAuthConfig): PontiveAuth {
-  const core = createServerAuth(config);
+export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
+  const core = createServerAuth(config, { clientName: "pontkit-nextjs" });
 
   const route = async (request: Request) =>
     (await core.handle(request)) ?? new Response("Not found", { status: 404 });
 
   return {
     handlers: { GET: route, POST: route },
+
+    providerProps: () => core.providerProps(),
 
     async auth() {
       // Imported here, not at the top: next/headers only exists inside a

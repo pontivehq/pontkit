@@ -6,10 +6,16 @@
  * session's access token current without ever spending a refresh token twice.
  * Framework packages (such as `@pontive/pontkit-nextjs/server`) wrap it; use it
  * directly in anything else that speaks Request and Response.
+ *
+ * Config falls back to the `PONTIVE_*` environment variables, and development
+ * with no issuer runs in keyless mode (see `./keyless`, exported as
+ * `@pontive/pontkit-server/keyless` for the `pontive` CLI).
  */
-export { createServerAuth } from "./server-auth";
+export { CLAIM_ROUTE, createServerAuth, PONTKIT_SERVER_VERSION } from "./auth";
+export type { ServerAuthOptions } from "./auth";
+export { PONTIVE_ENV } from "./env";
 export { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";
-export type { RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
+export type { ProviderProps, RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
 export {
   ORGANIZATION_ERROR_PARAM,
   SWITCH_ORGANIZATION_ROUTE,

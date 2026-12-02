@@ -13,6 +13,7 @@ vi.mock("@pontive/pontkit-server", () => ({
       new URL(req.url).pathname === "/api/auth/login" ? new Response(null, { status: 302 }) : null,
     getSession: async () => null,
     refresh: async () => outcome.value,
+    providerProps: async () => ({ appId: "app_1", domain: "https://i.example", claimUrl: "/api/auth/claim" }),
   }),
 }));
 
@@ -121,5 +122,11 @@ describe("pontiveAuth().handlers", () => {
 
     expect((await GET(req("/api/auth/login"))).status).toBe(302);
     expect((await GET(req("/api/auth/unknown"))).status).toBe(404);
+  });
+});
+
+describe("pontiveAuth().providerProps", () => {
+  it("hands the provider's props from the server, claim route included", async () => {
+    expect(await pontiveAuth().providerProps()).toEqual({ appId: "app_1", domain: "https://i.example", claimUrl: "/api/auth/claim" });
   });
 });

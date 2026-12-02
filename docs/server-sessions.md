@@ -13,6 +13,12 @@ you give it a client secret.
 Either way `auth()` returns the same session, and either way exactly one thing
 spends the refresh token, so refresh-token rotation never signs anyone out.
 
+Every field falls back to its environment variable when you don't pass it:
+`PONTIVE_ISSUER`, `PONTIVE_CLIENT_ID`, `PONTIVE_CLIENT_SECRET`,
+`PONTIVE_SESSION_SECRET`. In development with no issuer at all, the SDK runs in
+**keyless mode**: it creates an unclaimed development instance for you on the
+first request. See [keyless.md](keyless.md).
+
 ## Browser-SDK apps
 
 The widgets sign the user in and the browser refreshes, as they always have.
@@ -25,9 +31,8 @@ holding the current access token.
 // lib/pontive.ts
 import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
 
+// PONTIVE_ISSUER (your auth domain) and PONTIVE_CLIENT_ID (the app's id) from the environment.
 export const pontive = pontiveAuth({
-  issuer: process.env.PONTIVE_ISSUER!,       // your auth domain
-  clientId: process.env.PONTIVE_CLIENT_ID!,  // the app's id
   // authPath: "/__pontive",                    // where the auth proxy is mounted
 });
 ```
@@ -55,11 +60,9 @@ redirected; the browser SDK renews the token for those on its own.
 // lib/pontive.ts
 import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
 
+// PONTIVE_ISSUER, PONTIVE_CLIENT_ID, PONTIVE_CLIENT_SECRET and
+// PONTIVE_SESSION_SECRET (32+ random characters) from the environment.
 export const pontive = pontiveAuth({
-  issuer: process.env.PONTIVE_ISSUER!,          // your auth domain
-  clientId: process.env.PONTIVE_CLIENT_ID!,     // the app's id
-  clientSecret: process.env.PONTIVE_CLIENT_SECRET!,
-  sessionSecret: process.env.PONTIVE_SESSION_SECRET!, // 32+ random characters
   baseUrl: process.env.PUBLIC_URL,              // e.g. https://app.acme.com
 });
 ```
@@ -201,9 +204,18 @@ import { switchOrganizationPath } from "@pontive/pontkit-nextjs/server";
 A switch the user cannot make (not a member) returns to `returnTo` with
 `?organization_error=not_a_member` and leaves the session exactly as it was.
 
+## The provider's props
+
+`pontive.providerProps()` gives the `<Provider>` what the server knows: `appId`, `domain` (the
+issuer for a confidential app, the auth proxy's path for a browser-SDK app) and, in keyless mode,
+`claimUrl`. Call it in a server component and pass the result to the client component that
+renders the provider, so the browser never needs a `NEXT_PUBLIC_` copy of the client id
+([keyless.md](keyless.md#the-variables)).
+
 ## Other frameworks
 
 `@pontive/pontkit-server` is the same thing on plain Web `Request`/`Response`:
 `createServerAuth(config)` returns `handle(request)` for the sign-in routes,
-`getSession(cookieHeader)`, and `refresh(request)` for whatever runs before
-your handlers.
+`getSession(cookieHeader)`, `refresh(request)` for whatever runs before
+your handlers, and `providerProps()`. The same environment fallback and keyless
+mode apply.

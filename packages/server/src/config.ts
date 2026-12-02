@@ -13,21 +13,31 @@
  *
  * Everything beyond the first few fields exists for the rare app that must
  * differ, and its default is the decision the SDK makes for everyone else.
+ *
+ * **The environment** (pontive-spec 47 §6.1): `issuer`, `clientId`,
+ * `clientSecret` and `sessionSecret` fall back to `PONTIVE_ISSUER`,
+ * `PONTIVE_CLIENT_ID`, `PONTIVE_CLIENT_SECRET` and `PONTIVE_SESSION_SECRET`
+ * when not passed; a value passed always wins. With neither an `issuer` nor
+ * `PONTIVE_ISSUER`, development (`NODE_ENV=development`) runs in **keyless
+ * mode** (§6.2): the SDK creates an unclaimed development instance on first
+ * use and writes its settings to `.env.local`. `PONTIVE_KEYLESS=0` turns that
+ * off; outside development a missing issuer is an error.
  */
 export interface ServerAuthConfig {
-  /** The Pontive auth domain, e.g. `https://acme.auth.us.pontive.com`. */
-  issuer: string;
-  /** The app's id. */
-  clientId: string;
+  /** The Pontive auth domain, e.g. `https://acme.auth.us.pontive.com`. Default `PONTIVE_ISSUER`. */
+  issuer?: string;
+  /** The app's id. Default `PONTIVE_CLIENT_ID`. */
+  clientId?: string;
   /**
    * Set for a confidential app. It is sent on every token call, and is what
-   * lets the app hold its refresh token on its server at all.
+   * lets the app hold its refresh token on its server at all. Default
+   * `PONTIVE_CLIENT_SECRET`.
    */
   clientSecret?: string;
   /**
    * Encrypts the session cookie. At least 32 characters; rotating it signs
    * everyone out. Required with a `clientSecret`; unused without one, where the
-   * server stores nothing.
+   * server stores nothing. Default `PONTIVE_SESSION_SECRET`.
    */
   sessionSecret?: string;
   /**
@@ -130,7 +140,10 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
   const required: (keyof ServerAuthConfig)[] = ["issuer", "clientId"];
   if (mode === "server") required.push("sessionSecret");
   for (const key of required) {
-    if (!config[key]) throw new Error(`@pontive/pontkit-server: ${key} is required`);
+    if (!config[key]) {
+      const env = { issuer: "PONTIVE_ISSUER", clientId: "PONTIVE_CLIENT_ID", sessionSecret: "PONTIVE_SESSION_SECRET" }[key as string];
+      throw new Error(`@pontive/pontkit-server: ${key} is required${env ? ` (pass it, or set ${env})` : ""}`);
+    }
   }
 
   if (mode === "server" && config.sessionSecret!.length < 32) {
@@ -148,8 +161,8 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
   return {
     mode,
     authPath: (config.authPath ?? "/__pontive").replace(/\/+$/, ""),
-    issuer: config.issuer.replace(/\/+$/, ""),
-    clientId: config.clientId,
+    issuer: config.issuer!.replace(/\/+$/, ""),
+    clientId: config.clientId!,
     clientSecret: config.clientSecret || undefined,
     sessionSecret: config.sessionSecret ?? "",
     baseUrl: config.baseUrl ? new URL(config.baseUrl).origin : undefined,

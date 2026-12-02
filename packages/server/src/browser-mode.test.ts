@@ -3,7 +3,8 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";
 import { resetOidcCaches } from "./oidc";
-import { createServerAuth, type ServerAuth } from "./server-auth";
+import { createServerAuth } from "./auth";
+import type { ServerAuth } from "./server-auth";
 
 // Browser mode: no client secret. The browser SDK owns the session and is the
 // only refresher; the server reads the access token cookie and sends a lapsed
