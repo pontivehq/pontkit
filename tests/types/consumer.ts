@@ -7,6 +7,10 @@
  * A declaration that cannot resolve inside a package does not fail a
  * consumer's build: with skipLibCheck, which most apps set, its exports just
  * turn into `any`. So each import is also asserted not to be `any`.
+ *
+ * The React and Vue element and prop types are core's (@pontive/pontkit-core),
+ * which an app never installs: core is loaded from the CDN at runtime. They are
+ * asserted to be real elements and types, `pont-*` event details included.
  */
 import { createServerAuth, type Session } from "@pontive/server";
 import { createResourceServer, type Principal } from "@pontive/server/resource-server";
@@ -16,13 +20,61 @@ import { createAuthorizationClient } from "@pontive/server/authorization";
 import { envVarsFor } from "@pontive/server/keyless";
 import { Provider as NextProvider } from "@pontive/nextjs";
 import { pontiveAuth, type PontiveAuth } from "@pontive/nextjs/server";
-import { Provider, useSession } from "@pontive/react";
+import {
+  Provider,
+  Signin,
+  useSession,
+  type AccountClient,
+  type AccountMenuProps,
+  type AuthState,
+  type FlowWidgetProps,
+  type PontEvent,
+  type PontProviderElement,
+  type PontSigninElement,
+  type ProviderInputProps,
+  type ProviderSdk,
+} from "@pontive/react";
 import PontKit, { isPontElement } from "@pontive/vue";
+import type { GlobalComponents } from "vue";
 import { loadWebComponents } from "@pontive/pontkit-loader";
 import { viteAuthProxy } from "@pontive/pontkit-loader/proxy";
 
+/**
+ * Only `any` is assignable to a unique symbol: `any` itself, and the `any`
+ * TypeScript gives an import it could not resolve. (`0 extends 1 & T` tells
+ * the first apart, not the second.)
+ */
+declare const nothing: unique symbol;
+
 /** `true` for a typed T; `never`, so the assignment fails, when T is `any`. */
-type NotAny<T> = 0 extends 1 & T ? never : true;
+type NotAny<T> = [T] extends [typeof nothing] ? never : true;
+
+/**
+ * `true` when T is a real custom element: not `any`, and an HTMLElement. The
+ * element and prop types of @pontive/react and @pontive/vue come from
+ * @pontive/pontkit-core, which an app never installs.
+ */
+type IsElement<T> = [T] extends [typeof nothing] ? never : T extends HTMLElement ? true : never;
+
+/** `true` when A and B are the same type and neither is `any`. */
+type Same<A, B> = [A | B] extends [typeof nothing]
+  ? never
+  : [A] extends [typeof nothing]
+    ? never
+    : [B] extends [typeof nothing]
+      ? never
+      : [A] extends [B]
+        ? [B] extends [A]
+          ? true
+          : never
+        : never;
+
+/** The element a Vue template resolves a `pont-*` tag to. */
+type VueElement<K extends keyof GlobalComponents> = GlobalComponents[K] extends abstract new (
+  ...args: never[]
+) => infer E
+  ? E
+  : never;
 
 export const typed: [
   NotAny<typeof createServerAuth>,
@@ -43,3 +95,25 @@ export const typed: [
   NotAny<typeof loadWebComponents>,
   NotAny<typeof viteAuthProxy>,
 ] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+
+export const elements: [
+  IsElement<PontProviderElement>,
+  IsElement<PontSigninElement>,
+  NotAny<typeof Signin>,
+  NotAny<NonNullable<FlowWidgetProps["client"]>>,
+  NotAny<NonNullable<FlowWidgetProps["branding"]>>,
+  NotAny<NonNullable<ProviderInputProps["config"]>>,
+  NotAny<AccountClient>,
+  NotAny<NonNullable<AccountMenuProps["items"]>[number]>,
+  NotAny<AuthState>,
+  NotAny<ProviderSdk>,
+  Same<PontEvent<"pont-auth-changed">["detail"], AuthState>,
+  IsElement<VueElement<"pont-provider">>,
+  IsElement<VueElement<"pont-signin">>,
+  IsElement<VueElement<"pont-member-management">>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+
+/** A ref to a wrapper is the element, with its own properties. */
+export function signinRef(element: PontSigninElement): HTMLElement {
+  return element;
+}

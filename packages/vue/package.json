@@ -24,7 +24,7 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "vite build && node ../../scripts/declarations.mjs",
+    "build": "vite build && node ../../scripts/core-types.mjs && node ../../scripts/declarations.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
