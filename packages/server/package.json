@@ -9,34 +9,64 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
     "./resource-server": {
-      "types": "./dist/resource-server.d.ts",
-      "import": "./dist/resource-server.js",
-      "require": "./dist/resource-server.cjs"
+      "import": {
+        "types": "./dist/resource-server.d.ts",
+        "default": "./dist/resource-server.js"
+      },
+      "require": {
+        "types": "./dist/resource-server.d.cts",
+        "default": "./dist/resource-server.cjs"
+      }
     },
     "./keyless": {
-      "types": "./dist/keyless.d.ts",
-      "import": "./dist/keyless.js",
-      "require": "./dist/keyless.cjs"
+      "import": {
+        "types": "./dist/keyless.d.ts",
+        "default": "./dist/keyless.js"
+      },
+      "require": {
+        "types": "./dist/keyless.d.cts",
+        "default": "./dist/keyless.cjs"
+      }
     },
     "./authorization": {
-      "types": "./dist/authorization.d.ts",
-      "import": "./dist/authorization.js",
-      "require": "./dist/authorization.cjs"
+      "import": {
+        "types": "./dist/authorization.d.ts",
+        "default": "./dist/authorization.js"
+      },
+      "require": {
+        "types": "./dist/authorization.d.cts",
+        "default": "./dist/authorization.cjs"
+      }
     },
     "./resource-server/express": {
-      "types": "./dist/resource-server-express.d.ts",
-      "import": "./dist/resource-server-express.js",
-      "require": "./dist/resource-server-express.cjs"
+      "import": {
+        "types": "./dist/resource-server-express.d.ts",
+        "default": "./dist/resource-server-express.js"
+      },
+      "require": {
+        "types": "./dist/resource-server-express.d.cts",
+        "default": "./dist/resource-server-express.cjs"
+      }
     },
     "./resource-server/mcp": {
-      "types": "./dist/resource-server-mcp.d.ts",
-      "import": "./dist/resource-server-mcp.js",
-      "require": "./dist/resource-server-mcp.cjs"
+      "import": {
+        "types": "./dist/resource-server-mcp.d.ts",
+        "default": "./dist/resource-server-mcp.js"
+      },
+      "require": {
+        "types": "./dist/resource-server-mcp.d.cts",
+        "default": "./dist/resource-server-mcp.cjs"
+      }
     }
   },
   "files": [
@@ -44,7 +74,7 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && node ../../scripts/declarations.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -60,6 +60,13 @@ jobs:
       - name: Build
         run: npm run build
 
+      # The built declarations, as an app sees them: every entry imported from
+      # an ES module and from CommonJS under moduleResolution node16 and
+      # nodenext, and under bundler, none of it `any`. See
+      # scripts/check-types.mjs.
+      - name: Types resolve under node16, nodenext and bundler
+        run: npm run check:types
+
   release-please:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest-m
