@@ -30,6 +30,8 @@ class FakeIssuer {
   accessTtl = 900;
   /** Organizations the user can act in, with their roles there. */
   memberships: Record<string, string[]> = {};
+  /** When set, access tokens are JWTs carrying these claims (a claims template's); otherwise opaque. */
+  accessClaims: Record<string, unknown> | undefined;
 
   fetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -91,10 +93,22 @@ class FakeIssuer {
       .sign(privateKey);
   }
 
+  /** An access token carrying `claims` beside the standard ones. */
+  async claimsToken(claims: Record<string, unknown>) {
+    return new SignJWT({ ...claims, generation: this.generation })
+      .setProtectedHeader({ alg: "RS256", kid: "k1" })
+      .setIssuer(ISSUER)
+      .setAudience(CLIENT_ID)
+      .setSubject("usr_1")
+      .setIssuedAt()
+      .setExpirationTime("15m")
+      .sign(privateKey);
+  }
+
   private async issue(withIdToken: boolean) {
     this.generation++;
     const out: Record<string, unknown> = {
-      access_token: `at_${this.generation}`,
+      access_token: this.accessClaims ? await this.claimsToken(this.accessClaims) : `at_${this.generation}`,
       refresh_token: `rt_${this.generation}`,
       token_type: "Bearer",
       expires_in: this.accessTtl,
@@ -366,6 +380,40 @@ describe("logout", () => {
     expect(location.searchParams.get("logout_hint")).toBe("ses_1");
     expect(location.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/login`);
     expect(jar.cookies.has("pontive_session")).toBe(false);
+  });
+});
+
+describe("claims", () => {
+  it("exposes the access token's claims, the claims template's among them", async () => {
+    issuer.accessClaims = { legacy_user_id: "fb_9xK2", plan: { tier: "pro" } };
+    const jar = new Jar();
+    await signIn(jar);
+
+    const session = await auth.getSession(jar.header());
+    expect(session?.claims).toMatchObject({
+      legacy_user_id: "fb_9xK2",
+      plan: { tier: "pro" },
+      sub: "usr_1",
+      iss: ISSUER,
+    });
+  });
+
+  it("reads them from the current access token after a refresh", async () => {
+    issuer.accessClaims = { legacy_user_id: "fb_9xK2" };
+    issuer.accessTtl = 30; // inside the 60 s skew: due for refresh at once
+    const jar = new Jar();
+    await signIn(jar);
+    expect((await auth.getSession(jar.header()))?.claims.generation).toBe(1);
+
+    const outcome = await auth.refresh(request("/projects", jar));
+    expect(outcome.session?.claims).toMatchObject({ legacy_user_id: "fb_9xK2", generation: 2 });
+  });
+
+  it("is empty for an access token that is not a JWT", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    expect((await auth.getSession(jar.header()))?.claims).toEqual({});
   });
 });
 

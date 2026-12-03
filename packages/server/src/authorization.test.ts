@@ -28,6 +28,7 @@ const user: Principal = {
   scopes: ["files:read", "files:write"],
   isDelegated: false,
   token: "user-token",
+  claims: {},
 };
 
 const delegated: Principal = {
@@ -41,6 +42,7 @@ const delegated: Principal = {
   isDelegated: true,
   actor: { sub: "agt_g", kind: "agent", agentInstance: "run-1" },
   token: "delegated-token",
+  claims: {},
 };
 
 const conduit: Principal = { ...user, actor: { sub: "svc_api", kind: "service_account" } };

@@ -253,6 +253,7 @@ type Principal = {
   };
   agentInstance?: string;        // when the subject itself is an agent
   token: string;                 // the raw token
+  claims: Record<string, unknown>;   // every claim of the token, the claims template's among them
 };
 ```
 

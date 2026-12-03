@@ -198,6 +198,16 @@ describe("browser mode organizations", () => {
     expect(session?.organization).toEqual({ id: "org_a", roles: ["admin"], permissions: ["member:manage"] });
   });
 
+  it("exposes the access token's claims, the claims template's among them", async () => {
+    const token = await accessToken({ claims: { legacy_user_id: "fb_9xK2" } });
+
+    const session = await auth.getSession(`${ACCESS_COOKIE}=${token}`);
+
+    expect(session?.claims).toMatchObject({ legacy_user_id: "fb_9xK2", sub: "usr_1", sid: "ses_1", iss: ISSUER });
+    // The profile fills the user, never the claims: they are the token's alone.
+    expect(session?.claims).not.toHaveProperty("email");
+  });
+
   it("has no organization when the token names none", async () => {
     expect((await auth.getSession(`${ACCESS_COOKIE}=${await accessToken()}`))?.organization).toBeNull();
   });

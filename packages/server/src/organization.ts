@@ -41,15 +41,15 @@ export function organizationFromClaims(claims: Record<string, unknown>): Organiz
 }
 
 /**
- * The organization an access token acts in. The token is read, not verified:
- * this is only ever called on a token that was verified, or that came straight
- * from the token endpoint over TLS.
+ * An access token's claims, or none when it is not a JWT. The token is read,
+ * not verified: this is only ever called on a token that was verified, or
+ * that came straight from the token endpoint over TLS.
  */
-export function organizationFromToken(accessToken: string): Organization | null {
+export function claimsFromToken(accessToken: string): Record<string, unknown> {
   try {
-    return organizationFromClaims(decodeJwt(accessToken));
+    return decodeJwt(accessToken);
   } catch {
-    return null;
+    return {};
   }
 }
 

@@ -173,6 +173,23 @@ configure:
 exact callback is registered; `"always"` uses the hosted one everywhere. A
 production instance refuses the setting.
 
+## Claims
+
+`session.claims` is every claim of the session's access token: the standard
+ones the fields above are read from, and the ones the app's claims template
+adds. A claim is whatever the template wrote, so check its type before using
+it:
+
+```ts
+const session = await pontive.auth();
+const legacy = session?.claims.legacy_user_id;
+const userId = typeof legacy === "string" ? legacy : session?.user.id;
+```
+
+They are read from the current access token each time, so a refresh brings the
+template's latest values. A resource server's verified `Principal` carries the
+same `claims`.
+
 ## Organizations (B2B)
 
 A session can act in one organization. Its access token then says so (`org_id`)

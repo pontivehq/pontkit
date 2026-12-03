@@ -104,6 +104,7 @@ export function createBrowserAuth(cfg: ResolvedConfig): CoreAuth {
       expiresAt,
       sessionId: typeof claims.sid === "string" ? claims.sid : undefined,
       organization: organizationFromClaims(claims),
+      claims,
     };
   }
 

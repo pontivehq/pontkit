@@ -58,6 +58,13 @@ interface PrincipalBase {
   agentInstance?: string;
   /** The raw token, e.g. to check permissions by token. */
   token: string;
+  /**
+   * Every claim of the verified token: the claims template's (say
+   * `legacy_user_id`) beside the standard ones the fields above are read
+   * from. A claim is whatever the issuer wrote, so check its type before
+   * using it.
+   */
+  claims: Record<string, unknown>;
 }
 
 /** Who acts for the subject, from the token's `act` claim (RFC 8693 §4.1). */
@@ -658,6 +665,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
         ? { agentInstance: payload.agent_instance }
         : {}),
       token,
+      claims: payload,
     };
 
     const act = payload.act as { sub?: unknown; agent_instance?: unknown } | undefined;

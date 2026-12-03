@@ -184,7 +184,16 @@ describe("verify", () => {
       scopes: ["openid", "files:read"],
       isDelegated: false,
       token: t,
+      claims: expect.objectContaining({ sub: "usr_1", org_id: "org_1", client_id: "app_1" }),
     });
+  });
+
+  it("exposes every claim of the token, the claims template's among them", async () => {
+    const rs = server();
+    const p = await rs.verifyToken(await token({ legacy_user_id: "cognito-6f1c", tenant: { plan: "pro" } }));
+
+    expect(p.claims).toMatchObject({ legacy_user_id: "cognito-6f1c", tenant: { plan: "pro" }, iss: ISSUER_A, aud: RESOURCE });
+    expect(p.claims.roles).toEqual(["admin"]);
   });
 
   it("tells the kind from the sub's prefix and reads agent_instance and act", async () => {

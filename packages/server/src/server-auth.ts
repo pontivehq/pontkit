@@ -33,7 +33,8 @@ import { RefreshCoordinator } from "./refresh";
 import { seal, unseal } from "./seal";
 import {
   ORGANIZATION_ERROR_PARAM,
-  organizationFromToken,
+  claimsFromToken,
+  organizationFromClaims,
   SWITCH_ORGANIZATION_ROUTE,
   type Organization,
 } from "./organization";
@@ -62,10 +63,21 @@ export interface Session {
    * with the `switch-organization` route (`switchOrganizationPath`).
    */
   organization: Organization | null;
+  /**
+   * Every claim of the access token: the claims template's (say
+   * `legacy_user_id`) beside the standard ones the fields above are read
+   * from. A claim is whatever the issuer wrote, so check its type before
+   * using it:
+   *
+   * ```ts
+   * const legacyId = typeof session.claims.legacy_user_id === "string" ? session.claims.legacy_user_id : undefined;
+   * ```
+   */
+  claims: Record<string, unknown>;
 }
 
 /** What the cookie holds: the session plus the refresh token, which the app never sees. */
-interface StoredSession extends Omit<Session, "organization"> {
+interface StoredSession extends Omit<Session, "organization" | "claims"> {
   refreshToken?: string;
 }
 
@@ -332,11 +344,12 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     return writeChunked(cookies, cfg.cookieName, sealed, cookieAttrs(request, cfg.sessionMaxAgeSeconds));
   }
 
-  // The organization is read from the access token each time rather than
-  // stored beside it, so the two can never disagree.
+  // The organization and the claims are read from the access token each time
+  // rather than stored beside it, so they can never disagree with it.
   function publicSession(stored: StoredSession): Session {
     const { refreshToken: _refreshToken, ...session } = stored;
-    return { ...session, organization: organizationFromToken(stored.accessToken) };
+    const claims = claimsFromToken(stored.accessToken);
+    return { ...session, organization: organizationFromClaims(claims), claims };
   }
 
   async function signIn(request: Request): Promise<Response> {
