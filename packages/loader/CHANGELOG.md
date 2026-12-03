@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.22.1](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.22.0...pontkit-loader-v1.22.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/pontkit-core 1.89.0 in every package ([fbe58e5](https://github.com/revotech-group/pontkit/commit/fbe58e59db4bada11321820f35d3deaf970500e5))
+
 ## [1.22.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.21.0...pontkit-loader-v1.22.0) (2026-12-03)
 
 
