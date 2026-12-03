@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.20.1...pontkit-server-v1.21.0) (2026-12-03)
+
+
+### Features
+
+* **server:** the session and the verified principal carry the access token's claims ([a971b56](https://github.com/revotech-group/pontkit/commit/a971b56ef57cd4ea4b0a33cb7d558abcec829c22))
+
 ## [1.20.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.20.0...pontkit-server-v1.20.1) (2026-12-03)
 
 

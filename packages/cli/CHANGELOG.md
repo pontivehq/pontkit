@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.21.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.20.1...pontive-v1.21.0) (2026-12-03)
+
+
+### Features
+
+* **cli:** Cognito groups become root roles, mapped through --role-map ([4410df9](https://github.com/revotech-group/pontkit/commit/4410df91e15c9b3803d938542419b0cd6c4c1946))
+
+
+### Bug Fixes
+
+* **cli:** --role-map's help says a member holding an unmapped role is left out and reported ([70bdae9](https://github.com/revotech-group/pontkit/commit/70bdae90311825b4921ddfa556ecfa566549a797))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-server bumped from ^1.20.1 to ^1.21.0
+
 ## [1.20.1](https://github.com/revotech-group/pontkit/compare/pontive-v1.20.0...pontive-v1.20.1) (2026-12-03)
 
 
