@@ -51,6 +51,14 @@ export interface ImportUser {
   password_hash?: PasswordHash;
   totp?: Totp;
   external_identities?: ExternalIdentity[];
+  /**
+   * The user's roles on the instance root, as the source names them. The
+   * format's own field, never sent with the user: `import` maps them through
+   * `--role-map` and, once the user is imported, makes the user a root member
+   * with them (`POST /v1/root/members`), since the import API takes no root
+   * memberships (spec 46 §5.3).
+   */
+  root_roles?: string[];
 }
 
 /** One member of an imported organization: exactly one user reference (§5.3). */

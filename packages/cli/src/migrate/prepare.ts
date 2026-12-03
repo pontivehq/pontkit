@@ -1,7 +1,7 @@
 /**
- * What `import` does to each row before sending it: organization roles through
- * `--role-map`, and external identities kept only for the connection types
- * the run maps (`--identity-connection`).
+ * What `import` does to each row before sending it: organization and root
+ * roles through `--role-map`, and external identities kept only for the
+ * connection types the run maps (`--identity-connection`).
  */
 import { CliError } from "../errors";
 import type { IdentityConnection, ImportMember, ImportOrganization, ImportUser } from "./types";
@@ -72,6 +72,28 @@ export function mapRoles(organization: ImportOrganization, map: Map<string, stri
   }
 
   return { organization: { ...organization, members }, failures };
+}
+
+/** Why a user imported with `root_roles` was not made a root member with them. */
+export type RootMemberFailureCode = "role_not_mapped" | "role_not_found" | "owner_requires_transfer" | "user_not_active";
+
+/** A user row without its `root_roles`, which are never sent with the user. */
+export function withoutRootRoles(user: ImportUser): ImportUser {
+  if (user.root_roles === undefined) return user;
+  const { root_roles: _roles, ...rest } = user;
+  return rest;
+}
+
+/**
+ * Maps a user's root roles as `mapRoles` maps a member's: with a map, a role
+ * it does not name leaves the user out of the root, reported; without one,
+ * the roles pass through.
+ */
+export function mapRootRoles(roles: string[], map: Map<string, string> | undefined): { roles: string[] } | { unmapped: string } {
+  if (!map) return { roles: [...new Set(roles)] };
+  const unmapped = roles.find((role) => !map.has(role));
+  if (unmapped !== undefined) return { unmapped };
+  return { roles: [...new Set(roles.map((role) => map.get(role)!))] };
 }
 
 /**

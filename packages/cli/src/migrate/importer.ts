@@ -1,6 +1,7 @@
 /**
- * The import pipeline (spec 46 §5, §17): a run, then users in batches, then
- * organizations in batches, one batch at a time. Always a full dry run first;
+ * The import pipeline (spec 46 §5, §17): a run, then users in batches, each
+ * batch's users given their root roles, then organizations in batches, one
+ * batch at a time. Always a full dry run first;
  * with `apply`, a confirmation, then the same batches again for real, resuming
  * from the state file when there is one.
  */
@@ -10,10 +11,10 @@ import { cancelled, CliError } from "../errors";
 import type { PontiveApi } from "./api";
 import { organizationBatches, userBatches } from "./batch";
 import { readLines, type Summary } from "./format";
-import { filterIdentities, filterTotp, mapRoles, type LocalMemberFailure } from "./prepare";
+import { filterIdentities, filterTotp, mapRoles, mapRootRoles, withoutRootRoles, type LocalMemberFailure } from "./prepare";
 import { ReportBuilder, renderReport, type ReportData } from "./report";
 import { loadState, saveState, type ImportState } from "./state";
-import type { ImportOrganization, ImportUser, RunOptions, UserImport } from "./types";
+import type { BatchAnswer, ImportOrganization, ImportUser, RunOptions, UserImport } from "./types";
 
 /** Where the rows come from: a file, read twice per pass, or an export held in memory. */
 export interface RowSource {
@@ -162,6 +163,83 @@ function assertOpen(run: UserImport): UserImport {
   return run;
 }
 
+/**
+ * Makes a batch's imported users root members with their `root_roles`, mapped
+ * through `--role-map`. The import API takes no root memberships (spec 46
+ * §5.3), so each is added by `POST /v1/root/members` once its user exists. A
+ * user who is a root member already is skipped, or given these roles with
+ * `on_existing: update`. In a dry run the roles are checked and counted, and
+ * nothing is called but the root's role list.
+ */
+async function grantRootRoles(
+  api: PontiveApi,
+  run: UserImport,
+  batch: ImportUser[],
+  answer: BatchAnswer,
+  settings: ImportSettings,
+  roleKeys: () => Promise<Set<string>>,
+  report: ReportBuilder,
+  dryRun: boolean,
+): Promise<void> {
+  for (const record of answer.records) {
+    const row = batch[record.index];
+    if (!row?.root_roles?.length || record.outcome === "failed") continue;
+    const key = record.key ?? row.legacy_subject ?? row.external_id ?? row.email ?? `#${record.index}`;
+
+    const mapped = mapRootRoles(row.root_roles, settings.roleMap);
+    if ("unmapped" in mapped) {
+      report.addRootFailure("role_not_mapped", key, mapped.unmapped);
+      continue;
+    }
+    if (mapped.roles.includes("owner")) {
+      report.addRootFailure("owner_requires_transfer", key, "owner");
+      continue;
+    }
+    const known = await roleKeys();
+    const missing = mapped.roles.find((role) => !known.has(role));
+    if (missing !== undefined) {
+      report.addRootFailure("role_not_found", key, missing);
+      continue;
+    }
+    if (row.status === "deactivated") {
+      report.addRootFailure("user_not_active", key);
+      continue;
+    }
+
+    if (dryRun) {
+      report.addRootMember("created");
+      continue;
+    }
+    if (!record.user_id) {
+      report.addRootFailure("user_not_found", key);
+      continue;
+    }
+
+    try {
+      try {
+        await api.addRootMember(record.user_id, mapped.roles);
+        report.addRootMember("created");
+      } catch (error) {
+        if (!(error instanceof CliError && error.extra.status === 409)) throw error;
+        if (run.options?.on_existing !== "update") {
+          report.addRootMember("skipped");
+          continue;
+        }
+        await api.updateRootMember(record.user_id, mapped.roles);
+        report.addRootMember("updated");
+      }
+    } catch (error) {
+      // A refused row is reported; a refused key (401, 403) or an API that
+      // stayed down stops the import, as it would for any batch.
+      const status = error instanceof CliError ? error.extra.status : undefined;
+      if (!(error instanceof CliError) || typeof status !== "number" || status < 400 || status >= 500 || status === 401 || status === 403 || status === 429) {
+        throw error;
+      }
+      report.addRootFailure(error.code, key);
+    }
+  }
+}
+
 /** One pass over the rows: every batch dry-run, or applied from where the state says. */
 async function pass(
   api: PontiveApi,
@@ -189,14 +267,22 @@ async function pass(
     }
   };
 
+  // Read once per pass, and only when a row names root roles.
+  let rootRoleKeys: Promise<Set<string>> | undefined;
+  const roleKeys = () => (rootRoleKeys ??= api.listRootRoleKeys());
+
   let n = 0;
   let rows = 0;
   for await (const batch of userBatches(prepared())) {
     n++;
     rows += batch.length;
     if (!dryRun && state && n <= state.users_batches_applied) continue;
-    const answer = await api.importUsers(run.id, batch, dryRun);
-    report.addUsers(answer, batch);
+    const sent = batch.map(withoutRootRoles);
+    const answer = await api.importUsers(run.id, sent, dryRun);
+    report.addUsers(answer, sent);
+    // Before the batch is marked applied: a resumed import sends it again,
+    // its users come back skipped with their ids, and their grants are retried.
+    await grantRootRoles(api, run, batch, answer, settings, roleKeys, report, dryRun);
     io.info(`${label}: users batch ${n} (${rows} rows) ${answer.counts.created} created, ${answer.counts.updated} updated, ${answer.counts.skipped} skipped, ${answer.counts.failed} failed`);
     if (!dryRun && state) {
       state.users_batches_applied = n;
@@ -252,8 +338,9 @@ export async function runImport(api: PontiveApi, source: RowSource, settings: Im
   if (!settings.apply) return { run, dry_run: dry };
 
   for (const line of renderReport(dry)) io.info(line);
-  const rows = dry.users.created + dry.users.updated + dry.organizations.created + dry.organizations.updated + dry.organizations.pending_users;
-  const failing = dry.users.failed + dry.organizations.failed;
+  const rows =
+    dry.users.created + dry.users.updated + dry.organizations.created + dry.organizations.updated + dry.organizations.pending_users + dry.root_members.created;
+  const failing = dry.users.failed + dry.organizations.failed + dry.root_members.failed;
   const question = `Apply to run ${run.id}: ${rows} rows written${failing > 0 ? `, ${failing} failing` : ""}?`;
   if (!(await io.confirm(question))) {
     throw cancelled("Not applied. The dry run above is what --apply would do; pass --yes to apply without asking.", { run_id: run.id, dry_run: dry });

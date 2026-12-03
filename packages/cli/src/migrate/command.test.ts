@@ -16,7 +16,18 @@ interface Call {
 }
 
 /** A fake management API: answers the migration routes and records every call. */
-function fakeApi(overrides: { revertRemaining?: number[]; userOutcome?: (index: number) => string } = {}) {
+function fakeApi(
+  overrides: {
+    revertRemaining?: number[];
+    userOutcome?: (index: number) => string;
+    /** The root's assignable role keys. */
+    rootRoles?: string[];
+    /** Users who are root members already. */
+    rootMembers?: string[];
+    /** Answers POST /v1/root/members for a user with this error. */
+    rootMemberError?: (userId: string) => { status: number; code: string } | undefined;
+  } = {},
+) {
   const calls: Call[] = [];
   let batch = 0;
   const remaining = [...(overrides.revertRemaining ?? [0])];
@@ -55,7 +66,12 @@ function fakeApi(overrides: { revertRemaining?: number[]; userOutcome?: (index: 
         ...(body!.dry_run ? {} : { batch }),
         dry_run: body!.dry_run,
         counts: { created: users.length, updated: 0, skipped: 0, failed: 0 },
-        records: users.map((u, index) => ({ index, key: u.legacy_subject, outcome: overrides.userOutcome?.(index) ?? "created" })),
+        records: users.map((u, index) => {
+          const outcome = overrides.userOutcome?.(index) ?? "created";
+          // The API answers user_id for an applied row and a matched one, never for a dry run's creation.
+          const userId = outcome !== "failed" && (!body!.dry_run || outcome !== "created") ? `usr_${u.legacy_subject}` : undefined;
+          return { index, key: u.legacy_subject, outcome, user_id: userId };
+        }),
       });
     }
     if (method === "POST" && url.pathname === "/v1/organizations/import") {
@@ -80,6 +96,18 @@ function fakeApi(overrides: { revertRemaining?: number[]; userOutcome?: (index: 
         pagination: { page, limit: 100, total: 2, total_pages: 2 },
       });
     }
+    if (method === "GET" && url.pathname === "/v1/authz/resource-types/root/roles") {
+      const keys = overrides.rootRoles ?? ["owner", "admin", "editor", "viewer"];
+      return ok({ object: "list", data: keys.map((key) => ({ object: "role", key, resource_type: "root" })), pagination: { page: 1, limit: 100, total: keys.length, total_pages: 1 } });
+    }
+    if (method === "POST" && url.pathname === "/v1/root/members") {
+      const userId = body!.user_id as string;
+      const refused = overrides.rootMemberError?.(userId);
+      if (refused) return new Response(JSON.stringify({ error: { code: refused.code, message: "refused" } }), { status: refused.status });
+      if (overrides.rootMembers?.includes(userId)) return new Response(JSON.stringify({ error: { code: "already_exists", message: "member already exists" } }), { status: 409 });
+      return new Response(JSON.stringify({ object: "member", user_id: userId, roles: body!.roles }), { status: 201 });
+    }
+    if (method === "PATCH" && url.pathname.startsWith("/v1/root/members/")) return ok({ object: "member", roles: body!.roles });
     if (method === "POST" && url.pathname === "/v1/authn/migration-sources") {
       return new Response(JSON.stringify({ object: "migration_source", id: "msrc_N", name: body!.name, source_type: body!.source_type, hash_config: { firebase_scrypt: null }, created_at: "x" }), { status: 201 });
     }
@@ -264,6 +292,128 @@ describe("pontive migrate import", () => {
     expect(text).toContain("Dry run of uimp_T: nothing was written.");
     expect(text).toContain("Password users without a hash: 2");
     expect(text).toContain("Re-run with --apply");
+  });
+});
+
+describe("pontive migrate import, root roles", () => {
+  /** A Cognito-style file: users carrying their groups as root_roles. */
+  function rootWorkspace(users: { sub: string; root_roles?: string[]; status?: string }[]): string {
+    const dir = mkdtempSync(join(tmpdir(), "pontive-migrate-root-"));
+    const lines = [JSON.stringify({ format: "pontive-users/v1", source_type: "cognito" })];
+    for (const u of users) {
+      lines.push(JSON.stringify({ kind: "user", legacy_subject: u.sub, email: `${u.sub}@example.com`, metadata: { cognito_groups: u.root_roles }, root_roles: u.root_roles, status: u.status }));
+    }
+    const file = join(dir, "users.ndjson");
+    writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o600 });
+    return file;
+  }
+  const rootCalls = (calls: Call[]) => calls.filter((c) => c.path.startsWith("/v1/root/members")).map((c) => `${c.method} ${c.path} ${JSON.stringify(c.body)}`);
+
+  it("dry-runs the mapped roles against the root's, adding no one", async () => {
+    const file = rootWorkspace([{ sub: "a", root_roles: ["Editors"] }, { sub: "b", root_roles: ["Editors", "Readers"] }, { sub: "c" }]);
+    const api = fakeApi();
+    const r = await cli(["migrate", "import", file, "--source", "msrc_S", "--role-map", "Editors=editor,Readers=viewer", "--json"], { fetch: api.fetch });
+
+    expect(r.code).toBe(0);
+    expect(r.json().report).toMatchObject({ dry_run: true, users: { created: 3 }, root_members: { created: 2, updated: 0, skipped: 0, failed: 0 }, failures: [] });
+    expect(api.calls.filter((c) => c.path.startsWith("/v1/authz/resource-types/root/roles"))).toHaveLength(1);
+    expect(rootCalls(api.calls)).toEqual([]);
+    // root_roles are the file's own field, never sent with the user.
+    for (const call of api.calls.filter((c) => c.path === "/v1/users/import")) {
+      for (const user of call.body!.users as Record<string, unknown>[]) expect(user).not.toHaveProperty("root_roles");
+    }
+  });
+
+  it("adds each imported user to the root with the mapped roles once applied", async () => {
+    const file = rootWorkspace([{ sub: "a", root_roles: ["Editors"] }, { sub: "b", root_roles: ["Editors", "Readers"] }, { sub: "c" }]);
+    const api = fakeApi();
+    const r = await cli(["migrate", "import", file, "--source", "msrc_S", "--role-map", "Editors=editor,Readers=viewer", "--apply", "--yes", "--json"], { fetch: api.fetch });
+
+    expect(r.code).toBe(0);
+    expect(r.json().report.root_members).toEqual({ created: 2, updated: 0, skipped: 0, failed: 0 });
+    expect(rootCalls(api.calls)).toEqual([
+      'POST /v1/root/members {"user_id":"usr_a","roles":["editor"]}',
+      'POST /v1/root/members {"user_id":"usr_b","roles":["editor","viewer"]}',
+    ]);
+    // Granted after the batch's users exist, before the next step.
+    const order = api.calls.map((c) => `${c.method} ${c.path}`);
+    expect(order.lastIndexOf("POST /v1/users/import")).toBeLessThan(order.indexOf("POST /v1/root/members"));
+  });
+
+  it("sends the groups as exported without a map", async () => {
+    const file = rootWorkspace([{ sub: "a", root_roles: ["editor", "editor"] }]);
+    const api = fakeApi();
+    await cli(["migrate", "import", file, "--source", "msrc_S", "--apply", "--yes", "--json"], { fetch: api.fetch });
+    expect(rootCalls(api.calls)).toEqual(['POST /v1/root/members {"user_id":"usr_a","roles":["editor"]}']);
+  });
+
+  it("leaves out and reports a user holding a group the map does not name, a role the root lacks, owner, or a deactivated user", async () => {
+    const file = rootWorkspace([
+      { sub: "a", root_roles: ["Editors", "Marketing"] },
+      { sub: "b", root_roles: ["Auditors"] },
+      { sub: "c", root_roles: ["Owners"] },
+      { sub: "d", root_roles: ["Editors"], status: "deactivated" },
+      { sub: "e", root_roles: ["Editors"] },
+    ]);
+    const api = fakeApi();
+    const r = await cli(
+      ["migrate", "import", file, "--source", "msrc_S", "--role-map", "Editors=editor,Auditors=auditor,Owners=owner", "--apply", "--yes", "--json"],
+      { fetch: api.fetch },
+    );
+
+    const report = r.json().report;
+    expect(report.users.created).toBe(5);
+    expect(report.root_members).toEqual({ created: 1, updated: 0, skipped: 0, failed: 4 });
+    expect(report.failures).toEqual(
+      expect.arrayContaining([
+        { code: "role_not_mapped", kind: "root_member", count: 1, keys: ["a (Marketing)"] },
+        { code: "role_not_found", kind: "root_member", count: 1, keys: ["b (auditor)"] },
+        { code: "owner_requires_transfer", kind: "root_member", count: 1, keys: ["c (owner)"] },
+        { code: "user_not_active", kind: "root_member", count: 1, keys: ["d"] },
+      ]),
+    );
+    expect(report.next_steps.join("\n")).toMatch(/role_not_mapped: .*left out of the organization or the root/);
+    expect(rootCalls(api.calls)).toEqual(['POST /v1/root/members {"user_id":"usr_e","roles":["editor"]}']);
+  });
+
+  it("skips a user who is a root member already, and replaces their roles with --on-existing update", async () => {
+    const file = rootWorkspace([{ sub: "a", root_roles: ["editor"] }, { sub: "b", root_roles: ["viewer"] }]);
+    const skip = fakeApi({ rootMembers: ["usr_a"], userOutcome: (i) => (i === 0 ? "skipped" : "created") });
+    const r = await cli(["migrate", "import", file, "--source", "msrc_S", "--apply", "--yes", "--json"], { fetch: skip.fetch });
+    expect(r.json().report.root_members).toEqual({ created: 1, updated: 0, skipped: 1, failed: 0 });
+    expect(skip.calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+
+    const file2 = rootWorkspace([{ sub: "a", root_roles: ["editor"] }]);
+    const update = fakeApi({ rootMembers: ["usr_a"], userOutcome: () => "updated" });
+    const u = await cli(["migrate", "import", file2, "--source", "msrc_S", "--on-existing", "update", "--apply", "--yes", "--json"], { fetch: update.fetch });
+    expect(u.json().report.root_members).toEqual({ created: 0, updated: 1, skipped: 0, failed: 0 });
+    expect(rootCalls(update.calls)).toEqual([
+      'POST /v1/root/members {"user_id":"usr_a","roles":["editor"]}',
+      'PATCH /v1/root/members/usr_a {"roles":["editor"]}',
+    ]);
+  });
+
+  it("reports a refused grant by its code, and stops on a key that may not grant", async () => {
+    const file = rootWorkspace([{ sub: "a", root_roles: ["editor"] }, { sub: "b", root_roles: ["editor"] }]);
+    const api = fakeApi({ rootMemberError: (id) => (id === "usr_a" ? { status: 400, code: "role_not_assignable" } : undefined) });
+    const r = await cli(["migrate", "import", file, "--source", "msrc_S", "--apply", "--yes", "--json"], { fetch: api.fetch });
+    expect(r.json().report.root_members).toEqual({ created: 1, updated: 0, skipped: 0, failed: 1 });
+    expect(r.json().report.failures).toEqual([{ code: "role_not_assignable", kind: "root_member", count: 1, keys: ["a"] }]);
+
+    const file2 = rootWorkspace([{ sub: "a", root_roles: ["editor"] }]);
+    const denied = fakeApi({ rootMemberError: () => ({ status: 403, code: "forbidden" }) });
+    const d = await cli(["migrate", "import", file2, "--source", "msrc_S", "--apply", "--yes", "--json"], { fetch: denied.fetch });
+    expect(d.code).toBe(1);
+    expect(d.json().error.code).toBe("forbidden");
+    // The batch is not marked applied, so the next run sends it again and retries the grant.
+    expect(JSON.parse(readFileSync(join(file2, "..", STATE_FILE), "utf8"))).toMatchObject({ users_batches_applied: 0 });
+  });
+
+  it("reads the root's roles only when a row names root roles", async () => {
+    const { file } = workspace(2);
+    const api = fakeApi();
+    await cli(["migrate", "import", file, "--source", "msrc_S", "--apply", "--yes", "--json"], { fetch: api.fetch });
+    expect(api.calls.filter((c) => c.path.includes("/root"))).toHaveLength(0);
   });
 });
 

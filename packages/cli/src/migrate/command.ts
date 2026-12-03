@@ -93,8 +93,8 @@ Import options (fixed on a run once its first batch is applied):
   --identity-connection <type>=app_…:<slug>   Import external identities of that type (repeatable)
   --totp-app app_…              Store TOTP secrets under this app's issuer (repeatable)
   --no-events                   No pontive.user.created per imported user
-  --role-map a=b,c=d            Organization roles; a member holding an unmapped role is
-                                left out and reported (role_not_mapped)
+  --role-map a=b,c=d            Organization and root roles; a member holding an unmapped
+                                role is left out and reported (role_not_mapped)
   --delete-after                Delete the file and its state once applied
 
 Source options:

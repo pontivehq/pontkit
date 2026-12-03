@@ -17,7 +17,7 @@ export interface Counts {
 
 export interface CodeGroup {
   code: string;
-  kind: "user" | "organization" | "member";
+  kind: "user" | "organization" | "member" | "root_member";
   count: number;
   keys: string[];
 }
@@ -34,6 +34,12 @@ export interface ReportData {
      */
     pending_users: number;
   };
+  /**
+   * Imported users made root members with their `root_roles`. `skipped`: the
+   * user was a root member already and the run does not update. A dry run
+   * counts what would be added, not knowing who is a member already.
+   */
+  root_members: Counts;
   /** Batches sent by this command. */
   batches: number;
   failures: CodeGroup[];
@@ -55,6 +61,7 @@ const zero = (): Counts => ({ created: 0, updated: 0, skipped: 0, failed: 0 });
 export class ReportBuilder {
   private readonly users = zero();
   private readonly organizations = { ...zero(), pending_users: 0 };
+  private readonly rootMembers = zero();
   private readonly failures = new Map<string, CodeGroup>();
   private readonly warnings = new Map<string, CodeGroup>();
   private batches = 0;
@@ -106,6 +113,16 @@ export class ReportBuilder {
     for (const f of failures) add(this.failures, f.code, "member", `${f.organization}/${f.member} (${f.role})`);
   }
 
+  addRootMember(outcome: keyof Counts): void {
+    this.rootMembers[outcome]++;
+  }
+
+  /** A user not made a root member: `role` names the role at fault, when one is. */
+  addRootFailure(code: string, key: string, role?: string): void {
+    this.rootMembers.failed++;
+    add(this.failures, code, "root_member", role === undefined ? key : `${key} (${role})`);
+  }
+
   private waitsOnImportedUsers(errors: { code: string; field?: string }[], row: ImportOrganization): boolean {
     if (errors.length === 0) return false;
     if (!errors.every((e) => e.code === "user_not_found" || e.code === "owners_required")) return false;
@@ -123,6 +140,7 @@ export class ReportBuilder {
       run_id: this.runId,
       users: { ...this.users },
       organizations: { ...this.organizations },
+      root_members: { ...this.rootMembers },
       batches: this.batches,
       failures,
       warnings,
@@ -167,10 +185,17 @@ export function nextSteps(data: ReportData): string[] {
     steps.push("owners_required: a new organization needs a member with the owner role. Map one with --role-map <source_role>=owner.");
   }
   if (has(data, "role_not_mapped")) {
-    steps.push("role_not_mapped: these members hold a role --role-map does not name; add it to the map and import again.");
+    steps.push(
+      "role_not_mapped: these members hold a role --role-map does not name, so they were left out of the organization or the root; add it to the map and import again.",
+    );
   }
   if (has(data, "role_not_found")) {
-    steps.push("role_not_found: these roles are not organization roles in this instance; map them with --role-map or create them first.");
+    steps.push(
+      "role_not_found: these roles do not exist in this instance, as org roles for an organization's members or root roles for root_roles; map them with --role-map or create them first.",
+    );
+  }
+  if (has(data, "user_not_active")) {
+    steps.push("user_not_active: these users are imported deactivated, and a deactivated user cannot be given root roles; grant them once reactivated.");
   }
   if (has(data, "password_hash_invalid") || has(data, "hasher_unsupported")) {
     steps.push("password_hash_invalid / hasher_unsupported: these users are not imported with their password; fix or remove password_hash in their rows to import them, and they reset by email.");
@@ -188,7 +213,9 @@ export function nextSteps(data: ReportData): string[] {
     );
   }
   if (has(data, "owner_requires_transfer")) {
-    steps.push("owner_requires_transfer: owners are set only when the import creates the organization; grant owner on an existing one by transferring ownership.");
+    steps.push(
+      "owner_requires_transfer: owners are set only when the import creates the organization, and never on the root; grant owner on an existing organization or the root by transferring ownership.",
+    );
   }
   if (data.password_users_without_hash) {
     steps.push(`${data.password_users_without_hash} password users were exported without a hash: they set a new password by email at their first Pontive sign-in.`);
@@ -222,6 +249,10 @@ export function renderReport(data: ReportData): string[] {
   lines.push(`Users${verb ? ` (${verb})` : ""}:         ${counts(data.users)}`);
   const pending = data.dry_run && data.organizations.pending_users > 0 ? `, ${data.organizations.pending_users} pending users` : "";
   lines.push(`Organizations${verb ? ` (${verb})` : ""}: ${counts(data.organizations)}${pending}`);
+  const root = data.root_members;
+  if (root.created + root.updated + root.skipped + root.failed > 0) {
+    lines.push(`Root members${verb ? ` (${verb})` : ""}:  ${root.created} added, ${root.updated} updated, ${root.skipped} skipped, ${root.failed} failed`);
+  }
 
   if (data.failures.length > 0) {
     lines.push("", "Failures:");

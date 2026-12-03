@@ -7,7 +7,7 @@ import { apiBaseUrl, PontiveApi } from "./api";
 import { memberCount, organizationBatches, userBatches } from "./batch";
 import { FileWriter, fingerprint, formatLine, parseLine, readLines, type Line } from "./format";
 import { parseHashConfig, readHashConfig } from "./hash-config";
-import { filterIdentities, filterTotp, mapRoles, parseIdentityConnections, parseRoleMap } from "./prepare";
+import { filterIdentities, filterTotp, mapRoles, mapRootRoles, parseIdentityConnections, parseRoleMap, withoutRootRoles } from "./prepare";
 import { ReportBuilder, renderReport } from "./report";
 import { loadState, saveState } from "./state";
 import type { ImportOrganization, ImportUser } from "./types";
@@ -139,6 +139,17 @@ describe("role mapping and connections", () => {
     expect(mapRoles(org, undefined)).toEqual({ organization: org, failures: [] });
   });
 
+  it("maps root roles all or nothing, as a member's, and keeps them out of the user sent", () => {
+    const map = parseRoleMap(["Editors=editor,Admins=admin,Staff=editor"]);
+    expect(mapRootRoles(["Editors", "Staff", "Admins"], map)).toEqual({ roles: ["editor", "admin"] });
+    expect(mapRootRoles(["Editors", "Marketing"], map)).toEqual({ unmapped: "Marketing" });
+    expect(mapRootRoles(["x", "x"], undefined)).toEqual({ roles: ["x"] });
+
+    expect(withoutRootRoles({ email: "a@example.com", root_roles: ["x"] })).toEqual({ email: "a@example.com" });
+    const plain = { email: "b@example.com" };
+    expect(withoutRootRoles(plain)).toBe(plain);
+  });
+
   it("parses --identity-connection and keeps only mapped identity types", () => {
     expect(parseIdentityConnections(["google=app_01JFAKE:google-main"])).toEqual([{ connection_type: "google", app_id: "app_01JFAKE", connection_slug: "google-main" }]);
     expect(() => parseIdentityConnections(["google=google"])).toThrow(/connection_type=app_id:connection_slug/);
@@ -197,6 +208,26 @@ describe("the report", () => {
     const text = renderReport(data).join("\n");
     expect(text).toContain("Users:         2 created, 0 updated, 1 skipped, 2 failed");
     expect(text).toContain("identifier_conflict (user, 2): auth0|d, e@example.com");
+    // No root roles in the file, no line for them.
+    expect(text).not.toContain("Root members");
+  });
+
+  it("counts root members and their failures", () => {
+    const report = new ReportBuilder(false, "uimp_3");
+    report.addRootMember("created");
+    report.addRootMember("skipped");
+    report.addRootFailure("role_not_found", "s2", "auditor");
+    report.addRootFailure("user_not_active", "s3");
+    const data = report.build();
+
+    expect(data.root_members).toEqual({ created: 1, updated: 0, skipped: 1, failed: 2 });
+    expect(data.failures).toEqual([
+      { code: "role_not_found", kind: "root_member", count: 1, keys: ["s2 (auditor)"] },
+      { code: "user_not_active", kind: "root_member", count: 1, keys: ["s3"] },
+    ]);
+    expect(data.next_steps.join("\n")).toMatch(/root roles for root_roles/);
+    expect(data.next_steps.join("\n")).toMatch(/user_not_active/);
+    expect(renderReport(data).join("\n")).toContain("Root members:  1 added, 0 updated, 1 skipped, 2 failed");
   });
 
   it("in a dry run, counts organizations waiting on users the import creates as pending", () => {

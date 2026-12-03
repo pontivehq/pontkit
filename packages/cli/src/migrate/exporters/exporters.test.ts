@@ -403,13 +403,16 @@ describe("cognito", () => {
       email: "max@example.com",
       email_verified: true,
       metadata: { cognito_groups: ["admins"] },
+      root_roles: ["admins"],
       private_metadata: { tenant: "t-9" },
       created_at: "2023-05-05T00:00:00.000Z",
       external_identities: [{ connection_type: "google", provider_user_id: "117000000000000000004" }],
     });
     expect(stats.passwordUsersWithoutHash).toBe(0);
-    mapCognitoUser({ Username: "u", UserStatus: "CONFIRMED", Attributes: [{ Name: "sub", Value: "s" }, { Name: "email", Value: "u@example.com" }] }, [], stats, "legacy");
+    const ungrouped = mapCognitoUser({ Username: "u", UserStatus: "CONFIRMED", Attributes: [{ Name: "sub", Value: "s" }, { Name: "email", Value: "u@example.com" }] }, [], stats, "legacy");
     expect(stats.passwordUsersWithoutHash).toBe(1);
+    expect(ungrouped).not.toHaveProperty("root_roles");
+    expect(ungrouped).not.toHaveProperty("metadata");
   });
 
   it("lists groups, skips Cognito's own, then pages users", async () => {
@@ -452,6 +455,6 @@ describe("cognito", () => {
     };
     const { lines } = await collect("cognito", context({ flags: { "user-pool-id": "us-east-1_Pool" }, load: async () => sdk }));
     expect(sent).toEqual(["ListGroups", "ListUsersInGroup", "ListUsers", "ListUsers"]);
-    expect(lines.find((l) => l.kind === "user")).toMatchObject({ user: { metadata: { cognito_groups: ["admins"] } } });
+    expect(lines.find((l) => l.kind === "user")).toMatchObject({ user: { metadata: { cognito_groups: ["admins"] }, root_roles: ["admins"] } });
   });
 });

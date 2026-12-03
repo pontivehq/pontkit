@@ -152,6 +152,27 @@ export class PontiveApi {
     return this.request("POST", "/v1/organizations/import", { user_import_id: runId, dry_run: dryRun, organizations });
   }
 
+  /** The roles a root member can be given: the root type's, less the inherited-only ones. */
+  async listRootRoleKeys(): Promise<Set<string>> {
+    const keys = new Set<string>();
+    for (let page = 1; ; page++) {
+      const answer = await this.request<ListPage<{ key: string; inherited_only?: boolean }>>(
+        "GET",
+        `/v1/authz/resource-types/root/roles?assignable_only=true&page=${page}&limit=100`,
+      );
+      for (const role of answer.data) if (!role.inherited_only) keys.add(role.key);
+      if (page >= (answer.pagination?.total_pages ?? 1) || answer.data.length === 0) return keys;
+    }
+  }
+
+  addRootMember(userId: string, roles: string[]): Promise<unknown> {
+    return this.request("POST", "/v1/root/members", { user_id: userId, roles });
+  }
+
+  updateRootMember(userId: string, roles: string[]): Promise<unknown> {
+    return this.request("PATCH", `/v1/root/members/${encodeURIComponent(userId)}`, { roles });
+  }
+
   revert(id: string, dryRun: boolean): Promise<RevertAnswer> {
     return this.request("POST", `/v1/user-imports/${encodeURIComponent(id)}/revert`, { dry_run: dryRun });
   }

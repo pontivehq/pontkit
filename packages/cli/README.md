@@ -115,7 +115,7 @@ pontive migrate revert uimp_… --apply                                     # un
 | Subcommand | Does |
 | --- | --- |
 | `export <provider> [--out file]` | Writes the provider's users, then its organizations, as `pontive-users/v1`. |
-| `import <file> [--run uimp_…] [--source msrc_…] [--apply]` | Creates an import run (or uses `--run`), sends users in batches of 100, then organizations in batches of 100 rows and 1,000 members, one batch at a time. |
+| `import <file> [--run uimp_…] [--source msrc_…] [--apply]` | Creates an import run (or uses `--run`), sends users in batches of 100, makes each batch's users with `root_roles` root members, then sends organizations in batches of 100 rows and 1,000 members, one batch at a time. |
 | `run <provider> --source msrc_… [--apply]` | `export` and `import` in one go, with nothing written to disk. |
 | `status [uimp_…]` | A run with its options and counters, or the latest runs. |
 | `records <uimp_…> [--outcome failed] [--kind user\|organization]` | Every record of a run, page by page. |
@@ -146,12 +146,21 @@ file to start a new run.
 | `--identity-connection google=app_…:google` | Import external identities of that type into that app's connection. Repeatable. Without one for a type, those identities are left out (counted in the report) and the users re-link by email at their first sign-in. |
 | `--totp-app app_…` | Store imported TOTP secrets under that app's issuer. Repeatable. Without one, TOTP secrets are left out and the users enroll again. |
 | `--no-events` | No `pontive.user.created` per imported user. |
-| `--role-map org:admin=owner,org:member=member` | Organization roles. With a map, a member holding a role it does not name is left out and reported (`role_not_mapped`); without one, roles are sent as exported. A new organization needs an `owner`. |
+| `--role-map org:admin=owner,org:member=member` | Organization roles and root roles (`root_roles`, Cognito's groups). With a map, a member holding a role it does not name is left out of the organization or the root and reported (`role_not_mapped`); without one, roles are sent as exported. A new organization needs an `owner`; the root's owner is never imported (`owner_requires_transfer`). |
 | `--name <name>` | The run's name. |
 | `--delete-after` | With `--apply`: delete the file and its state once applied. |
 
+**Root roles.** The import API takes no root memberships, so `import` makes
+each imported user with `root_roles` a root member itself, with
+`POST /v1/root/members`, right after the user's batch is applied, the roles
+mapped through `--role-map`. The roles must exist on the `root` type: the dry
+run checks them against it (`role_not_found`) and adds no one. A user who is a
+root member already is skipped, or given the file's roles with
+`--on-existing update`. A deactivated user is not added (`user_not_active`).
+The key needs `sys:member:manage` and `sys:root:grant` on the root.
+
 **The report** at the end has the counts (created, updated, skipped, failed)
-for users and organizations, the failures grouped by error code with the rows'
+for users, organizations and root members, the failures grouped by error code with the rows'
 keys (`identifier_conflict`, `owners_required`, `password_hash_invalid`, …),
 the warnings, how many password users were exported without a hash (they set
 a new password by email at their first Pontive sign-in), and what to do next.
@@ -168,7 +177,7 @@ or `npm install --no-save pg` in the directory, and the CLI says which.
 | `clerk` | Backend API users, organizations, memberships | `CLERK_SECRET_KEY` | from the dashboard's CSV export, `--csv <file>` | from the same CSV | yes |
 | `supabase` | `auth.users`, `auth.identities`, `auth.mfa_factors` over Postgres; never the app's tables | `SUPABASE_DB_URL` (or `--db-url`); needs `pg` | bcrypt | verified TOTP factors | none |
 | `firebase` | Admin SDK `listUsers` | `GOOGLE_APPLICATION_CREDENTIALS`; needs `firebase-admin` | Firebase scrypt; the account needs `firebaseauth.configs.getHashConfig` | not exportable | none |
-| `cognito` | `ListUsers`, groups as `metadata.cognito_groups` | AWS credentials, `--user-pool-id`; needs `@aws-sdk/client-cognito-identity-provider` | none: users reset | none | none |
+| `cognito` | `ListUsers`; groups as root roles (`root_roles`) and as `metadata.cognito_groups` | AWS credentials, `--user-pool-id`; needs `@aws-sdk/client-cognito-identity-provider` | none: users reset | none | none |
 
 `--external-id none` leaves `external_id` unset; by default it is the
 provider's user id, as `legacy_subject` always is, so an app whose database
@@ -200,6 +209,9 @@ NDJSON, one JSON object per line. Any system can write it and skip `export`:
   line `POST /v1/organizations/import`'s organization object, each with
   `kind` beside its fields. Users come before organizations.
 - `legacy_subject` needs a migration source on the run (`--source`).
+- `root_roles` on a `user` line is the format's own field, not the API's: the
+  user's roles on the instance root, which `import` grants once the user is
+  imported (above) and never sends with the user.
 
 An export holds password hashes and TOTP secrets: the CLI writes it with mode
 `0600` and refuses to overwrite one (`--force`). Keep it out of git and delete

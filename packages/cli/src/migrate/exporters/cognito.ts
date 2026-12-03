@@ -13,7 +13,10 @@
  *   https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html
  * - Groups: ListGroups then ListUsersInGroup per group, far fewer calls than
  *   AdminListGroupsForUser per user. Cognito's own groups for federated users
- *   ("{pool id}_{provider}") are skipped.
+ *   ("{pool id}_{provider}") are skipped. A group is pool-wide, with no
+ *   tenant of its own, so a user's groups become their root roles
+ *   (`root_roles`, mapped by `import --role-map`), and are kept as
+ *   metadata.cognito_groups for the app.
  *   https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_ListGroups.html
  * - Attributes are strings, email_verified and phone_number_verified "true".
  *   https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html
@@ -85,6 +88,7 @@ export function mapCognitoUser(user: CognitoUser, groups: string[], stats: Expor
     picture: attrs.get("picture") || undefined,
     locale: attrs.get("locale") || undefined,
     metadata: groups.length > 0 ? { cognito_groups: groups } : undefined,
+    root_roles: groups,
     private_metadata: custom,
     status: user.Enabled === false ? "deactivated" : undefined,
     created_at: isoDate(user.UserCreateDate),
@@ -151,6 +155,8 @@ export const cognito: Exporter = {
     stats.notes.push(
       "Cognito exports no password hashes and no TOTP secrets: password users set a new password by email at their first Pontive sign-in, and TOTP users enroll again.",
     );
-    stats.notes.push("Cognito groups are exported as metadata.cognito_groups, not as organizations.");
+    stats.notes.push(
+      "Cognito groups are exported as each user's root roles, which import maps through --role-map, and as metadata.cognito_groups; not as organizations.",
+    );
   },
 };
