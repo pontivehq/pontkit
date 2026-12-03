@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.23.1](https://github.com/revotech-group/pontkit/compare/react-v1.23.0...react-v1.23.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **types:** the React and Vue element and prop types are core's, bundled, not any ([d99d92f](https://github.com/revotech-group/pontkit/commit/d99d92f1fae321437e346e6ffe23ac692ad2f142))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.23.0 to ^1.23.1
+
 ## [1.23.0](https://github.com/revotech-group/pontkit/compare/react-v1.22.1...react-v1.23.0) (2026-12-03)
 
 
