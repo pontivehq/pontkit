@@ -149,7 +149,7 @@ async function connectMcp(ctx: Context, secretKey: string | undefined, region: s
   const agent = (requested as McpAgent | undefined) ?? (isMcpAgent(ctx.agent) ? ctx.agent : agentFromProject(ctx.cwd));
   if (!agent) return null;
 
-  const url = mcpUrl(apiBaseUrl(ctx.env), region, ctx.env);
+  const url = mcpUrl(apiBaseUrl(ctx.env), ctx.env);
   const file = mcpConfigFile(agent);
   if (!file) {
     nextSteps.push(mcpManualStep(agent, url));

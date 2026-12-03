@@ -173,12 +173,12 @@ describe("pontive init, signed out", () => {
     expect(existsSync(join(dir, ".mcp.json"))).toBe(false);
 
     const withYes = await runCli(dir, ["init", "--skip-install", "--yes"], { fetch: api().fetch });
-    expect(withYes.result.mcp).toEqual({ agent: "claude-code", written: true, file: ".mcp.json", url: "https://mcp.eu.pontive.com/mcp" });
+    expect(withYes.result.mcp).toEqual({ agent: "claude-code", written: true, file: ".mcp.json", url: "https://mcp.pontive.com/mcp" });
     expectNoSecrets(withYes.all);
     const config = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8"));
     expect(config.mcpServers.pontive).toEqual({
       type: "http",
-      url: "https://mcp.eu.pontive.com/mcp",
+      url: "https://mcp.pontive.com/mcp",
       headers: { Authorization: `Bearer ${SECRETS.secret_key}` },
     });
     expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain(".mcp.json");

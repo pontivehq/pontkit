@@ -34,8 +34,12 @@ const TARGETS: Partial<Record<McpAgent, Target>> = {
   },
 };
 
-/** The hosted MCP server for a region: `https://mcp.<region>.<base>/mcp`, the base taken from the API's host (`api.<base>`). */
-export function mcpUrl(apiUrl: string, region: string, env: Record<string, string | undefined>): string {
+/**
+ * The hosted MCP server, one URL for every region: `https://mcp.<base>/mcp`,
+ * the base taken from the API's host (`api.<base>`). A key from any region
+ * works on it.
+ */
+export function mcpUrl(apiUrl: string, env: Record<string, string | undefined>): string {
   if (env.PONTIVE_MCP_URL) return env.PONTIVE_MCP_URL;
 
   let base = "pontive.com";
@@ -46,7 +50,7 @@ export function mcpUrl(apiUrl: string, region: string, env: Record<string, strin
     // The default.
   }
 
-  return `https://mcp.${region}.${base}/mcp`;
+  return `https://mcp.${base}/mcp`;
 }
 
 /** An agent whose project config is already here, for human mode, where no agent variable is set. */
