@@ -74,26 +74,31 @@ export function mapRoles(organization: ImportOrganization, map: Map<string, stri
   return { organization: { ...organization, members }, failures };
 }
 
-/** Why a user imported with `root_roles` was not made a root member with them. */
-export type RootMemberFailureCode = "role_not_mapped" | "role_not_found" | "owner_requires_transfer" | "user_not_active";
-
-/** A user row without its `root_roles`, which are never sent with the user. */
-export function withoutRootRoles(user: ImportUser): ImportUser {
-  if (user.root_roles === undefined) return user;
-  const { root_roles: _roles, ...rest } = user;
-  return rest;
-}
-
 /**
  * Maps a user's root roles as `mapRoles` maps a member's: with a map, a role
  * it does not name leaves the user out of the root, reported; without one,
- * the roles pass through.
+ * the roles pass through. Either way they are deduplicated.
  */
 export function mapRootRoles(roles: string[], map: Map<string, string> | undefined): { roles: string[] } | { unmapped: string } {
   if (!map) return { roles: [...new Set(roles)] };
   const unmapped = roles.find((role) => !map.has(role));
   if (unmapped !== undefined) return { unmapped };
   return { roles: [...new Set(roles.map((role) => map.get(role)!))] };
+}
+
+/**
+ * A user row as sent: its `root_roles` mapped through `--role-map`, for the
+ * server to grant in the batch. A row holding a root role the map does not
+ * name is sent without any, the user still imported, and `unmapped` names the
+ * role. A row with no root roles is sent without the field.
+ */
+export function withMappedRootRoles(user: ImportUser, map: Map<string, string> | undefined): { user: ImportUser; unmapped?: string } {
+  if (user.root_roles === undefined) return { user };
+  const { root_roles: roles, ...rest } = user;
+  if (roles.length === 0) return { user: rest };
+  const mapped = mapRootRoles(roles, map);
+  if ("unmapped" in mapped) return { user: rest, unmapped: mapped.unmapped };
+  return { user: { ...rest, root_roles: mapped.roles } };
 }
 
 /**

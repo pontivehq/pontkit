@@ -115,7 +115,7 @@ pontive migrate revert uimp_… --apply                                     # un
 | Subcommand | Does |
 | --- | --- |
 | `export <provider> [--out file]` | Writes the provider's users, then its organizations, as `pontive-users/v1`. |
-| `import <file> [--run uimp_…] [--source msrc_…] [--apply]` | Creates an import run (or uses `--run`), sends users in batches of 100, makes each batch's users with `root_roles` root members, then sends organizations in batches of 100 rows and 1,000 members, one batch at a time. |
+| `import <file> [--run uimp_…] [--source msrc_…] [--apply]` | Creates an import run (or uses `--run`), sends users in batches of 100, each with its `root_roles` for the server to grant, then sends organizations in batches of 100 rows and 1,000 members, one batch at a time. |
 | `run <provider> --source msrc_… [--apply]` | `export` and `import` in one go, with nothing written to disk. |
 | `status [uimp_…]` | A run with its options and counters, or the latest runs. |
 | `records <uimp_…> [--outcome failed] [--kind user\|organization]` | Every record of a run, page by page. |
@@ -146,18 +146,31 @@ file to start a new run.
 | `--identity-connection google=app_…:google` | Import external identities of that type into that app's connection. Repeatable. Without one for a type, those identities are left out (counted in the report) and the users re-link by email at their first sign-in. |
 | `--totp-app app_…` | Store imported TOTP secrets under that app's issuer. Repeatable. Without one, TOTP secrets are left out and the users enroll again. |
 | `--no-events` | No `pontive.user.created` per imported user. |
-| `--role-map org:admin=owner,org:member=member` | Organization roles and root roles (`root_roles`, Cognito's groups). With a map, a member holding a role it does not name is left out of the organization or the root and reported (`role_not_mapped`); without one, roles are sent as exported. A new organization needs an `owner`; the root's owner is never imported (`owner_requires_transfer`). |
+| `--role-map org:admin=owner,org:member=member` | Organization roles and root roles (`root_roles`, Cognito's groups). With a map, a member holding a role it does not name is left out of the organization, and a user holding a root role it does not name is imported without root roles, both reported (`role_not_mapped`); without one, roles are sent as exported. A new organization needs an `owner`; the root's owner is never imported (`owner_requires_transfer`). |
 | `--name <name>` | The run's name. |
 | `--delete-after` | With `--apply`: delete the file and its state once applied. |
 
-**Root roles.** The import API takes no root memberships, so `import` makes
-each imported user with `root_roles` a root member itself, with
-`POST /v1/root/members`, right after the user's batch is applied, the roles
-mapped through `--role-map`. The roles must exist on the `root` type: the dry
-run checks them against it (`role_not_found`) and adds no one. A user who is a
-root member already is skipped, or given the file's roles with
-`--on-existing update`. A deactivated user is not added (`user_not_active`).
-The key needs `sys:member:manage` and `sys:root:grant` on the root.
+**Root roles.** `import` sends each user's `root_roles`, mapped through
+`--role-map`, with the user in `POST /v1/users/import`, and the server makes
+the imported user a root member with them in the same batch: a created user,
+and a matched user who is not a root member yet. A user who is a root member
+already is skipped, or given the file's roles with `--on-existing update`. The
+server checks each row and answers it: a role the `root` type lacks
+(`role_not_found`), an inherited-only one (`role_not_assignable`), `owner`,
+which import never grants nor takes away (`owner_requires_transfer`), or a
+deactivated user (`user_not_active`) leaves the user imported without root
+roles, reported as a `root_member` failure. The dry run reports what the
+server would do. A batch carrying root roles needs `sys:root:grant` on the
+root, dry run included. Revert removes the root memberships the run created.
+
+This needs a Pontive API that grants `root_roles` in the user import:
+identity-svc 1.174.0 or later, and the management-api release that follows
+it. An older API
+ignores the field, so `import` checks each answer and stops with
+`server_too_old` when a row sent with root roles comes back without its root
+membership; the dry run goes first, so nothing is imported. Re-run with an older
+CLI that grants them itself, `npx pontive@1.21.0 migrate import …`, or wait
+for the API to be updated.
 
 **The report** at the end has the counts (created, updated, skipped, failed)
 for users, organizations and root members, the failures grouped by error code with the rows'
@@ -209,9 +222,9 @@ NDJSON, one JSON object per line. Any system can write it and skip `export`:
   line `POST /v1/organizations/import`'s organization object, each with
   `kind` beside its fields. Users come before organizations.
 - `legacy_subject` needs a migration source on the run (`--source`).
-- `root_roles` on a `user` line is the format's own field, not the API's: the
-  user's roles on the instance root, which `import` grants once the user is
-  imported (above) and never sends with the user.
+- `root_roles` on a `user` line is the user's roles on the instance root, as
+  the source names them: `import` maps them through `--role-map` and sends them
+  with the user, and the server grants them in the batch (above).
 
 An export holds password hashes and TOTP secrets: the CLI writes it with mode
 `0600` and refuses to overwrite one (`--force`). Keep it out of git and delete

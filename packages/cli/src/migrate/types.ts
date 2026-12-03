@@ -52,11 +52,11 @@ export interface ImportUser {
   totp?: Totp;
   external_identities?: ExternalIdentity[];
   /**
-   * The user's roles on the instance root, as the source names them. The
-   * format's own field, never sent with the user: `import` maps them through
-   * `--role-map` and, once the user is imported, makes the user a root member
-   * with them (`POST /v1/root/members`), since the import API takes no root
-   * memberships (spec 46 §5.3).
+   * The user's roles on the instance root: role keys of the `root` type, at
+   * most 20. In the file, as the source names them; `import` maps them
+   * through `--role-map` and sends them with the user, and the server makes
+   * the imported user a root member with them in the same batch. A batch
+   * carrying any needs `sys:root:grant` on the root.
    */
   root_roles?: string[];
 }
@@ -106,6 +106,14 @@ export interface BatchRecord {
   outcome: "created" | "updated" | "skipped" | "failed";
   user_id?: string;
   organization_id?: string;
+  /**
+   * The root membership of a user row sent with `root_roles`, absent for a
+   * failed row. `failed` comes with a warning on the record whose field is
+   * `users[i].root_roles` or `users[i].root_roles[j]`; the user is imported
+   * all the same. In a dry run, what would happen. A server that does not
+   * grant root roles in the import never answers it.
+   */
+  root_member?: { outcome: BatchRecord["outcome"]; roles: string[] };
   warnings?: RowIssue[];
   errors?: RowIssue[];
 }
@@ -124,6 +132,8 @@ export interface BatchAnswer {
   batch?: number;
   dry_run: boolean;
   counts: BatchCounts;
+  /** User batches: the records' `root_member` outcomes counted. */
+  root_members?: BatchCounts;
   records: BatchRecord[];
 }
 
@@ -152,6 +162,8 @@ export interface ImportRecord {
   outcome: BatchRecord["outcome"];
   user_id?: string | null;
   organization_id?: string | null;
+  /** A user row sent with `root_roles`: the root membership the import gave the user. */
+  root_member?: { outcome: BatchRecord["outcome"]; roles: string[] } | null;
   errors?: RowIssue[];
   reverted?: boolean;
   created_at?: string;

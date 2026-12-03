@@ -35,9 +35,11 @@ export interface ReportData {
     pending_users: number;
   };
   /**
-   * Imported users made root members with their `root_roles`. `skipped`: the
-   * user was a root member already and the run does not update. A dry run
-   * counts what would be added, not knowing who is a member already.
+   * Imported users the server made root members with their `root_roles`, from
+   * each record's `root_member`. `skipped`: the user was a root member already
+   * and the run does not update, or does with the same roles. `failed` also
+   * counts users sent without root roles because `--role-map` does not name
+   * one (`role_not_mapped`). A dry run counts what the server would do.
    */
   root_members: Counts;
   /** Batches sent by this command. */
@@ -77,18 +79,43 @@ export class ReportBuilder {
     readonly runId: string,
   ) {}
 
-  /** Records a user batch's answer. `sent` is the batch as sent, for the rows' keys. */
-  addUsers(answer: BatchAnswer, sent: { legacy_subject?: string; external_id?: string; email?: string }[]): void {
+  /**
+   * Records a user batch's answer. `sent` is the batch as sent, for the rows'
+   * keys and root roles. A warning on a row's `root_roles` is the root
+   * member's, not the user's: a failed root member's goes into the failures,
+   * once, as kind `root_member`.
+   */
+  addUsers(answer: BatchAnswer, sent: { legacy_subject?: string; external_id?: string; email?: string; root_roles?: string[] }[]): void {
     this.batches++;
     for (const record of answer.records) {
       const row = sent[record.index];
-      const key = record.key ?? row?.legacy_subject ?? row?.external_id ?? row?.email ?? `#${record.index}`;
+      const key = userKey(record, row);
       this.users[record.outcome]++;
       if (record.outcome !== "failed" && row) {
         for (const k of [row.legacy_subject, row.external_id]) if (k) this.importedUsers.add(k);
       }
       for (const error of record.errors ?? []) add(this.failures, error.code, "user", key);
-      for (const warning of record.warnings ?? []) add(this.warnings, warning.code, "user", key);
+
+      const rootFailed = record.root_member?.outcome === "failed";
+      if (record.root_member) this.rootMembers[record.root_member.outcome]++;
+      let rootFailureReported = false;
+      for (const warning of record.warnings ?? []) {
+        const at = rootRolesField(warning.field);
+        if (at === undefined) {
+          add(this.warnings, warning.code, "user", key);
+          continue;
+        }
+        const role = at.role === undefined ? undefined : row?.root_roles?.[at.role];
+        const shown = role === undefined ? key : `${key} (${role})`;
+        if (rootFailed) {
+          add(this.failures, warning.code, "root_member", shown);
+          rootFailureReported = true;
+        } else {
+          add(this.warnings, warning.code, "root_member", shown);
+        }
+      }
+      // A failed root member with no warning saying why still shows in the failures.
+      if (rootFailed && !rootFailureReported) add(this.failures, "root_member_failed", "root_member", key);
     }
   }
 
@@ -113,11 +140,7 @@ export class ReportBuilder {
     for (const f of failures) add(this.failures, f.code, "member", `${f.organization}/${f.member} (${f.role})`);
   }
 
-  addRootMember(outcome: keyof Counts): void {
-    this.rootMembers[outcome]++;
-  }
-
-  /** A user not made a root member: `role` names the role at fault, when one is. */
+  /** A user sent without root roles by the CLI itself: `role` names the role at fault, when one is. */
   addRootFailure(code: string, key: string, role?: string): void {
     this.rootMembers.failed++;
     add(this.failures, code, "root_member", role === undefined ? key : `${key} (${role})`);
@@ -154,6 +177,18 @@ export class ReportBuilder {
   }
 }
 
+/** A user row's key in the report: the record's, else the row's own references. */
+export function userKey(record: { index: number; key?: string }, row: { legacy_subject?: string; external_id?: string; email?: string } | undefined): string {
+  return record.key ?? row?.legacy_subject ?? row?.external_id ?? row?.email ?? `#${record.index}`;
+}
+
+/** `users[i].root_roles` or `users[i].root_roles[j]`: the warning is the root member's, and `role` is j. */
+function rootRolesField(field: string | undefined): { role?: number } | undefined {
+  const match = field === undefined ? null : /^users\[\d+\]\.root_roles(?:\[(\d+)\])?$/.exec(field);
+  if (!match) return undefined;
+  return match[1] === undefined ? {} : { role: Number(match[1]) };
+}
+
 function add(groups: Map<string, CodeGroup>, code: string, kind: CodeGroup["kind"], key: string): void {
   const id = `${kind}:${code}`;
   let group = groups.get(id);
@@ -165,8 +200,8 @@ function add(groups: Map<string, CodeGroup>, code: string, kind: CodeGroup["kind
   if (group.keys.length < KEYS_PER_CODE) group.keys.push(key);
 }
 
-function has(data: ReportData, code: string): boolean {
-  return data.failures.some((f) => f.code === code);
+function has(data: ReportData, code: string, kind?: CodeGroup["kind"]): boolean {
+  return data.failures.some((f) => f.code === code && (kind === undefined || f.kind === kind));
 }
 
 export function nextSteps(data: ReportData): string[] {
@@ -184,9 +219,12 @@ export function nextSteps(data: ReportData): string[] {
   if (has(data, "owners_required")) {
     steps.push("owners_required: a new organization needs a member with the owner role. Map one with --role-map <source_role>=owner.");
   }
-  if (has(data, "role_not_mapped")) {
+  if (has(data, "role_not_mapped", "member")) {
+    steps.push("role_not_mapped (member): these members hold a role --role-map does not name, so they were left out of the organization; add it to the map and import again.");
+  }
+  if (has(data, "role_not_mapped", "root_member")) {
     steps.push(
-      "role_not_mapped: these members hold a role --role-map does not name, so they were left out of the organization or the root; add it to the map and import again.",
+      "role_not_mapped (root_member): these users hold a root role --role-map does not name, so they were imported without any root role; add it to the map and import again.",
     );
   }
   if (has(data, "role_not_found")) {
@@ -194,8 +232,21 @@ export function nextSteps(data: ReportData): string[] {
       "role_not_found: these roles do not exist in this instance, as org roles for an organization's members or root roles for root_roles; map them with --role-map or create them first.",
     );
   }
-  if (has(data, "user_not_active")) {
-    steps.push("user_not_active: these users are imported deactivated, and a deactivated user cannot be given root roles; grant them once reactivated.");
+  if (has(data, "role_not_assignable", "root_member") || has(data, "role_instance_mismatch", "root_member")) {
+    steps.push(
+      "role_not_assignable / role_instance_mismatch (root_member): these roles are inherited-only, or bound to another resource, and cannot be granted on the root; map them to an assignable root role with --role-map.",
+    );
+  }
+  if (has(data, "user_not_active", "root_member")) {
+    steps.push("user_not_active (root_member): these users are, or are imported, deactivated, and a deactivated user is given no root roles; grant them once reactivated.");
+  }
+  if (has(data, "invalid", "root_member")) {
+    steps.push("invalid (root_member): these rows' root_roles hold an empty role or more than 20; fix them in the file and import again.");
+  }
+  if (has(data, "internal_error", "root_member") || has(data, "root_member_failed", "root_member")) {
+    steps.push(
+      "internal_error (root_member): these users were imported but not made root members; import the file again into a new run (delete .pontive-import-state.json first): the users come back skipped and are made root members.",
+    );
   }
   if (has(data, "password_hash_invalid") || has(data, "hasher_unsupported")) {
     steps.push("password_hash_invalid / hasher_unsupported: these users are not imported with their password; fix or remove password_hash in their rows to import them, and they reset by email.");
@@ -212,9 +263,12 @@ export function nextSteps(data: ReportData): string[] {
       `${data.totp_not_imported} users' TOTP secrets were not imported: the run names no app to store them under. They enroll again; to import them, pass --totp-app app_… on a new run.`,
     );
   }
-  if (has(data, "owner_requires_transfer")) {
+  if (data.failures.some((f) => f.code === "owner_requires_transfer" && f.kind !== "root_member")) {
+    steps.push("owner_requires_transfer: owners are set only when the import creates the organization; grant owner on an existing one by transferring ownership.");
+  }
+  if (has(data, "owner_requires_transfer", "root_member")) {
     steps.push(
-      "owner_requires_transfer: owners are set only when the import creates the organization, and never on the root; grant owner on an existing organization or the root by transferring ownership.",
+      "owner_requires_transfer (root_member): import never grants the root's owner role, nor replaces the roles of a root member who holds owner, so these users got no root roles; map their roles to roles other than owner, and give owner by transferring the root's ownership.",
     );
   }
   if (data.password_users_without_hash) {

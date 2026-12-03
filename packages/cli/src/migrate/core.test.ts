@@ -7,7 +7,7 @@ import { apiBaseUrl, PontiveApi } from "./api";
 import { memberCount, organizationBatches, userBatches } from "./batch";
 import { FileWriter, fingerprint, formatLine, parseLine, readLines, type Line } from "./format";
 import { parseHashConfig, readHashConfig } from "./hash-config";
-import { filterIdentities, filterTotp, mapRoles, mapRootRoles, parseIdentityConnections, parseRoleMap, withoutRootRoles } from "./prepare";
+import { filterIdentities, filterTotp, mapRoles, mapRootRoles, parseIdentityConnections, parseRoleMap, withMappedRootRoles } from "./prepare";
 import { ReportBuilder, renderReport } from "./report";
 import { loadState, saveState } from "./state";
 import type { ImportOrganization, ImportUser } from "./types";
@@ -139,15 +139,18 @@ describe("role mapping and connections", () => {
     expect(mapRoles(org, undefined)).toEqual({ organization: org, failures: [] });
   });
 
-  it("maps root roles all or nothing, as a member's, and keeps them out of the user sent", () => {
+  it("maps root roles all or nothing, as a member's, and sends a user holding an unmapped one without any", () => {
     const map = parseRoleMap(["Editors=editor,Admins=admin,Staff=editor"]);
     expect(mapRootRoles(["Editors", "Staff", "Admins"], map)).toEqual({ roles: ["editor", "admin"] });
     expect(mapRootRoles(["Editors", "Marketing"], map)).toEqual({ unmapped: "Marketing" });
     expect(mapRootRoles(["x", "x"], undefined)).toEqual({ roles: ["x"] });
 
-    expect(withoutRootRoles({ email: "a@example.com", root_roles: ["x"] })).toEqual({ email: "a@example.com" });
+    expect(withMappedRootRoles({ email: "a@example.com", root_roles: ["Editors", "Staff"] }, map)).toEqual({ user: { email: "a@example.com", root_roles: ["editor"] } });
+    expect(withMappedRootRoles({ email: "a@example.com", root_roles: ["Editors", "Marketing"] }, map)).toEqual({ user: { email: "a@example.com" }, unmapped: "Marketing" });
+    expect(withMappedRootRoles({ email: "a@example.com", root_roles: ["x", "x"] }, undefined)).toEqual({ user: { email: "a@example.com", root_roles: ["x"] } });
+    expect(withMappedRootRoles({ email: "a@example.com", root_roles: [] }, map)).toEqual({ user: { email: "a@example.com" } });
     const plain = { email: "b@example.com" };
-    expect(withoutRootRoles(plain)).toBe(plain);
+    expect(withMappedRootRoles(plain, map).user).toBe(plain);
   });
 
   it("parses --identity-connection and keeps only mapped identity types", () => {
@@ -212,22 +215,69 @@ describe("the report", () => {
     expect(text).not.toContain("Root members");
   });
 
-  it("counts root members and their failures", () => {
+  it("counts root members from the answer, a failed one's warning as a failure and not a user warning", () => {
     const report = new ReportBuilder(false, "uimp_3");
-    report.addRootMember("created");
-    report.addRootMember("skipped");
-    report.addRootFailure("role_not_found", "s2", "auditor");
-    report.addRootFailure("user_not_active", "s3");
+    report.addUsers(
+      {
+        object: "user_import_batch",
+        user_import_id: "uimp_3",
+        batch: 1,
+        dry_run: false,
+        counts: { created: 4, updated: 0, skipped: 0, failed: 0 },
+        root_members: { created: 1, updated: 0, skipped: 1, failed: 2 },
+        records: [
+          { index: 0, key: "s0", outcome: "created", root_member: { outcome: "created", roles: ["editor"] }, warnings: [{ code: "password_change_will_be_required" }] },
+          { index: 1, key: "s1", outcome: "skipped", root_member: { outcome: "skipped", roles: ["editor"] } },
+          {
+            index: 2,
+            key: "s2",
+            outcome: "created",
+            root_member: { outcome: "failed", roles: ["auditor", "editor"] },
+            warnings: [{ field: "users[2].root_roles[0]", code: "role_not_found" }],
+          },
+          { index: 3, key: "s3", outcome: "created", root_member: { outcome: "failed", roles: ["editor"] }, warnings: [{ field: "users[3].root_roles", code: "user_not_active" }] },
+        ],
+      },
+      [{ root_roles: ["editor"] }, { root_roles: ["editor"] }, { root_roles: ["auditor", "editor"] }, { root_roles: ["editor"] }],
+    );
+    report.addRootFailure("role_not_mapped", "s4", "Marketing");
     const data = report.build();
 
-    expect(data.root_members).toEqual({ created: 1, updated: 0, skipped: 1, failed: 2 });
+    expect(data.users).toEqual({ created: 3, updated: 0, skipped: 1, failed: 0 });
+    expect(data.root_members).toEqual({ created: 1, updated: 0, skipped: 1, failed: 3 });
     expect(data.failures).toEqual([
       { code: "role_not_found", kind: "root_member", count: 1, keys: ["s2 (auditor)"] },
       { code: "user_not_active", kind: "root_member", count: 1, keys: ["s3"] },
+      { code: "role_not_mapped", kind: "root_member", count: 1, keys: ["s4 (Marketing)"] },
     ]);
-    expect(data.next_steps.join("\n")).toMatch(/root roles for root_roles/);
-    expect(data.next_steps.join("\n")).toMatch(/user_not_active/);
-    expect(renderReport(data).join("\n")).toContain("Root members:  1 added, 0 updated, 1 skipped, 2 failed");
+    // Only the user's own warning: the root member's is not counted twice.
+    expect(data.warnings).toEqual([{ code: "password_change_will_be_required", kind: "user", count: 1, keys: ["s0"] }]);
+    const steps = data.next_steps.join("\n");
+    expect(steps).toMatch(/root roles for root_roles/);
+    expect(steps).toMatch(/user_not_active \(root_member\)/);
+    expect(steps).toMatch(/role_not_mapped \(root_member\): .*imported without any root role/);
+    expect(steps).not.toMatch(/role_not_mapped \(member\)/);
+    expect(renderReport(data).join("\n")).toContain("Root members:  1 added, 0 updated, 1 skipped, 3 failed");
+  });
+
+  it("reports a failed root member with no warning, and keeps a root warning on a granted one as a warning", () => {
+    const report = new ReportBuilder(false, "uimp_4");
+    report.addUsers(
+      {
+        object: "user_import_batch",
+        user_import_id: "uimp_4",
+        dry_run: false,
+        counts: { created: 2, updated: 0, skipped: 0, failed: 0 },
+        records: [
+          { index: 0, key: "a", outcome: "created", root_member: { outcome: "failed", roles: ["editor"] } },
+          { index: 1, key: "b", outcome: "created", root_member: { outcome: "created", roles: ["editor"] }, warnings: [{ field: "users[1].root_roles", code: "something_new" }] },
+        ],
+      },
+      [{ root_roles: ["editor"] }, { root_roles: ["editor"] }],
+    );
+    const data = report.build();
+    expect(data.failures).toEqual([{ code: "root_member_failed", kind: "root_member", count: 1, keys: ["a"] }]);
+    expect(data.warnings).toEqual([{ code: "something_new", kind: "root_member", count: 1, keys: ["b"] }]);
   });
 
   it("in a dry run, counts organizations waiting on users the import creates as pending", () => {

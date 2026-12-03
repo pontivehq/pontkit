@@ -1,9 +1,9 @@
 /**
  * The import pipeline (spec 46 §5, §17): a run, then users in batches, each
- * batch's users given their root roles, then organizations in batches, one
- * batch at a time. Always a full dry run first;
- * with `apply`, a confirmation, then the same batches again for real, resuming
- * from the state file when there is one.
+ * user with its root roles for the server to grant, then organizations in
+ * batches, one batch at a time. Always a full dry run first; with `apply`, a
+ * confirmation, then the same batches again for real, resuming from the
+ * state file when there is one.
  */
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
@@ -11,8 +11,8 @@ import { cancelled, CliError } from "../errors";
 import type { PontiveApi } from "./api";
 import { organizationBatches, userBatches } from "./batch";
 import { readLines, type Summary } from "./format";
-import { filterIdentities, filterTotp, mapRoles, mapRootRoles, withoutRootRoles, type LocalMemberFailure } from "./prepare";
-import { ReportBuilder, renderReport, type ReportData } from "./report";
+import { filterIdentities, filterTotp, mapRoles, withMappedRootRoles, type LocalMemberFailure } from "./prepare";
+import { ReportBuilder, renderReport, userKey, type ReportData } from "./report";
 import { loadState, saveState, type ImportState } from "./state";
 import type { BatchAnswer, ImportOrganization, ImportUser, RunOptions, UserImport } from "./types";
 
@@ -163,81 +163,44 @@ function assertOpen(run: UserImport): UserImport {
   return run;
 }
 
+const SERVER_TOO_OLD =
+  "The Pontive API this key reaches does not grant root roles in the user import yet, so the users' root_roles would be dropped. Re-run with an older CLI that grants them itself, npx pontive@1.21.0 migrate import …, or wait for the API to be updated.";
+
 /**
- * Makes a batch's imported users root members with their `root_roles`, mapped
- * through `--role-map`. The import API takes no root memberships (spec 46
- * §5.3), so each is added by `POST /v1/root/members` once its user exists. A
- * user who is a root member already is skipped, or given these roles with
- * `on_existing: update`. In a dry run the roles are checked and counted, and
- * nothing is called but the root's role list.
+ * Sends a user batch. An API too old to take `root_roles` either drops them,
+ * caught by `assertRootRolesGranted`, or refuses them: a 400 or 422 naming
+ * `root_roles` stops the import with the same `server_too_old`.
  */
-async function grantRootRoles(
-  api: PontiveApi,
-  run: UserImport,
-  batch: ImportUser[],
-  answer: BatchAnswer,
-  settings: ImportSettings,
-  roleKeys: () => Promise<Set<string>>,
-  report: ReportBuilder,
-  dryRun: boolean,
-): Promise<void> {
-  for (const record of answer.records) {
-    const row = batch[record.index];
-    if (!row?.root_roles?.length || record.outcome === "failed") continue;
-    const key = record.key ?? row.legacy_subject ?? row.external_id ?? row.email ?? `#${record.index}`;
-
-    const mapped = mapRootRoles(row.root_roles, settings.roleMap);
-    if ("unmapped" in mapped) {
-      report.addRootFailure("role_not_mapped", key, mapped.unmapped);
-      continue;
+async function importUsers(api: PontiveApi, runId: string, sent: ImportUser[], dryRun: boolean): Promise<BatchAnswer> {
+  try {
+    return await api.importUsers(runId, sent, dryRun);
+  } catch (error) {
+    if (error instanceof CliError && (error.extra.status === 400 || error.extra.status === 422) && sent.some((u) => u.root_roles) && namesRootRoles(error)) {
+      throw serverTooOld(dryRun, runId);
     }
-    if (mapped.roles.includes("owner")) {
-      report.addRootFailure("owner_requires_transfer", key, "owner");
-      continue;
-    }
-    const known = await roleKeys();
-    const missing = mapped.roles.find((role) => !known.has(role));
-    if (missing !== undefined) {
-      report.addRootFailure("role_not_found", key, missing);
-      continue;
-    }
-    if (row.status === "deactivated") {
-      report.addRootFailure("user_not_active", key);
-      continue;
-    }
-
-    if (dryRun) {
-      report.addRootMember("created");
-      continue;
-    }
-    if (!record.user_id) {
-      report.addRootFailure("user_not_found", key);
-      continue;
-    }
-
-    try {
-      try {
-        await api.addRootMember(record.user_id, mapped.roles);
-        report.addRootMember("created");
-      } catch (error) {
-        if (!(error instanceof CliError && error.extra.status === 409)) throw error;
-        if (run.options?.on_existing !== "update") {
-          report.addRootMember("skipped");
-          continue;
-        }
-        await api.updateRootMember(record.user_id, mapped.roles);
-        report.addRootMember("updated");
-      }
-    } catch (error) {
-      // A refused row is reported; a refused key (401, 403) or an API that
-      // stayed down stops the import, as it would for any batch.
-      const status = error instanceof CliError ? error.extra.status : undefined;
-      if (!(error instanceof CliError) || typeof status !== "number" || status < 400 || status >= 500 || status === 401 || status === 403 || status === 429) {
-        throw error;
-      }
-      report.addRootFailure(error.code, key);
-    }
+    throw error;
   }
+}
+
+function namesRootRoles(error: CliError): boolean {
+  const details = Array.isArray(error.extra.details) ? (error.extra.details as { field?: string }[]) : [];
+  return [error.message, String(error.extra.param ?? ""), ...details.map((d) => d.field ?? "")].some((text) => text.includes("root_roles"));
+}
+
+/**
+ * The server grants root roles in the batch and answers each non-failed row
+ * sent with them a `root_member`. One that answers none ignored the field:
+ * an API from before root roles in the import. The dry run always goes
+ * first, so this stops the import before anything is written.
+ */
+function assertRootRolesGranted(answer: BatchAnswer, sent: ImportUser[], dryRun: boolean, runId: string): void {
+  const dropped = answer.records.some((record) => record.outcome !== "failed" && sent[record.index]?.root_roles?.length && !record.root_member);
+  if (dropped) throw serverTooOld(dryRun, runId);
+}
+
+function serverTooOld(dryRun: boolean, runId: string): CliError {
+  const written = dryRun ? " Nothing was imported." : " This batch's users were imported without their root roles.";
+  return new CliError("server_too_old", `${SERVER_TOO_OLD}${written}`, undefined, { run_id: runId });
 }
 
 /** One pass over the rows: every batch dry-run, or applied from where the state says. */
@@ -255,6 +218,8 @@ async function pass(
   const hasTotpApps = (run.options?.totp_app_ids?.length ?? 0) > 0;
   const label = dryRun ? "Dry run" : "Applying";
 
+  // Rows sent without their root roles because --role-map does not name one of them.
+  const unmappedRootRole = new WeakMap<ImportUser, string>();
   const prepared = async function* (): AsyncGenerator<ImportUser> {
     for await (const user of source.users()) {
       if (user.legacy_subject && !run.migration_source_id) {
@@ -263,13 +228,11 @@ async function pass(
           "The rows carry legacy_subject, which needs a migration source on the run. Create one with pontive migrate source create, then pass --source msrc_….",
         );
       }
-      yield filterTotp(filterIdentities(user, mapped, report.identitiesNotImported), hasTotpApps, report);
+      const { user: out, unmapped } = withMappedRootRoles(filterTotp(filterIdentities(user, mapped, report.identitiesNotImported), hasTotpApps, report), settings.roleMap);
+      if (unmapped !== undefined) unmappedRootRole.set(out, unmapped);
+      yield out;
     }
   };
-
-  // Read once per pass, and only when a row names root roles.
-  let rootRoleKeys: Promise<Set<string>> | undefined;
-  const roleKeys = () => (rootRoleKeys ??= api.listRootRoleKeys());
 
   let n = 0;
   let rows = 0;
@@ -277,12 +240,14 @@ async function pass(
     n++;
     rows += batch.length;
     if (!dryRun && state && n <= state.users_batches_applied) continue;
-    const sent = batch.map(withoutRootRoles);
-    const answer = await api.importUsers(run.id, sent, dryRun);
-    report.addUsers(answer, sent);
-    // Before the batch is marked applied: a resumed import sends it again,
-    // its users come back skipped with their ids, and their grants are retried.
-    await grantRootRoles(api, run, batch, answer, settings, roleKeys, report, dryRun);
+    const answer = await importUsers(api, run.id, batch, dryRun);
+    assertRootRolesGranted(answer, batch, dryRun, run.id);
+    report.addUsers(answer, batch);
+    for (const record of answer.records) {
+      const row = batch[record.index];
+      const role = row && unmappedRootRole.get(row);
+      if (role !== undefined && record.outcome !== "failed") report.addRootFailure("role_not_mapped", userKey(record, row), role);
+    }
     io.info(`${label}: users batch ${n} (${rows} rows) ${answer.counts.created} created, ${answer.counts.updated} updated, ${answer.counts.skipped} skipped, ${answer.counts.failed} failed`);
     if (!dryRun && state) {
       state.users_batches_applied = n;
@@ -339,7 +304,7 @@ export async function runImport(api: PontiveApi, source: RowSource, settings: Im
 
   for (const line of renderReport(dry)) io.info(line);
   const rows =
-    dry.users.created + dry.users.updated + dry.organizations.created + dry.organizations.updated + dry.organizations.pending_users + dry.root_members.created;
+    dry.users.created + dry.users.updated + dry.organizations.created + dry.organizations.updated + dry.organizations.pending_users + dry.root_members.created + dry.root_members.updated;
   const failing = dry.users.failed + dry.organizations.failed + dry.root_members.failed;
   const question = `Apply to run ${run.id}: ${rows} rows written${failing > 0 ? `, ${failing} failing` : ""}?`;
   if (!(await io.confirm(question))) {
