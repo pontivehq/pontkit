@@ -68,7 +68,7 @@ function usePontContext(caller: string): PontContextValue {
   if (value === undefined) {
     throw new Error(
       `${caller} was called outside <Provider>. Wrap your app in the ` +
-        "Provider from @pontive/pontkit-react (or @pontive/pontkit-nextjs).",
+        "Provider from @pontive/react (or @pontive/nextjs).",
     );
   }
 

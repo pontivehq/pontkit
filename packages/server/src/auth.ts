@@ -17,14 +17,14 @@ import {
 } from "./keyless";
 import { createCoreAuth, type CoreAuth, type ProviderProps, type RefreshOutcome, type ServerAuth } from "./server-auth";
 
-declare const __PONTKIT_SERVER_VERSION__: string;
+declare const __PONTIVE_SERVER_VERSION__: string;
 
 /** This package's version, sent as `client.version` when keyless mode provisions. */
-export const PONTKIT_SERVER_VERSION: string = typeof __PONTKIT_SERVER_VERSION__ === "string" ? __PONTKIT_SERVER_VERSION__ : "0.0.0";
+export const PONTIVE_SERVER_VERSION: string = typeof __PONTIVE_SERVER_VERSION__ === "string" ? __PONTIVE_SERVER_VERSION__ : "0.0.0";
 
-/** Options for framework packages built on this one (pontkit-nextjs). */
+/** Options for framework packages built on this one (@pontive/nextjs). */
 export interface ServerAuthOptions {
-  /** `client.name` when keyless mode provisions an instance. Default `pontkit-server`. */
+  /** `client.name` when keyless mode provisions an instance. Default `@pontive/server`. */
   clientName?: string;
   /** The project root, where `.env.local` and `.pontive/` live. Default `process.cwd()`. */
   projectDir?: string;
@@ -151,7 +151,7 @@ function createKeylessAuth(merged: ServerAuthConfig, options: ServerAuthOptions)
       pending = ensureKeylessInstance({
         dir,
         redirectUris: merged.redirectUri ? [merged.redirectUri] : loopbackCallbacks(basePath),
-        client: { name: options.clientName ?? "pontkit-server", version: PONTKIT_SERVER_VERSION },
+        client: { name: options.clientName ?? "@pontive/server", version: PONTIVE_SERVER_VERSION },
         fetch: merged.fetch,
       });
       instances.set(dir, pending);
@@ -175,7 +175,7 @@ function createKeylessAuth(merged: ServerAuthConfig, options: ServerAuthOptions)
 
     if (!merged.clientSecret && !instance.env.PONTIVE_CLIENT_SECRET) {
       throw new Error(
-        `@pontive/pontkit-server: ${KEYLESS_FILE} names ${instance.record.instance_id}, but PONTIVE_CLIENT_SECRET is ` +
+        `@pontive/server: ${KEYLESS_FILE} names ${instance.record.instance_id}, but PONTIVE_CLIENT_SECRET is ` +
           `neither in ${ENV_FILE} nor in the environment. Put it back, or run \`npx pontive init --reset\`.`,
       );
     }

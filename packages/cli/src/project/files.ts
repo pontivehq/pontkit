@@ -16,13 +16,13 @@ import {
   writeKeylessRecord,
   type KeylessRecord,
   type LockOptions,
-} from "@pontive/pontkit-server/keyless";
+} from "@pontive/server/keyless";
 import { CliError } from "../errors";
 
 /**
  * The files keyless development keeps in a project (spec 47 §6.1, §6.2):
  * `.env.local`, `.pontive/keyless.json`, `.pontive/keyless.lock` and
- * `.gitignore`. One implementation, pontkit-server's, shared with pontkit's dev
+ * `.gitignore`. One implementation, @pontive/server's, shared with pontkit's dev
  * server so both write the same files the same way; this module adds only the
  * CLI's error reporting and `init --reset`'s rewrite of the instance's lines.
  */
@@ -52,7 +52,7 @@ export async function readKeyless(cwd: string): Promise<KeylessRecord | null> {
   }
 }
 
-/** Runs `fn` holding `.pontive/keyless.lock` (pontkit-server's lock: exclusive create, a crashed holder's taken over after 2 minutes). */
+/** Runs `fn` holding `.pontive/keyless.lock` (@pontive/server's lock: exclusive create, a crashed holder's taken over after 2 minutes). */
 export async function withLock<T>(cwd: string, fn: () => Promise<T>, options: LockOptions = { timeoutMs: 30_000 }): Promise<T> {
   let inside = false;
   try {

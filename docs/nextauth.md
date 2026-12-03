@@ -4,7 +4,7 @@ Pontive is a standard OpenID Connect provider, so an app already on NextAuth.js
 (Auth.js v5) can sign people in through it with the generic OIDC provider. This
 page is the setup, and the four things NextAuth does not do for you.
 
-For a new Next.js app, prefer `@pontive/pontkit-nextjs` (`pontiveAuth()` with a
+For a new Next.js app, prefer `@pontive/nextjs` (`pontiveAuth()` with a
 client secret): it does the same OIDC code flow on the server, and also refreshes
 rotating tokens once per session, switches organizations, ends the Pontive
 session on sign-out and handles invitations — everything below you would

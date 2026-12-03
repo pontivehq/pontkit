@@ -1,5 +1,5 @@
 {
-  "name": "@pontive/pontkit-react",
+  "name": "@pontive/react",
   "version": "1.22.1",
   "license": "MIT",
   "description": "React components over the PontKit (pont-*) custom elements.",

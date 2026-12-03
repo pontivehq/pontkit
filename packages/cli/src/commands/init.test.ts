@@ -28,7 +28,7 @@ describe("pontive init, signed out", () => {
     expect(stdout).toHaveLength(1);
     expectNoSecrets(all);
 
-    expect(execs).toEqual([["npm", "install", "@pontive/pontkit-nextjs"]]);
+    expect(execs).toEqual([["npm", "install", "@pontive/nextjs"]]);
 
     const provision = calls[0];
     expect(provision.headers["x-idempotency-key"]).toMatch(/^[0-9a-f-]{36}$/);
@@ -65,7 +65,7 @@ describe("pontive init, signed out", () => {
       command: "init",
       framework: "nextjs",
       package_manager: "npm",
-      installed: ["@pontive/pontkit-nextjs"],
+      installed: ["@pontive/nextjs"],
       instance: { status: "provisioned", instance_id: "inst_01test", region: "eu", expires_at: "2026-12-09T10:00:00Z" },
       env: { added: expect.arrayContaining(["PONTIVE_SECRET_KEY"]), kept: [] },
     });

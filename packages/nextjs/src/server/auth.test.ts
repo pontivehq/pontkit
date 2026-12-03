@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { RefreshOutcome, Session } from "@pontive/pontkit-server";
+import type { RefreshOutcome, Session } from "@pontive/server";
 
 // The core is tested on its own; these tests cover only what the Next adapter
 // adds on top: forwarding the refreshed cookie to the request being handled,
 // appending Set-Cookie to whatever response goes out, and the app's decision.
 const outcome: { value: RefreshOutcome } = { value: { session: null, setCookies: [], cookieHeader: "" } };
 
-vi.mock("@pontive/pontkit-server", () => ({
+vi.mock("@pontive/server", () => ({
   createServerAuth: () => ({
     handle: async (req: Request) =>
       new URL(req.url).pathname === "/api/auth/login" ? new Response(null, { status: 302 }) : null,

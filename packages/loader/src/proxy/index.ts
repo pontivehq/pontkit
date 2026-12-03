@@ -8,8 +8,8 @@
  * first-party.
  *
  * None of this is Next-specific, and the Vite adapter is here rather than in
- * @pontive/pontkit-nextjs because a Vite app depending on a package named for
- * another meta-framework is a wart, not a design. @pontive/pontkit-nextjs keeps
+ * @pontive/nextjs because a Vite app depending on a package named for
+ * another meta-framework is a wart, not a design. @pontive/nextjs keeps
  * only its own adapter and imports these primitives.
  *
  * Nothing here imports Vite: the proxy entry is described structurally, so a

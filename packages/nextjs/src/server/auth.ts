@@ -1,4 +1,4 @@
-import { createServerAuth, type ProviderProps, type ServerAuthConfig, type Session } from "@pontive/pontkit-server";
+import { createServerAuth, type ProviderProps, type ServerAuthConfig, type Session } from "@pontive/server";
 
 /**
  * Server-side sessions for a Next.js app.
@@ -34,7 +34,7 @@ import { createServerAuth, type ProviderProps, type ServerAuthConfig, type Sessi
  * read-only.
  */
 
-export type { ProviderProps, Session, SessionUser, ServerAuthConfig } from "@pontive/pontkit-server";
+export type { ProviderProps, Session, SessionUser, ServerAuthConfig } from "@pontive/server";
 
 /**
  * Decides what to do with a request once its session is known: return a
@@ -103,7 +103,7 @@ function withCookies(response: Response, setCookies: string[]): Response {
 }
 
 export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
-  const core = createServerAuth(config, { clientName: "pontkit-nextjs" });
+  const core = createServerAuth(config, { clientName: "@pontive/nextjs" });
 
   const route = async (request: Request) =>
     (await core.handle(request)) ?? new Response("Not found", { status: 404 });

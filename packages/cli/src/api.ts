@@ -8,13 +8,13 @@ import {
   type CreateUnclaimedInstanceRequest,
   type UnclaimedInstance,
   type UnclaimedInstanceStatus,
-} from "@pontive/pontkit-server/keyless";
+} from "@pontive/server/keyless";
 import { CliError } from "./errors";
 import { ExitCode } from "./exit-codes";
 
 /**
  * The unclaimed-instance routes (spec 47 §5.1, §7.2), through
- * `@pontive/pontkit-server/keyless`, the client pontkit's dev server uses too.
+ * `@pontive/server/keyless`, the client pontkit's dev server uses too.
  * This adds what the CLI promises on top: retries of a 5xx with backoff and
  * the same idempotency key, and each refusal as a CliError with its exit code.
  * No request or response body ever goes into an error: the bodies carry

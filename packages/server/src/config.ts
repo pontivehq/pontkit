@@ -142,19 +142,19 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
   for (const key of required) {
     if (!config[key]) {
       const env = { issuer: "PONTIVE_ISSUER", clientId: "PONTIVE_CLIENT_ID", sessionSecret: "PONTIVE_SESSION_SECRET" }[key as string];
-      throw new Error(`@pontive/pontkit-server: ${key} is required${env ? ` (pass it, or set ${env})` : ""}`);
+      throw new Error(`@pontive/server: ${key} is required${env ? ` (pass it, or set ${env})` : ""}`);
     }
   }
 
   if (mode === "server" && config.sessionSecret!.length < 32) {
-    throw new Error("@pontive/pontkit-server: sessionSecret must be at least 32 characters");
+    throw new Error("@pontive/server: sessionSecret must be at least 32 characters");
   }
 
   if (config.baseUrl) {
     try {
       new URL(config.baseUrl);
     } catch {
-      throw new Error(`@pontive/pontkit-server: baseUrl "${config.baseUrl}" is not an absolute URL`);
+      throw new Error(`@pontive/server: baseUrl "${config.baseUrl}" is not an absolute URL`);
     }
   }
 

@@ -5,7 +5,7 @@ import { tempProject } from "../testing";
 import { KEYLESS_LOCK, ensureGitignore, readEnvLocal, readKeyless, withLock, writeEnv } from "./files";
 
 /**
- * The CLI's layer over @pontive/pontkit-server/keyless, whose own suite covers
+ * The CLI's layer over @pontive/server/keyless, whose own suite covers
  * the shared file handling. Here: --reset's rewrite, and errors as CliErrors.
  */
 
@@ -51,7 +51,7 @@ describe("readKeyless", () => {
 });
 
 describe("withLock", () => {
-  it("holds pontkit-server's lock while the work runs and releases it after, even on failure", async () => {
+  it("holds @pontive/server's lock while the work runs and releases it after, even on failure", async () => {
     const dir = tempProject();
     await withLock(dir, async () => {
       expect(existsSync(join(dir, KEYLESS_LOCK))).toBe(true);

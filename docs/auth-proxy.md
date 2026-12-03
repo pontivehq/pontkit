@@ -71,7 +71,7 @@ destination's `Host` upstream, which is what the auth server needs.
 
 ```js
 // next.config.mjs
-import { authProxyRewrites } from "@pontive/pontkit-nextjs/server";
+import { authProxyRewrites } from "@pontive/nextjs/server";
 
 export default {
   rewrites: async () => authProxyRewrites({ authHost: process.env.PONTIVE_AUTH_HOST }),
@@ -83,7 +83,7 @@ to resolve, a path decided at runtime:
 
 ```ts
 // middleware.ts
-import { createAuthProxy } from "@pontive/pontkit-nextjs/server";
+import { createAuthProxy } from "@pontive/nextjs/server";
 import { NextResponse } from "next/server";
 
 const authProxy = createAuthProxy({ authHost: process.env.PONTIVE_AUTH_HOST! });
@@ -172,7 +172,7 @@ export default {
 };
 ```
 
-`createAuthProxy` (from `@pontive/pontkit-nextjs/server`) is a Web-standard
+`createAuthProxy` (from `@pontive/nextjs/server`) is a Web-standard
 handler and runs in Workers too, if you would rather use it.
 
 ## AWS CloudFront (S3 or any origin)

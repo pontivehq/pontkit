@@ -13,11 +13,11 @@ export default defineConfig({
     // "…/loader/src/index.ts/proxy", which is not a path.
     alias: [
       {
-        find: "@pontive/pontkit-server",
+        find: "@pontive/server",
         replacement: resolve(__dirname, "../server/src/index.ts"),
       },
       {
-        find: "@pontive/pontkit-react",
+        find: "@pontive/react",
         replacement: resolve(__dirname, "../react/src/index.ts"),
       },
       {

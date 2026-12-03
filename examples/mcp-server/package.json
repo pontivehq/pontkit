@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@pontive/pontkit-server": "^1.9.0",
+    "@pontive/server": "^1.23.0",
     "express": "^5.1.0"
   },
   "devDependencies": {

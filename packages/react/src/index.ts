@@ -1,5 +1,5 @@
 /**
- * `@pontive/pontkit-react`: React components over the PontKit elements
+ * `@pontive/react`: React components over the PontKit elements
  * (`pont-*`, from `@pontive/pontkit-core`, loaded from the CDN at the release
  * the platform decides).
  *

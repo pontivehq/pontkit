@@ -17,7 +17,7 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@pontive/pontkit-server/keyless": [
+      "@pontive/server/keyless": [
         "../server/src/keyless.ts"
       ]
     }

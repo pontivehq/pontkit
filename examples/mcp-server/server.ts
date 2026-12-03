@@ -9,9 +9,9 @@
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createResourceServer } from "@pontive/pontkit-server/resource-server";
-import { requireBearer, wellKnown } from "@pontive/pontkit-server/resource-server/express";
-import { principalOf } from "@pontive/pontkit-server/resource-server/mcp";
+import { createResourceServer } from "@pontive/server/resource-server";
+import { requireBearer, wellKnown } from "@pontive/server/resource-server/express";
+import { principalOf } from "@pontive/server/resource-server/mcp";
 
 const port = Number(process.env.PORT ?? 3333);
 const issuer = process.env.PONTIVE_ISSUER;

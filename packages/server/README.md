@@ -1,18 +1,20 @@
-# @pontive/pontkit-server
+# @pontive/server
 
-Server-side Pontive, on Web `Request`/`Response`.
+The Pontive SDK for TypeScript servers, on Web `Request`/`Response`. The same SDK
+for Python is [`pontive`](https://pypi.org/project/pontive/) and for Go
+[`github.com/pontivehq/pontive-go`](https://github.com/pontivehq/pontive-go).
 
 ```sh
-npm install @pontive/pontkit-server
+npm install @pontive/server
 ```
 
 | Entry | For |
 | --- | --- |
-| `@pontive/pontkit-server` | Apps: sign-in routes, the session and safe token refresh. See [server sessions](https://www.pontive.com/docs/sdk/server-sessions). |
-| `@pontive/pontkit-server/resource-server` | APIs and MCP servers that accept Pontive access tokens. |
-| `@pontive/pontkit-server/authorization` | Permission checks and listings for a verified principal, delegated or not. |
-| `@pontive/pontkit-server/resource-server/express` | Its Express (and Node `http`) adapter. |
-| `@pontive/pontkit-server/resource-server/mcp` | Its MCP TypeScript SDK adapter. Needs `@modelcontextprotocol/sdk`. |
+| `@pontive/server` | Apps: sign-in routes, the session and safe token refresh. See [server sessions](https://www.pontive.com/docs/sdk/server-sessions). |
+| `@pontive/server/resource-server` | APIs and MCP servers that accept Pontive access tokens. |
+| `@pontive/server/authorization` | Permission checks and listings for a verified principal, delegated or not. |
+| `@pontive/server/resource-server/express` | Its Express (and Node `http`) adapter. |
+| `@pontive/server/resource-server/mcp` | Its MCP TypeScript SDK adapter. Needs `@modelcontextprotocol/sdk`. |
 
 ## Resource server
 
@@ -22,7 +24,7 @@ failing tokens get the `401`/`403` challenges MCP clients follow; and the API's
 protected resource metadata (RFC 9728) is served for you.
 
 ```ts
-import { createResourceServer } from "@pontive/pontkit-server/resource-server";
+import { createResourceServer } from "@pontive/server/resource-server";
 
 const rs = createResourceServer({
   issuer: "https://acme.auth.us.pontive.app",   // or a list, for several auth domains
@@ -45,7 +47,7 @@ export const { GET, OPTIONS } = rs.metadataRoute;
 
 ```ts
 // Express
-import { requireBearer, wellKnown } from "@pontive/pontkit-server/resource-server/express";
+import { requireBearer, wellKnown } from "@pontive/server/resource-server/express";
 
 app.use(wellKnown(rs));
 app.post("/mcp", requireBearer(rs, { scopes: ["files:read"] }), (req, res) => {
@@ -56,7 +58,7 @@ app.post("/mcp", requireBearer(rs, { scopes: ["files:read"] }), (req, res) => {
 ```ts
 // The MCP SDK's own bearer middleware
 import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
-import { bearerAuthOptions, principalOf } from "@pontive/pontkit-server/resource-server/mcp";
+import { bearerAuthOptions, principalOf } from "@pontive/server/resource-server/mcp";
 
 app.post("/mcp", requireBearerAuth(bearerAuthOptions(rs, { scopes: ["files:read"] })), handler);
 // in a tool: principalOf(extra.authInfo)
@@ -64,8 +66,8 @@ app.post("/mcp", requireBearerAuth(bearerAuthOptions(rs, { scopes: ["files:read"
 
 ```ts
 // Per-tool scopes (tool import, pontive-spec 44 §12): a token holding any scope that lists the tool may call it
-import { requireToolScopes } from "@pontive/pontkit-server/resource-server/express";
-import { withToolScopes } from "@pontive/pontkit-server/resource-server/mcp";
+import { requireToolScopes } from "@pontive/server/resource-server/express";
+import { withToolScopes } from "@pontive/server/resource-server/mcp";
 
 const rs = createResourceServer({ issuer, resource, scopes: api.scopes }); // the dashboard's scopes, with their tools
 app.post("/mcp", requireBearer(rs), requireToolScopes(rs), handler); // 403 insufficient_scope before the transport
@@ -94,7 +96,7 @@ is dropped, so the routes are `{origin}/v1/…`, and the token audience is the
 origin itself, `https://api.us.pontive.com` (route review D51).
 
 ```ts
-import { createAuthorizationClient } from "@pontive/pontkit-server/authorization";
+import { createAuthorizationClient } from "@pontive/server/authorization";
 
 const authz = createAuthorizationClient({
   managementUrl: "https://api.us.pontive.com",         // the authz host is https://authz.us.pontive.com
@@ -135,7 +137,7 @@ This app uses [Pontive](https://www.pontive.com) for sign-in, sessions, organiza
 - **Docs:** https://www.pontive.com/docs. Add `.md` to any page for Markdown; the index for agents is https://www.pontive.com/llms.txt. Read the page before writing Pontive code, and do not invent options, routes or claims it does not show.
 - **MCP servers:** the docs, no sign-in: `https://www.pontive.com/docs/mcp`. Configuring the instance (apps, APIs, roles, organizations, users), with OAuth or a secret key: `https://mcp.pontive.com/mcp`.
 - **Skills and plugins:** `npx skills add pontivehq/skills`, or the plugins at https://github.com/pontivehq/skills.
-- **Packages:** `@pontive/pontkit-nextjs` (Next.js), `@pontive/pontkit-react` (React SPA), `@pontive/pontkit-vue` (Vue), `@pontive/pontkit-server` (Node servers, APIs and MCP servers: `/resource-server`, `/authorization`), `@pontive/pontkit-loader` (the Vite dev proxy), `@pontive/oidc-client` (the browser client). Never install or pin `@pontive/pontkit-core`. CLI: `npx pontive@latest` (`init`, `claim`, `status`, `migrate`).
+- **Packages:** `@pontive/nextjs` (Next.js), `@pontive/react` (React SPA), `@pontive/vue` (Vue), `@pontive/server` (Node servers, APIs and MCP servers: `/resource-server`, `/authorization`), `@pontive/pontkit-loader` (the Vite dev proxy), `@pontive/oidc-client` (the browser client). Never install or pin `@pontive/pontkit-core`. CLI: `npx pontive@latest` (`init`, `claim`, `status`, `migrate`).
 - **Rules:**
   - Secret keys (`pontive_sk_…`), client secrets and session secrets live only in server-side environment variables: never in browser code, a `NEXT_PUBLIC_` or `VITE_` variable, a log or a committed file. The app id (`app_…`) and auth domain are public.
   - Build against a development instance (`…-<instance>.auth.<region>.pontive.dev`), never production.

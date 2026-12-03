@@ -167,7 +167,7 @@ binds:
 | `requiredClaims` | Pontive access tokens always carry these; requiring them refuses anything else. |
 | `resourceMetadata` | The metadata agentgateway serves. With no `provider`, its `authorization_servers` is your `issuer`, so clients go to Pontive. `scopesSupported` should be the API's scopes. |
 | `mcpAuthorization` | The tool rule above. Without it, any valid token for the API may call every tool. A rule can use any claim: `jwt.sub`, `jwt.org_id`, `jwt.roles`, `jwt.permissions`. |
-| `backendAuth: passthrough` | Forwards the caller's token to your server. Keep it if your server verifies the token too (for example with `@pontive/pontkit-server`'s resource-server middleware, [mcp-server.md](./mcp-server.md), configured with the same identifier), or if it reads the caller from the token. Leave it out otherwise. The token's audience is this API, so forwarding it to the server behind the gateway is not token passthrough to another API. |
+| `backendAuth: passthrough` | Forwards the caller's token to your server. Keep it if your server verifies the token too (for example with `@pontive/server`'s resource-server middleware, [mcp-server.md](./mcp-server.md), configured with the same identifier), or if it reads the caller from the token. Leave it out otherwise. The token's audience is this API, so forwarding it to the server behind the gateway is not token passthrough to another API. |
 
 Pontive's access tokens carry `sub` (`usr_…`, `svc_…` or `agt_…`), `client_id`,
 `scope`, `org_id`, `roles` and `permissions`, and `act` when an agent acts for
@@ -201,7 +201,7 @@ identifier.
 | A valid token | the request goes to your server |
 
 agentgateway's challenge has no `scope` or `error="invalid_token"`, unlike
-pontkit's middleware. MCP clients need only `resource_metadata`: they read
+@pontive/server's middleware. MCP clients need only `resource_metadata`: they read
 the metadata, then sign the user in at Pontive.
 
 ## Test it
@@ -243,12 +243,12 @@ metadata, registers with your instance, opens the sign-in and consent page
 - **One issuer per route.** `mcpAuthentication` takes one `issuer`. A token's
   `iss` is the auth domain that served it, so with a custom auth domain beside
   the default one, set the domain your clients use: MCP clients use the one
-  the metadata names. pontkit's middleware and Envoy (`jwt_authn`, several
+  the metadata names. @pontive/server's middleware and Envoy (`jwt_authn`, several
   providers) accept a list.
 - **`typ` is not checked.** agentgateway does not check that the token is an
   access token (`typ: at+jwt`). A Pontive ID token never carries an API's
   identifier as `aud`, so the audience check refuses it anyway. A server that
-  verifies with pontkit's middleware checks `typ` too.
+  verifies with @pontive/server's middleware checks `typ` too.
 - **Scopes are consent, not permission.** A tool scope says the user let the
   client call the tool. Whether the user may do what the call asks is your
   server's check, on `roles` and `permissions` or Pontive's authorization

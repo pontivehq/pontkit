@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { envVarsFor } from "@pontive/pontkit-server/keyless";
+import { envVarsFor } from "@pontive/server/keyless";
 import { apiBaseUrl, type CreateUnclaimedInstanceRequest, type UnclaimedInstance } from "../api";
 import { confirm, type Command, type CommandResult, type Context } from "../command";
 import { CliError, cancelled } from "../errors";

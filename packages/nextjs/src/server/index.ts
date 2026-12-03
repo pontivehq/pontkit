@@ -33,5 +33,5 @@ export type { MiddlewareDecision, PontiveAuth, ProviderProps, ServerAuthConfig, 
 
 // Organization-scoped sessions: `session.organization`, and the route that
 // switches it (link or redirect to switchOrganizationPath).
-export { ORGANIZATION_ERROR_PARAM, switchOrganizationPath } from "@pontive/pontkit-server";
-export type { Organization } from "@pontive/pontkit-server";
+export { ORGANIZATION_ERROR_PARAM, switchOrganizationPath } from "@pontive/server";
+export type { Organization } from "@pontive/server";

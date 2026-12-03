@@ -6,7 +6,7 @@ import { viteAuthProxy } from "./vite";
 // It emits configuration rather than handling requests, so what it has to get
 // right is agreement: the same prefixes the request handler carries, rewritten
 // the same way. The handler and the Next.js rewrites live in
-// @pontive/pontkit-nextjs and are tested beside themselves; these assertions are
+// @pontive/nextjs and are tested beside themselves; these assertions are
 // what notice when the two drift apart.
 
 const AUTH_HOST = "auth.example.test";

@@ -4,14 +4,14 @@
  * `createServerAuth` gives a server three things: routes for signing in and
  * out, a read-only `getSession`, and a `refresh` for middleware that keeps the
  * session's access token current without ever spending a refresh token twice.
- * Framework packages (such as `@pontive/pontkit-nextjs/server`) wrap it; use it
+ * Framework packages (such as `@pontive/nextjs/server`) wrap it; use it
  * directly in anything else that speaks Request and Response.
  *
  * Config falls back to the `PONTIVE_*` environment variables, and development
  * with no issuer runs in keyless mode (see `./keyless`, exported as
- * `@pontive/pontkit-server/keyless` for the `pontive` CLI).
+ * `@pontive/server/keyless` for the `pontive` CLI).
  */
-export { CLAIM_ROUTE, createServerAuth, PONTKIT_SERVER_VERSION } from "./auth";
+export { CLAIM_ROUTE, createServerAuth, PONTIVE_SERVER_VERSION } from "./auth";
 export type { ServerAuthOptions } from "./auth";
 export { PONTIVE_ENV } from "./env";
 export { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";

@@ -4,7 +4,7 @@
  * app needs on the developer's machine, and minting claim links.
  *
  * `createServerAuth` uses them when it runs in development with no issuer, and
- * the `pontive` CLI imports them from `@pontive/pontkit-server/keyless`, so the
+ * the `pontive` CLI imports them from `@pontive/server/keyless`, so the
  * dev server and the CLI write the same files the same way:
  *
  * - `.env.local`: the §6.1 variables, **appended**; a `PONTIVE_*` line already
@@ -221,7 +221,7 @@ export interface KeylessRecord {
 /** Keyless mode needs a file system: thrown in a runtime without one (an edge runtime). */
 export class KeylessUnavailableError extends Error {
   constructor(message = "keyless mode needs Node.js 20.16 or later (process.getBuiltinModule); this runtime has no file system") {
-    super(`@pontive/pontkit-server: ${message}`);
+    super(`@pontive/server: ${message}`);
     this.name = "KeylessUnavailableError";
   }
 }
@@ -270,7 +270,7 @@ export async function readKeylessRecord(dir: string): Promise<KeylessRecord | nu
   const record = JSON.parse(text) as Partial<KeylessRecord>;
   for (const field of ["instance_id", "issuer", "app_id", "expires_at"] as const) {
     if (typeof record[field] !== "string" || !record[field]) {
-      throw new Error(`@pontive/pontkit-server: ${KEYLESS_FILE} has no ${field}; run \`npx pontive init --reset\``);
+      throw new Error(`@pontive/server: ${KEYLESS_FILE} has no ${field}; run \`npx pontive init --reset\``);
     }
   }
   return record as KeylessRecord;
@@ -448,7 +448,7 @@ export async function withKeylessLock<T>(dir: string, fn: () => Promise<T>, opti
         continue;
       }
       if (Date.now() - started > timeoutMs) {
-        throw new Error(`@pontive/pontkit-server: ${KEYLESS_LOCK} is held by another process; remove it if nothing is provisioning`);
+        throw new Error(`@pontive/server: ${KEYLESS_LOCK} is held by another process; remove it if nothing is provisioning`);
       }
       await sleep(pollMs);
     }
@@ -532,8 +532,8 @@ export function goneMessage(record: KeylessRecord, why: "expired" | "refused"): 
       ? `expired on ${record.expires_at} and Pontive deleted it, with its users`
       : "refused its credentials (401): it expired, or was claimed and its keys rotated";
   return (
-    `@pontive/pontkit-server: the unclaimed Pontive instance in ${KEYLESS_FILE} (${record.instance_id}) ${what}. ` +
-    "pontkit does not create a new one over it, since the new one would have none of its users. " +
+    `@pontive/server: the unclaimed Pontive instance in ${KEYLESS_FILE} (${record.instance_id}) ${what}. ` +
+    "Pontive does not create a new one over it, since the new one would have none of its users. " +
     "Run `npx pontive init --reset` to create another, or set PONTIVE_ISSUER for an instance of your own."
   );
 }
@@ -577,7 +577,7 @@ export async function ensureKeylessInstance(options: ProvisionOptions & { reset?
         options,
       );
       if (!instance.claim_token) {
-        throw new Error("@pontive/pontkit-server: the unclaimed instance came back without a claim token");
+        throw new Error("@pontive/server: the unclaimed instance came back without a claim token");
       }
 
       const local = await readEnvLocal(options.dir);

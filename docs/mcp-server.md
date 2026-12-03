@@ -5,7 +5,7 @@ issued for it. Register the API in the dashboard first (*APIs*, with its
 identifier and scopes). Its identifier is the server's URL, e.g.
 `https://mcp.acme.com/mcp`.
 
-`@pontive/pontkit-server/resource-server` then does the rest:
+`@pontive/server/resource-server` then does the rest:
 
 - verifies each request's bearer token on your server, against the issuer's
   keys (fetched once and cached, so no network call per request);
@@ -16,14 +16,14 @@ identifier and scopes). Its identifier is the server's URL, e.g.
 - hands your handler the verified caller as a `Principal`.
 
 ```sh
-npm install @pontive/pontkit-server
+npm install @pontive/server
 ```
 
 ## Configure
 
 ```ts
 // pontive.ts
-import { createResourceServer } from "@pontive/pontkit-server/resource-server";
+import { createResourceServer } from "@pontive/server/resource-server";
 
 export const rs = createResourceServer({
   issuer: process.env.PONTIVE_ISSUER!,     // your auth domain, e.g. https://acme.auth.us.pontive.app
@@ -61,8 +61,8 @@ client can read them. `rs.metadataUrl` is the URL every challenge names.
 import express from "express";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { requireBearer, wellKnown } from "@pontive/pontkit-server/resource-server/express";
-import { principalOf } from "@pontive/pontkit-server/resource-server/mcp";
+import { requireBearer, wellKnown } from "@pontive/server/resource-server/express";
+import { principalOf } from "@pontive/server/resource-server/mcp";
 import { rs } from "./pontive";
 
 const app = express();
@@ -91,12 +91,12 @@ verifier instead (the SDK then writes the challenges):
 
 ```ts
 import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
-import { bearerAuthOptions } from "@pontive/pontkit-server/resource-server/mcp";
+import { bearerAuthOptions } from "@pontive/server/resource-server/mcp";
 
 app.post("/mcp", requireBearerAuth(bearerAuthOptions(rs, { scopes: ["files:read"] })), handler);
 ```
 
-`@pontive/pontkit-server/resource-server/mcp` is the only entry that imports
+`@pontive/server/resource-server/mcp` is the only entry that imports
 `@modelcontextprotocol/sdk`, an optional peer dependency.
 
 ### Next.js route handlers
@@ -188,7 +188,7 @@ inside a `200`. In Express, after `express.json()` and `requireBearer` (or the
 SDK's `requireBearerAuth` with `bearerAuthOptions`):
 
 ```ts
-import { requireBearer, requireToolScopes } from "@pontive/pontkit-server/resource-server/express";
+import { requireBearer, requireToolScopes } from "@pontive/server/resource-server/express";
 
 app.post("/mcp", requireBearer(rs), requireToolScopes(rs), handler);
 ```
@@ -216,7 +216,7 @@ and answers a tool error naming them otherwise. It is what holds when the
 HTTP check is missed:
 
 ```ts
-import { withToolScopes } from "@pontive/pontkit-server/resource-server/mcp";
+import { withToolScopes } from "@pontive/server/resource-server/mcp";
 
 const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs);
 server.registerTool("write_file", { description: "Write a file" }, handler);
@@ -266,7 +266,7 @@ the authorization client instead, which sends the token and lets Pontive
 evaluate the pair, or branch on `principal.isDelegated`:
 
 ```ts
-import { createAuthorizationClient } from "@pontive/pontkit-server/authorization";
+import { createAuthorizationClient } from "@pontive/server/authorization";
 
 const authz = createAuthorizationClient({
   managementUrl: "https://api.us.pontive.com",

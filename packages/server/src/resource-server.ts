@@ -20,8 +20,8 @@ import { discover } from "./oidc";
  * metadata (RFC 9728). Per request it calls nothing but the cached JWKS.
  *
  * This entry speaks Web `Request`/`Response` (Next route handlers, Hono,
- * Workers, Bun, Deno). `@pontive/pontkit-server/resource-server/express` and
- * `@pontive/pontkit-server/resource-server/mcp` adapt it to Express and to the
+ * Workers, Bun, Deno). `@pontive/server/resource-server/express` and
+ * `@pontive/server/resource-server/mcp` adapt it to Express and to the
  * MCP TypeScript SDK.
  */
 
@@ -38,7 +38,7 @@ interface PrincipalBase {
    * intersection of the user's and the agent's, never the user's alone. Do not
    * read or write your own data by `principal.sub` alone for a delegated
    * principal: check by token with the authorization client
-   * (`@pontive/pontkit-server/authorization`), which evaluates the pair, or
+   * (`@pontive/server/authorization`), which evaluates the pair, or
    * branch on `principal.isDelegated`.
    */
   sub: string;

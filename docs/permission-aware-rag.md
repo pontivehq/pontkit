@@ -5,12 +5,12 @@ passages most relevant to a question. It does not know who is asking. Before
 those passages reach a model, drop every one the caller may not read, or the
 model will quote a document to someone who could never have opened it.
 
-`filterAccessible` in `@pontive/pontkit-server/authorization` does that step:
+`filterAccessible` in `@pontive/server/authorization` does that step:
 it takes the retrieved candidates and returns the ones the principal holds a
 permission on, in their order.
 
 ```sh
-npm install @pontive/pontkit-server
+npm install @pontive/server
 ```
 
 ## The shape of it
@@ -131,8 +131,8 @@ your API directly.
 
 ```ts
 // search.ts
-import { createAuthorizationClient, ListingTooLargeError } from "@pontive/pontkit-server/authorization";
-import type { Principal } from "@pontive/pontkit-server/resource-server";
+import { createAuthorizationClient, ListingTooLargeError } from "@pontive/server/authorization";
+import type { Principal } from "@pontive/server/resource-server";
 
 export const authz = createAuthorizationClient({
   managementUrl: process.env.PONTIVE_MANAGEMENT_URL!, // e.g. https://api.us.pontive.com
@@ -178,7 +178,7 @@ export async function retrieve(principal: Principal, query: string): Promise<Chu
 
 ```ts
 // server.ts: the tool, on the MCP SDK (see mcp-server.md for the server itself)
-import { principalOf } from "@pontive/pontkit-server/resource-server/mcp";
+import { principalOf } from "@pontive/server/resource-server/mcp";
 import { z } from "zod";
 import { retrieve } from "./search";
 

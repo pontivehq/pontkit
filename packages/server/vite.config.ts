@@ -5,7 +5,7 @@ import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
   // Sent as client.version when keyless mode provisions an instance.
-  define: { __PONTKIT_SERVER_VERSION__: JSON.stringify(pkg.version) },
+  define: { __PONTIVE_SERVER_VERSION__: JSON.stringify(pkg.version) },
   build: {
     lib: {
       // Server-only: no browser entry at all, so no bundler can pull session

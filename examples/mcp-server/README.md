@@ -1,6 +1,6 @@
 # Test MCP server protected by Pontive
 
-A minimal MCP server built on `@pontive/pontkit-server/resource-server`
+A minimal MCP server built on `@pontive/server/resource-server`
 (pontive-spec 44 §11) with one tool, `whoami`, which returns the verified
 Pontive principal. Use it to check the whole path end to end: an MCP client's
 first call gets a `401` naming this server's protected resource metadata; the

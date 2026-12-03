@@ -84,7 +84,7 @@ describe("createUnclaimedInstance", () => {
     const body = instanceBody();
     const { calls, fetchImpl } = fakeApi((_, n) => (n === 1 ? new Response("bad gateway", { status: 502 }) : Response.json(body, { status: 201 })));
     const got = await createUnclaimedInstance(
-      { app: { type: "web", redirect_uris: loopbackCallbacks() }, client: { name: "pontkit-nextjs", version: "1.2.3" } },
+      { app: { type: "web", redirect_uris: loopbackCallbacks() }, client: { name: "@pontive/nextjs", version: "1.2.3" } },
       { apiUrl: `${API}/`, fetch: fetchImpl },
     );
     expect(got.instance_id).toBe("inst_01test");
@@ -95,7 +95,7 @@ describe("createUnclaimedInstance", () => {
     expect(calls[1]!.headers.get("x-idempotency-key")).toBe(calls[0]!.headers.get("x-idempotency-key"));
     expect(calls[0]!.body).toEqual({
       app: { type: "web", redirect_uris: ["http://localhost/api/auth/callback", "http://127.0.0.1/api/auth/callback"] },
-      client: { name: "pontkit-nextjs", version: "1.2.3" },
+      client: { name: "@pontive/nextjs", version: "1.2.3" },
     });
   });
 
@@ -118,7 +118,7 @@ describe("ensureKeylessInstance", () => {
     apiUrl: API,
     fetch: fetchImpl,
     redirectUris: loopbackCallbacks("/api/auth"),
-    client: { name: "pontkit-nextjs", version: "1.2.3" },
+    client: { name: "@pontive/nextjs", version: "1.2.3" },
   });
 
   it("creates the instance and writes .env.local, keyless.json and .gitignore", async () => {

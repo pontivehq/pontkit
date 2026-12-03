@@ -21,10 +21,10 @@
       "groupName": "pontkit",
       "components": [
         "pontkit-loader",
-        "pontkit-react",
-        "pontkit-nextjs",
-        "pontkit-vue",
-        "pontkit-server",
+        "react",
+        "nextjs",
+        "vue",
+        "server",
         "pontive"
       ],
       "merge": false

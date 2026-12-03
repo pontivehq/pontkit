@@ -112,7 +112,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
 
   it("creates the instance on first use, writes the files, and uses the values at once", async () => {
     const { calls, fetchImpl, instance } = fakeApi();
-    const auth = createServerAuth({ fetch: fetchImpl, logger }, { projectDir: dir, clientName: "pontkit-nextjs" });
+    const auth = createServerAuth({ fetch: fetchImpl, logger }, { projectDir: dir, clientName: "@pontive/nextjs" });
     // Nothing until first use.
     expect(calls).toHaveLength(0);
 
@@ -120,7 +120,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
     expect(calls).toHaveLength(1);
     const body = calls[0]!.body as { app: unknown; client: { name: string; version: string } };
     expect(body.app).toEqual({ type: "web", redirect_uris: ["http://localhost/api/auth/callback", "http://127.0.0.1/api/auth/callback"] });
-    expect(body.client).toEqual({ name: "pontkit-nextjs", version: "0.0.0-test" });
+    expect(body.client).toEqual({ name: "@pontive/nextjs", version: "0.0.0-test" });
 
     const env = parseEnvFile(await readFile(join(dir, ".env.local"), "utf8"));
     expect(env.get("PONTIVE_ISSUER")).toBe(ISSUER);

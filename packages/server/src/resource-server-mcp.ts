@@ -8,13 +8,13 @@ import { BearerError, type BearerOptions, type Principal, type ResourceServer } 
 
 /**
  * The MCP TypeScript SDK's bearer-auth verifier, over a resource server from
- * `@pontive/pontkit-server/resource-server`. The only entry that imports
+ * `@pontive/server/resource-server`. The only entry that imports
  * `@modelcontextprotocol/sdk`, an optional peer dependency.
  *
  * ```ts
  * import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
  *
- * app.use(wellKnown(rs)); // from @pontive/pontkit-server/resource-server/express
+ * app.use(wellKnown(rs)); // from @pontive/server/resource-server/express
  * app.post("/mcp", requireBearerAuth(bearerAuthOptions(rs, { scopes: ["files:read"] })), handler);
  * // in a tool: principalOf(extra.authInfo)
  * ```

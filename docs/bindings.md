@@ -5,13 +5,13 @@ CDN at the release the platform decides.
 
 | Package | What |
 |---|---|
-| `@pontive/pontkit-react` | `Provider`, the hooks and control components, the widget wrappers |
-| `@pontive/pontkit-nextjs` | `.` re-exports `@pontive/pontkit-react`; `./server` is the auth proxy and server sessions |
-| `@pontive/pontkit-vue` | the loader plugin, `isPontElement`, `PONT_ELEMENTS` and the element types |
+| `@pontive/react` | `Provider`, the hooks and control components, the widget wrappers |
+| `@pontive/nextjs` | `.` re-exports `@pontive/react`; `./server` is the auth proxy and server sessions |
+| `@pontive/vue` | the loader plugin, `isPontElement`, `PONT_ELEMENTS` and the element types |
 | `@pontive/pontkit-loader` | resolves the release (`/v1/frontend/runtime-config`), loads its module and stylesheet with SRI |
 
 Core never imports the auth SDK: `<pont-provider>` is given one (`sdk`). The React `Provider`
-injects `Auth` from `@pontive/oidc-client` (a dependency of `@pontive/pontkit-react`); Vue and
+injects `Auth` from `@pontive/oidc-client` (a dependency of `@pontive/react`); Vue and
 plain pages set it themselves.
 
 ## React
@@ -20,7 +20,7 @@ plain pages set it themselves.
 import {
   Provider, SignedIn, SignedOut, Signin, AccountMenu,
   OrganizationSwitcher, useAuthState,
-} from "@pontive/pontkit-react";
+} from "@pontive/react";
 
 export function App() {
   return (
@@ -119,7 +119,7 @@ the detail; the binding listens for the events instead and never sets those prop
 
 ## Next.js
 
-`@pontive/pontkit-nextjs` re-exports `@pontive/pontkit-react`. The components use hooks, so mount them from a client component (`"use client"`). They import and
+`@pontive/nextjs` re-exports `@pontive/react`. The components use hooks, so mount them from a client component (`"use client"`). They import and
 server-render safely: the tags go out empty and upgrade when the bundle loads.
 
 Give the `Provider` its `appId`, `domain` and `claimUrl` from the server, with
@@ -142,7 +142,7 @@ itself. Tell the compiler to leave the tags alone, and set the provider's SDK:
 
 ```ts
 import { createApp } from "vue";
-import PontKit, { isPontElement } from "@pontive/pontkit-vue";
+import PontKit, { isPontElement } from "@pontive/vue";
 
 app.config.compilerOptions.isCustomElement = isPontElement; // every pont-* tag
 app.use(PontKit);

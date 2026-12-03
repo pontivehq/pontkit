@@ -42,7 +42,7 @@ function nextjs(project: Project): ScaffoldPlan {
   const middlewareName = proxyFile ? "proxy" : "middleware";
   const middlewarePath = `${base}${middlewareName}.${ext}`;
 
-  const lib = `import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
+  const lib = `import { pontiveAuth } from "@pontive/nextjs/server";
 
 // Written by \`pontive init\`. Configured from .env.local, the PONTIVE_*
 // variables: PONTIVE_ISSUER, PONTIVE_CLIENT_ID, PONTIVE_CLIENT_SECRET and
@@ -55,7 +55,7 @@ export const pontive = pontiveAuth();
 // Written by \`pontive init\`. The browser gets the app's id from the server,
 // never from a public variable: render it in app/layout with
 // <PontiveProvider {...await pontive.providerProps()}>{children}</PontiveProvider>
-${ts ? 'import type { ReactNode } from "react";\nimport { Provider, type ProviderProps } from "@pontive/pontkit-nextjs";' : 'import { Provider } from "@pontive/pontkit-nextjs";'}
+${ts ? 'import type { ReactNode } from "react";\nimport { Provider, type ProviderProps } from "@pontive/nextjs";' : 'import { Provider } from "@pontive/nextjs";'}
 
 export function PontiveProvider({ children, ...props }${ts ? ': Pick<ProviderProps, "appId" | "domain" | "claimUrl"> & { children: ReactNode }' : ""}) {
   return <Provider {...props}>{children}</Provider>;
@@ -84,7 +84,7 @@ export const config = {
   const otherMiddleware = ["middleware", "proxy"].flatMap((n) => [`${base}${n}.ts`, `${base}${n}.js`]);
 
   return {
-    packages: ["@pontive/pontkit-nextjs"],
+    packages: ["@pontive/nextjs"],
     appType: "web",
     files: [
       { path: `${base}lib/pontive.${ext}`, contents: lib },
@@ -109,7 +109,7 @@ function viteReact(project: Project): ScaffoldPlan {
   const ts = project.typescript;
   const base = project.srcDir ? "src/" : "";
 
-  const provider = `${ts ? 'import type { ReactNode } from "react";\n' : ""}import { Provider } from "@pontive/pontkit-react";
+  const provider = `${ts ? 'import type { ReactNode } from "react";\n' : ""}import { Provider } from "@pontive/react";
 
 // ${HEADER}
 // The browser reaches the auth server through the dev server's /__pontive
@@ -149,7 +149,7 @@ export function pontive()${ts ? ": Plugin" : ""} {
 `;
 
   return {
-    packages: ["@pontive/pontkit-react", "@pontive/pontkit-loader"],
+    packages: ["@pontive/react", "@pontive/pontkit-loader"],
     appType: "spa",
     redirectUris: ["http://localhost/", "http://127.0.0.1/"],
     files: [
@@ -169,8 +169,8 @@ function nodeModule(ts: boolean, esm: boolean): string {
   const exp = esm ? "export " : "";
 
   const imports = esm
-    ? `import { createServerAuth${t(", type Session")} } from "@pontive/pontkit-server";\n${t('import type { IncomingMessage, ServerResponse } from "node:http";\n')}`
-    : `const { createServerAuth } = require("@pontive/pontkit-server");\n`;
+    ? `import { createServerAuth${t(", type Session")} } from "@pontive/server";\n${t('import type { IncomingMessage, ServerResponse } from "node:http";\n')}`
+    : `const { createServerAuth } = require("@pontive/server");\n`;
 
   const body = `${imports}
 // ${HEADER}
@@ -242,7 +242,7 @@ function node(project: Project, express: boolean): ScaffoldPlan {
     : `const { ${express ? "pontiveRoutes, pontiveSession" : "handlePontive, pontive"} } = require("./pontive")`;
 
   return {
-    packages: ["@pontive/pontkit-server"],
+    packages: ["@pontive/server"],
     appType: "web",
     files: [{ path, contents: nodeModule(ts, esm) }],
     nextSteps: express

@@ -27,10 +27,10 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 
 | Framework | Detected by | Installs | Writes |
 | --- | --- | --- | --- |
-| Next.js | `next` | `@pontive/pontkit-nextjs` | `lib/pontive.ts` (`pontiveAuth()`), `app/api/auth/[...pontive]/route.ts`, `app/pontive-provider.tsx` (rendered with `pontive.providerProps()`, so no `NEXT_PUBLIC_` copy), `middleware.ts` (`proxy.ts` from Next 16); under `src/` when the app is |
-| Vite + React | `vite` and `react` | `@pontive/pontkit-react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), `vite.pontive.ts` (the dev server's `/__pontive` proxy; it hands the browser the client id and no other variable) |
-| Express | `express` | `@pontive/pontkit-server` | `pontive.ts`: `pontiveRoutes` and `pontiveSession` middleware |
-| Node | anything else | `@pontive/pontkit-server` | `pontive.ts`: `handlePontive(req, res)` for `node:http` |
+| Next.js | `next` | `@pontive/nextjs` | `lib/pontive.ts` (`pontiveAuth()`), `app/api/auth/[...pontive]/route.ts`, `app/pontive-provider.tsx` (rendered with `pontive.providerProps()`, so no `NEXT_PUBLIC_` copy), `middleware.ts` (`proxy.ts` from Next 16); under `src/` when the app is |
+| Vite + React | `vite` and `react` | `@pontive/react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), `vite.pontive.ts` (the dev server's `/__pontive` proxy; it hands the browser the client id and no other variable) |
+| Express | `express` | `@pontive/server` | `pontive.ts`: `pontiveRoutes` and `pontiveSession` middleware |
+| Node | anything else | `@pontive/server` | `pontive.ts`: `handlePontive(req, res)` for `node:http` |
 
 JavaScript projects get `.js`/`.jsx` files, CommonJS ones `require`. The package
 manager is the one whose lockfile is there (npm, pnpm, yarn or bun). `init`
@@ -53,7 +53,7 @@ and writes:
 
 The secrets come back encrypted to a P-256 key the CLI generates for the call
 and keeps only in memory, so they never travel in a response body anything in
-between could keep. The files are written by `@pontive/pontkit-server/keyless`,
+between could keep. The files are written by `@pontive/server/keyless`,
 the same code pontkit's dev server uses in keyless mode, under the same lock
 (`.pontive/keyless.lock`), so the two never create two instances. An instance already in `.pontive/keyless.json`, or already
 configured in `.env.local`, is used rather than replaced.
@@ -304,7 +304,7 @@ This app uses [Pontive](https://www.pontive.com) for sign-in, sessions, organiza
 - **Docs:** https://www.pontive.com/docs. Add `.md` to any page for Markdown; the index for agents is https://www.pontive.com/llms.txt. Read the page before writing Pontive code, and do not invent options, routes or claims it does not show.
 - **MCP servers:** the docs, no sign-in: `https://www.pontive.com/docs/mcp`. Configuring the instance (apps, APIs, roles, organizations, users), with OAuth or a secret key: `https://mcp.pontive.com/mcp`.
 - **Skills and plugins:** `npx skills add pontivehq/skills`, or the plugins at https://github.com/pontivehq/skills.
-- **Packages:** `@pontive/pontkit-nextjs` (Next.js), `@pontive/pontkit-react` (React SPA), `@pontive/pontkit-vue` (Vue), `@pontive/pontkit-server` (Node servers, APIs and MCP servers: `/resource-server`, `/authorization`), `@pontive/pontkit-loader` (the Vite dev proxy), `@pontive/oidc-client` (the browser client). Never install or pin `@pontive/pontkit-core`. CLI: `npx pontive@latest` (`init`, `claim`, `status`, `migrate`).
+- **Packages:** `@pontive/nextjs` (Next.js), `@pontive/react` (React SPA), `@pontive/vue` (Vue), `@pontive/server` (Node servers, APIs and MCP servers: `/resource-server`, `/authorization`), `@pontive/pontkit-loader` (the Vite dev proxy), `@pontive/oidc-client` (the browser client). Never install or pin `@pontive/pontkit-core`. CLI: `npx pontive@latest` (`init`, `claim`, `status`, `migrate`).
 - **Rules:**
   - Secret keys (`pontive_sk_…`), client secrets and session secrets live only in server-side environment variables: never in browser code, a `NEXT_PUBLIC_` or `VITE_` variable, a log or a committed file. The app id (`app_…`) and auth domain are public.
   - Build against a development instance (`…-<instance>.auth.<region>.pontive.dev`), never production.

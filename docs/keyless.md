@@ -2,7 +2,7 @@
 
 ## The variables
 
-`@pontive/pontkit-server` (and `pontiveAuth()` in `@pontive/pontkit-nextjs/server`) reads these
+`@pontive/server` (and `pontiveAuth()` in `@pontive/nextjs/server`) reads these
 when a field is not passed. A value passed in code always wins.
 
 | Variable | Holds | Read by |
@@ -22,7 +22,7 @@ So a Next.js app needs no configuration in code:
 
 ```ts
 // lib/pontive.ts
-import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
+import { pontiveAuth } from "@pontive/nextjs/server";
 
 export const pontive = pontiveAuth();
 ```
@@ -49,7 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 ```tsx
 // app/providers.tsx
 "use client";
-import { Provider, type ProviderProps } from "@pontive/pontkit-nextjs";
+import { Provider, type ProviderProps } from "@pontive/nextjs";
 
 export function Providers({ children, ...props }: Pick<ProviderProps, "appId" | "domain" | "claimUrl"> & { children: React.ReactNode }) {
   return <Provider {...props} signinUrl="/login">{children}</Provider>;
@@ -120,7 +120,7 @@ secret, the secret key and every user keep working, and nothing in `.env.local` 
   the banner links to the docs.
 - **The CLI.** `npx pontive claim` mints the link, opens it, and waits until the claim is done.
 
-### For tools: `@pontive/pontkit-server/keyless`
+### For tools: `@pontive/server/keyless`
 
 The provisioning client and the file handling are exported for the `pontive` CLI and other
 tools, so they write the same files the same way:

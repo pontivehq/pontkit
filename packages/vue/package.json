@@ -1,5 +1,5 @@
 {
-  "name": "@pontive/pontkit-vue",
+  "name": "@pontive/vue",
   "version": "1.22.1",
   "license": "MIT",
   "description": "Vue bindings for PontKit: the loader plugin and the element types.",

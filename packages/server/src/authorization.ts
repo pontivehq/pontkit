@@ -25,7 +25,7 @@ import type { Principal } from "./resource-server";
  * nothing.
  *
  * ```ts
- * import { createAuthorizationClient } from "@pontive/pontkit-server/authorization";
+ * import { createAuthorizationClient } from "@pontive/server/authorization";
  *
  * const authz = createAuthorizationClient({
  *   managementUrl: "https://api.us.pontive.com",

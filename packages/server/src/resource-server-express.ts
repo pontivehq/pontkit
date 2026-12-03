@@ -3,7 +3,7 @@ import { BearerError, type BearerOptions, type Principal, type ResourceServer } 
 
 /**
  * Express (and plain Node `http`) adapters for a resource server from
- * `@pontive/pontkit-server/resource-server`. Typed structurally, so neither
+ * `@pontive/server/resource-server`. Typed structurally, so neither
  * Express nor its types are a dependency.
  *
  * ```ts

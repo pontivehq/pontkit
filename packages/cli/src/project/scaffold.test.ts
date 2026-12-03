@@ -14,7 +14,7 @@ describe("scaffolding", () => {
   it("writes Next.js's lib, route, provider and middleware, a web app", () => {
     const { dir, plan: p } = plan({ "package.json": { dependencies: { next: "15.2.0" } }, "tsconfig.json": "{}", "app/page.tsx": "" });
     expect(p.appType).toBe("web");
-    expect(p.packages).toEqual(["@pontive/pontkit-nextjs"]);
+    expect(p.packages).toEqual(["@pontive/nextjs"]);
     const result = writeScaffold(dir, p.files);
     expect(result.written).toEqual(["lib/pontive.ts", "app/api/auth/[...pontive]/route.ts", "app/pontive-provider.tsx", "middleware.ts"]);
     expect(readFileSync(join(dir, "app/api/auth/[...pontive]/route.ts"), "utf8")).toContain('from "../../../../lib/pontive"');
@@ -65,7 +65,7 @@ describe("scaffolding", () => {
     const cjs = plan({ "package.json": { dependencies: { express: "5" } } });
     writeScaffold(cjs.dir, cjs.plan.files);
     const cjsModule = readFileSync(join(cjs.dir, "pontive.js"), "utf8");
-    expect(cjsModule).toContain('require("@pontive/pontkit-server")');
+    expect(cjsModule).toContain('require("@pontive/server")');
     expect(cjsModule).toContain("module.exports = { pontive, handlePontive, pontiveRoutes, pontiveSession }");
     expect(cjsModule).not.toMatch(/: IncomingMessage|export /);
   });

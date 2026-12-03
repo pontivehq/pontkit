@@ -29,7 +29,7 @@ holding the current access token.
 
 ```ts
 // lib/pontive.ts
-import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
+import { pontiveAuth } from "@pontive/nextjs/server";
 
 // PONTIVE_ISSUER (your auth domain) and PONTIVE_CLIENT_ID (the app's id) from the environment.
 export const pontive = pontiveAuth({
@@ -58,7 +58,7 @@ redirected; the browser SDK renews the token for those on its own.
 
 ```ts
 // lib/pontive.ts
-import { pontiveAuth } from "@pontive/pontkit-nextjs/server";
+import { pontiveAuth } from "@pontive/nextjs/server";
 
 // PONTIVE_ISSUER, PONTIVE_CLIENT_ID, PONTIVE_CLIENT_SECRET and
 // PONTIVE_SESSION_SECRET (32+ random characters) from the environment.
@@ -213,7 +213,7 @@ app goes through the auth server's session handshake, so the browser stays the
 only thing that spends its refresh token.
 
 ```tsx
-import { switchOrganizationPath } from "@pontive/pontkit-nextjs/server";
+import { switchOrganizationPath } from "@pontive/nextjs/server";
 
 <a href={switchOrganizationPath("/api/auth", org.id, "/dashboard")}>{org.name}</a>
 ```
@@ -231,7 +231,7 @@ renders the provider, so the browser never needs a `NEXT_PUBLIC_` copy of the cl
 
 ## Other frameworks
 
-`@pontive/pontkit-server` is the same thing on plain Web `Request`/`Response`:
+`@pontive/server` is the same thing on plain Web `Request`/`Response`:
 `createServerAuth(config)` returns `handle(request)` for the sign-in routes,
 `getSession(cookieHeader)`, `refresh(request)` for whatever runs before
 your handlers, and `providerProps()`. The same environment fallback and keyless

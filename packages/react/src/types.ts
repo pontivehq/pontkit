@@ -89,7 +89,7 @@ export interface ProviderInputProps {
   theme?: string;
   /**
    * Where the development banner's *Claim it* goes on an unclaimed
-   * development instance (pontkit-core 1.86.0+). pontkit-nextjs's
+   * development instance (pontkit-core 1.86.0+). @pontive/nextjs's
    * `providerProps()` sets it in keyless mode; leave it unset otherwise, and
    * the banner links to the docs on claiming.
    */
