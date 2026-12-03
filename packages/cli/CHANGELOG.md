@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.23.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.22.1...pontive-v1.23.0) (2026-12-03)
+
+
+### Features
+
+* **cli:** init in a Python or Go project provisions the instance and writes only .env.local ([3096ac2](https://github.com/revotech-group/pontkit/commit/3096ac23ea7a1bb1e571b6f294a7f1d7ea3f2280))
+* the TypeScript SDK packages are @pontive/server, @pontive/nextjs, @pontive/react and @pontive/vue ([730a257](https://github.com/revotech-group/pontkit/commit/730a257f92ec46baf22364b1109eec2f652c7183))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.22.1 to ^1.23.0
+
 ## [1.22.1](https://github.com/revotech-group/pontkit/compare/pontive-v1.22.0...pontive-v1.22.1) (2026-12-03)
 
 

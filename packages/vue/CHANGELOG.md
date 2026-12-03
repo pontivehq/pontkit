@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.23.0](https://github.com/revotech-group/pontkit/compare/vue-v1.22.1...vue-v1.23.0) (2026-12-03)
+
+
+### Features
+
+* the TypeScript SDK packages are @pontive/server, @pontive/nextjs, @pontive/react and @pontive/vue ([730a257](https://github.com/revotech-group/pontkit/commit/730a257f92ec46baf22364b1109eec2f652c7183))
+
+
+### Bug Fixes
+
+* **types:** declarations resolve under moduleResolution node16 and nodenext, from ES modules and CommonJS ([3e6e636](https://github.com/revotech-group/pontkit/commit/3e6e636284b3a0001943b35078c8a098bb17342e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.22.1 to ^1.23.0
+
 ## [1.22.1](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.22.0...pontkit-vue-v1.22.1) (2026-12-03)
 
 
