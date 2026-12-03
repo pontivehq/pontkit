@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.20.1](https://github.com/revotech-group/pontkit/compare/pontive-v1.20.0...pontive-v1.20.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **cli:** pontive init connects coding agents to the one global MCP server, https://mcp.pontive.com/mcp ([ea39e06](https://github.com/revotech-group/pontkit/commit/ea39e06e34710f4c32412d6c329ccc9f591f077a))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-server bumped from ^1.20.0 to ^1.20.1
+
 ## [1.20.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.19.0...pontive-v1.20.0) (2026-12-02)
 
 
