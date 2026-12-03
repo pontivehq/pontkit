@@ -92,7 +92,7 @@ Import options (fixed on a run once its first batch is applied):
   --allow-weak-passwords        Imported passwords that break the policy are not forced to change
   --identity-connection <type>=app_…:<slug>   Import external identities of that type (repeatable)
   --totp-app app_…              Store TOTP secrets under this app's issuer (repeatable)
-  --no-events                   No pontive.user.created per imported user
+  --no-events                   No user.created per imported user
   --role-map a=b,c=d            Organization and root roles; a member holding an unmapped
                                 role is left out of the organization, a user holding an
                                 unmapped root role is imported without root roles, and

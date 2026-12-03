@@ -145,7 +145,7 @@ file to start a new run.
 | `--allow-weak-passwords` | An imported password that breaks the password policy is not forced to change at first sign-in. |
 | `--identity-connection google=app_…:google` | Import external identities of that type into that app's connection. Repeatable. Without one for a type, those identities are left out (counted in the report) and the users re-link by email at their first sign-in. |
 | `--totp-app app_…` | Store imported TOTP secrets under that app's issuer. Repeatable. Without one, TOTP secrets are left out and the users enroll again. |
-| `--no-events` | No `pontive.user.created` per imported user. |
+| `--no-events` | No `user.created` per imported user. |
 | `--role-map org:admin=owner,org:member=member` | Organization roles and root roles (`root_roles`, Cognito's groups). With a map, a member holding a role it does not name is left out of the organization, and a user holding a root role it does not name is imported without root roles, both reported (`role_not_mapped`); without one, roles are sent as exported. A new organization needs an `owner`; the root's owner is never imported (`owner_requires_transfer`). |
 | `--name <name>` | The run's name. |
 | `--delete-after` | With `--apply`: delete the file and its state once applied. |
