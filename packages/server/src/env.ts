@@ -12,6 +12,7 @@ import type { ServerAuthConfig } from "./config";
  * | `PONTIVE_SESSION_SECRET` | 32+ random characters, generated locally           |
  * | `PONTIVE_SECRET_KEY`     | the instance's secret key (management calls; not read here) |
  * | `PONTIVE_INSTANCE_ID`    | the instance's id (not secret; not read here)      |
+ * | `PONTIVE_MANAGEMENT_URL` | overrides the management API's base (`Pontive`)    |
  *
  * And for keyless mode (§6.2): `PONTIVE_KEYLESS` (`0` turns it off),
  * `PONTIVE_API_URL` (where the provisioning routes live, default
@@ -25,6 +26,7 @@ export const PONTIVE_ENV = {
   sessionSecret: "PONTIVE_SESSION_SECRET",
   secretKey: "PONTIVE_SECRET_KEY",
   instanceId: "PONTIVE_INSTANCE_ID",
+  managementUrl: "PONTIVE_MANAGEMENT_URL",
   apiUrl: "PONTIVE_API_URL",
   region: "PONTIVE_REGION",
   keyless: "PONTIVE_KEYLESS",

@@ -13,6 +13,7 @@ npm install @pontive/server
 | `@pontive/server` | Apps: sign-in routes, the session and safe token refresh. See [server sessions](https://www.pontive.com/docs/sdk/server-sessions). |
 | `@pontive/server/resource-server` | APIs and MCP servers that accept Pontive access tokens. |
 | `@pontive/server/authorization` | Permission checks and listings for a verified principal, delegated or not. |
+| `@pontive/server/management` | The management API client, `new Pontive({ secretKey })` (also exported from `@pontive/server`). |
 | `@pontive/server/resource-server/express` | Its Express (and Node `http`) adapter. |
 | `@pontive/server/resource-server/mcp` | Its MCP TypeScript SDK adapter. Needs `@modelcontextprotocol/sdk`. |
 
@@ -124,6 +125,47 @@ also held to the token's granted scopes. A refused request throws
 refusals); a denial resolves `false`. A token is never put in a URL: every
 call is a `POST`, and a delegated principal is the subject
 `{ "type": "token", "id": <token> }` in the body.
+
+## Manage your instance
+
+```ts
+import { Pontive, NotFoundError } from "@pontive/server/management";
+
+const pontive = new Pontive(); // PONTIVE_SECRET_KEY from the environment
+
+const user = await pontive.users.create({ email: "ada@example.com", name: "Ada Lovelace" });
+const org = await pontive.organizations.create({ name: "Analytical Engines", owners: [user.id!] });
+
+for await (const u of pontive.users.list({ search: "ada" })) console.log(u.id, u.email); // across pages
+const page = await pontive.users.list({ limit: 50 }); // or one page: page.data, page.hasNextPage(), page.nextPage()
+```
+
+- **Credentials.** `secretKey` (the instance's `pontive_sk_…` key, which names
+  its instance and region), `token` (a string or a function), or `clientId` and
+  `clientSecret` with `issuer` (a service account's, exchanged and cached). The
+  region picks `https://api.{region}.pontive.com` and the `authz.` and `ingest.`
+  hosts beside it; `managementUrl` overrides it. The constructor refuses a
+  secret in a browser.
+- **Shape.** Namespaces and methods follow the API's namespaces and operation
+  ids: `pontive.users.listSessions`, `pontive.billing.invoices.getPdf`,
+  `pontive.authn.passwordPolicy.update`. Bodies, parameters and results are the
+  API's own JSON, typed (`import type { User } from "@pontive/server/management"`).
+- **Retries.** A 429, a 5xx or a network failure is retried twice with backoff,
+  honouring `Retry-After`, when the call is safe to repeat: any method but
+  `POST`, or a `POST` that takes an idempotency key, which the client sets for
+  you (`{ idempotencyKey }` in the options to choose it).
+- **Errors.** A refusal throws `PontiveAPIError`, a subclass per status
+  (`NotFoundError`, `ConflictError`, `RateLimitError`, …), with `code`,
+  `details` and `requestId`. No answer at all is `PontiveConnectionError`.
+- **Headers.** `await call.withResponse()` gives `{ data, response }`, for a
+  header such as the `ETag` an `if_match` update needs.
+- **Billing** operations take and return open objects until the API documents
+  their shapes.
+- Not in this client: the platform API (`api.pontive.com`: workspaces,
+  projects, instances).
+
+The client is generated from the management API's OpenAPI documents;
+`src/management/generated` is not edited by hand.
 
 ## Using Pontive with a coding agent
 

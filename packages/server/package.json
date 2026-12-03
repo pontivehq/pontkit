@@ -2,7 +2,7 @@
   "name": "@pontive/server",
   "version": "1.23.1",
   "license": "MIT",
-  "description": "The Pontive SDK for TypeScript servers: sessions for apps (sign-in, a sealed session cookie, safe token refresh) and resource-server middleware for APIs and MCP servers, on Web Request/Response.",
+  "description": "The Pontive SDK for TypeScript servers: the management API client, sessions for apps (sign-in, a sealed session cookie, safe token refresh) and resource-server middleware for APIs and MCP servers, on Web Request/Response.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -46,6 +46,16 @@
       "require": {
         "types": "./dist/authorization.d.cts",
         "default": "./dist/authorization.cjs"
+      }
+    },
+    "./management": {
+      "import": {
+        "types": "./dist/management/index.d.ts",
+        "default": "./dist/management.js"
+      },
+      "require": {
+        "types": "./dist/management/index.d.cts",
+        "default": "./dist/management.cjs"
       }
     },
     "./resource-server/express": {

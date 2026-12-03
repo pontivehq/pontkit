@@ -18,6 +18,8 @@ import { requireBearer } from "@pontive/server/resource-server/express";
 import { principalOf } from "@pontive/server/resource-server/mcp";
 import { createAuthorizationClient } from "@pontive/server/authorization";
 import { envVarsFor } from "@pontive/server/keyless";
+import { Pontive as RootPontive } from "@pontive/server";
+import { Pontive, type User } from "@pontive/server/management";
 import { Provider as NextProvider } from "@pontive/nextjs";
 import { pontiveAuth, type PontiveAuth } from "@pontive/nextjs/server";
 import {
@@ -94,7 +96,11 @@ export const typed: [
   NotAny<typeof isPontElement>,
   NotAny<typeof loadWebComponents>,
   NotAny<typeof viteAuthProxy>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+  NotAny<typeof Pontive>,
+  NotAny<typeof RootPontive>,
+  NotAny<User>,
+  NotAny<Awaited<ReturnType<Pontive["users"]["get"]>>>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 
 export const elements: [
   IsElement<PontProviderElement>,

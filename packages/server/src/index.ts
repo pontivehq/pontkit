@@ -7,6 +7,9 @@
  * Framework packages (such as `@pontive/nextjs/server`) wrap it; use it
  * directly in anything else that speaks Request and Response.
  *
+ * `Pontive` is the management API client (all of it is in
+ * `@pontive/server/management`).
+ *
  * Config falls back to the `PONTIVE_*` environment variables, and development
  * with no issuer runs in keyless mode (see `./keyless`, exported as
  * `@pontive/server/keyless` for the `pontive` CLI).
@@ -23,3 +26,4 @@ export {
   type Organization,
 } from "./organization";
 export type { ServerAuthConfig } from "./config";
+export { Pontive, PontiveAPIError, PontiveConnectionError, type PontiveOptions } from "./management";

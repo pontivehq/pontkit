@@ -1,0 +1,153 @@
+import { managementAudience, managementBase } from "../management-credential";
+import { processEnv, type Env } from "../env";
+import { Core, tokenSource, type Host } from "./core";
+import { PontiveNamespaces } from "./generated/namespaces";
+
+/**
+ * How a {@link Pontive} client authenticates and where it sends its calls.
+ * Every field is optional: one left out falls back to its environment
+ * variable, so `new Pontive()` works with `PONTIVE_SECRET_KEY` set.
+ */
+export interface PontiveOptions {
+  /** The instance's secret key, `pontive_sk_…`. Default: `PONTIVE_SECRET_KEY`. */
+  secretKey?: string;
+  /**
+   * A bearer token, or a function returning one, for a caller that manages
+   * its own: a management token, or a user's me token for `pontive.me`.
+   */
+  token?: string | (() => string | Promise<string>);
+  /** A service account's client id; with `clientSecret`, exchanged at `issuer` for a management token. */
+  clientId?: string;
+  /** A service account's client secret. */
+  clientSecret?: string;
+  /** The instance's issuer, where client credentials are exchanged. Default: `PONTIVE_ISSUER`. */
+  issuer?: string;
+  /**
+   * The instance's region (`us`, `eu`, `au`): it picks `api.{region}.pontive.com`
+   * and its `authz.` and `ingest.` hosts. Default: the region a secret key
+   * names, then `PONTIVE_REGION`, then the region in the issuer's host.
+   */
+  region?: string;
+  /** Overrides the management API's base, for a proxy or a non-production Pontive. Default: `PONTIVE_MANAGEMENT_URL`. */
+  managementUrl?: string;
+  /** Overrides the authorization host. Default: `managementUrl` with its `api.` label replaced by `authz.`. */
+  authzUrl?: string;
+  /** Overrides the usage ingestion host. Default: `managementUrl` with its `api.` label replaced by `ingest.`. */
+  ingestUrl?: string;
+  /** Sent as `X-Pontive-Instance-ID`; a secret key names its own instance and needs none. Default: `PONTIVE_INSTANCE_ID`. */
+  instanceId?: string;
+  /** How many times a failed call is retried: a 429, a 5xx or a network error, when it is safe to repeat. Default 2. */
+  maxRetries?: number;
+  /** Milliseconds each attempt may take. Default 60000. */
+  timeout?: number;
+  /** The `fetch` to send with. Default: the global one. */
+  fetch?: typeof fetch;
+  /** The environment to fall back to. Default: `process.env`. */
+  env?: Env;
+}
+
+/** The region a secret key names: `pontive_sk_live_us_…` → `us`. */
+export function secretKeyRegion(key: string): string | undefined {
+  return /^pontive_sk_(?:test|live)_([a-z0-9]+)_/.exec(key.trim())?.[1];
+}
+
+function issuerRegion(issuer: string | undefined): string | undefined {
+  if (!issuer) return undefined;
+  try {
+    return /(?:^|\.)auth\.([a-z0-9]+)\./i.exec(new URL(issuer).hostname)?.[1]?.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+/** `base` with its leading `api.` label replaced: the authz and ingest hosts beside the management API. */
+function sibling(base: string, label: string): string {
+  try {
+    const url = new URL(base);
+    if (!url.hostname.toLowerCase().startsWith("api.")) return base;
+    url.hostname = `${label}.${url.hostname.slice(4)}`;
+    return url.origin;
+  } catch {
+    return base;
+  }
+}
+
+const trim = (v: string | undefined): string | undefined => (v && v.trim() ? v.trim() : undefined);
+const trimSlash = (v: string): string => v.replace(/\/+$/, "");
+
+function inBrowser(): boolean {
+  const g = globalThis as { window?: unknown; document?: unknown };
+  return typeof g.window !== "undefined" && typeof g.document !== "undefined";
+}
+
+/**
+ * A client for Pontive's management API, and its authorization and usage
+ * ingestion hosts. Namespaces follow the API: `pontive.users`,
+ * `pontive.organizations`, `pontive.billing.invoices`, …; method names follow
+ * its operation ids.
+ *
+ * ```ts
+ * const pontive = new Pontive({ secretKey: process.env.PONTIVE_SECRET_KEY });
+ * const user = await pontive.users.get("usr_…");
+ * for await (const org of pontive.organizations.list()) console.log(org.name);
+ * ```
+ *
+ * Server-side only: a secret key or client secret never belongs in a browser,
+ * and the constructor refuses one there.
+ */
+export class Pontive extends PontiveNamespaces {
+  constructor(options: PontiveOptions = {}) {
+    const env = options.env ?? processEnv();
+    const secretKey = options.secretKey ?? trim(env.PONTIVE_SECRET_KEY);
+    const issuer = options.issuer ?? trim(env.PONTIVE_ISSUER);
+    const hasClientCredentials = !!(options.clientId && options.clientSecret);
+    if (!options.token && !secretKey && !hasClientCredentials) {
+      throw new Error("pontive: no credential: pass secretKey, token, or clientId and clientSecret, or set PONTIVE_SECRET_KEY");
+    }
+    if ((secretKey || options.clientSecret) && inBrowser()) {
+      throw new Error("pontive: a secret key or client secret must never reach a browser; call the management API from your server");
+    }
+    if (!options.token && !secretKey && !issuer) {
+      throw new Error("pontive: client credentials need the issuer to exchange them at: pass issuer or set PONTIVE_ISSUER");
+    }
+
+    let managementUrl = options.managementUrl ?? trim(env.PONTIVE_MANAGEMENT_URL);
+    if (!managementUrl) {
+      const region =
+        options.region ??
+        (secretKey && !options.token ? secretKeyRegion(secretKey) : undefined) ??
+        trim(env.PONTIVE_REGION) ??
+        issuerRegion(issuer);
+      if (!region) {
+        throw new Error("pontive: no region: pass region or managementUrl, or use a secret key, which names its region");
+      }
+      managementUrl = `https://api.${region}.pontive.com`;
+    }
+    const base = managementBase(managementUrl);
+    const hosts: Record<Host, string> = {
+      api: base,
+      authz: options.authzUrl ? trimSlash(options.authzUrl) : sibling(base, "authz"),
+      ingest: options.ingestUrl ? trimSlash(options.ingestUrl) : sibling(base, "ingest"),
+    };
+    const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+    const tokens = tokenSource({
+      token: options.token ?? secretKey,
+      clientId: options.clientId,
+      clientSecret: options.clientSecret,
+      issuer,
+      audience: managementAudience(base),
+      fetch: fetchImpl,
+    });
+    super(
+      new Core({
+        hosts,
+        token: tokens.token,
+        invalidate: tokens.invalidate,
+        instanceId: options.instanceId ?? trim(env.PONTIVE_INSTANCE_ID),
+        maxRetries: Math.max(options.maxRetries ?? 2, 0),
+        timeout: options.timeout ?? 60_000,
+        fetch: fetchImpl,
+      }),
+    );
+  }
+}

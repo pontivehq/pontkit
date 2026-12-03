@@ -14,6 +14,8 @@ export default defineConfig({
         index: resolve(__dirname, "src/index.ts"),
         "resource-server": resolve(__dirname, "src/resource-server.ts"),
         authorization: resolve(__dirname, "src/authorization.ts"),
+        // The management API client, generated from its OpenAPI documents.
+        management: resolve(__dirname, "src/management/index.ts"),
         // Keyless mode's provisioning client and files, for the pontive CLI.
         keyless: resolve(__dirname, "src/keyless.ts"),
         "resource-server-express": resolve(__dirname, "src/resource-server-express.ts"),

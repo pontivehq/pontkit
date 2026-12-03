@@ -1,0 +1,266 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  NotFoundError,
+  Pontive,
+  PontiveAPIError,
+  PontiveConnectionError,
+  RateLimitError,
+  UnprocessableEntityError,
+  secretKeyRegion,
+} from "./index";
+
+const KEY = "pontive_sk_test_eu_abcdefghijklmnopqrstuvwxyz012345";
+const API = "https://api.test.example";
+
+interface Seen {
+  method: string;
+  url: URL;
+  headers: Headers;
+  body?: string;
+}
+
+function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
+  return new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", ...headers },
+  });
+}
+
+/** A fetch that records every call and answers with `handle`. */
+function fakeFetch(handle: (req: Seen, n: number) => Response | Promise<Response>) {
+  const calls: Seen[] = [];
+  const fn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const seen: Seen = {
+      method: init?.method ?? "GET",
+      url: new URL(String(input)),
+      headers: new Headers(init?.headers),
+      body: typeof init?.body === "string" || init?.body instanceof URLSearchParams ? String(init.body) : undefined,
+    };
+    calls.push(seen);
+    return handle(seen, calls.length);
+  }) as typeof fetch;
+  return { fn, calls };
+}
+
+function client(handle: (req: Seen, n: number) => Response | Promise<Response>, extra: object = {}) {
+  const f = fakeFetch(handle);
+  const pontive = new Pontive({ secretKey: KEY, managementUrl: `${API}/v1`, fetch: f.fn, env: {}, ...extra });
+  return { pontive, calls: f.calls };
+}
+
+describe("configuration", () => {
+  it("takes the region from the secret key, and the authz and ingest hosts beside it", async () => {
+    const f = fakeFetch(() => json(200, {}));
+    const pontive = new Pontive({ secretKey: KEY, fetch: f.fn, env: {} });
+    await pontive.users.get("usr_1");
+    await pontive.authz.evaluateAccess({});
+    await pontive.billing.usage.createEvents({ events: [] });
+    expect(f.calls.map((c) => c.url.origin + c.url.pathname)).toEqual([
+      "https://api.eu.pontive.com/v1/users/usr_1",
+      "https://authz.eu.pontive.com/access/v1/evaluation",
+      "https://ingest.eu.pontive.com/v1/usage/events",
+    ]);
+    expect(secretKeyRegion("pontive_sk_live_au_x")).toBe("au");
+    expect(secretKeyRegion("sk_live_x")).toBeUndefined();
+  });
+
+  it("falls back to the environment", async () => {
+    const f = fakeFetch(() => json(200, {}));
+    const pontive = new Pontive({
+      fetch: f.fn,
+      env: { PONTIVE_SECRET_KEY: "pontive_sk_live_au_k", PONTIVE_INSTANCE_ID: "inst_1" },
+    });
+    await pontive.users.get("usr_1");
+    expect(f.calls[0].url.origin).toBe("https://api.au.pontive.com");
+    expect(f.calls[0].headers.get("authorization")).toBe("Bearer pontive_sk_live_au_k");
+    expect(f.calls[0].headers.get("x-pontive-instance-id")).toBe("inst_1");
+  });
+
+  it("refuses a missing credential or region", () => {
+    expect(() => new Pontive({ env: {} })).toThrow(/no credential/);
+    expect(() => new Pontive({ token: "t", env: {} })).toThrow(/no region/);
+    expect(() => new Pontive({ clientId: "svc", clientSecret: "s", region: "us", env: {} })).toThrow(/issuer/);
+    expect(() => new Pontive({ token: "t", issuer: "https://acme.auth.us.pontive.app", env: {} })).not.toThrow();
+  });
+
+  it("refuses a secret key in a browser", () => {
+    const g = globalThis as { window?: unknown; document?: unknown };
+    g.window = {};
+    g.document = {};
+    try {
+      expect(() => new Pontive({ secretKey: KEY, env: {} })).toThrow(/browser/);
+    } finally {
+      delete g.window;
+      delete g.document;
+    }
+  });
+});
+
+describe("requests", () => {
+  it("sends the key, escapes path values and decodes the body", async () => {
+    const { pontive, calls } = client(() => json(200, { id: "usr_1", email: "a@example.com" }));
+    const user = await pontive.users.get("a/b c");
+    expect(user.email).toBe("a@example.com");
+    expect(calls[0].url.pathname).toBe("/v1/users/a%2Fb%20c");
+    expect(calls[0].headers.get("authorization")).toBe(`Bearer ${KEY}`);
+    expect(calls[0].headers.get("user-agent")).toMatch(/^pontive-typescript\//);
+    expect(calls[0].headers.get("x-idempotency-key")).toBeNull();
+  });
+
+  it("encodes query arrays, booleans and header parameters", async () => {
+    const { pontive, calls } = client(() => json(200, { data: [], pagination: { page: 1, total_pages: 1 } }));
+    await pontive.organizations.listMembers("org_1", { roles: ["admin", "member"], limit: 5 });
+    expect(calls[0].url.search).toBe("?roles=admin&roles=member&limit=5");
+    await pontive.users.list({ exclude_any_organization: false });
+    expect(calls[1].url.search).toBe("?exclude_any_organization=false");
+    await pontive.authn.passwordPolicy.update({ min_length: 12 }, { if_match: '"v3"' });
+    expect(calls[2].method).toBe("PATCH");
+    expect(calls[2].headers.get("if-match")).toBe('"v3"');
+    expect(calls[2].body).toBe('{"min_length":12}');
+    expect(calls[2].url.search).toBe("");
+  });
+
+  it("retries a 503 with the same idempotency key, honouring Retry-After", async () => {
+    const { pontive, calls } = client((_, n) =>
+      n < 3 ? json(503, { error: { code: "service_unavailable" } }, { "retry-after": "0" }) : json(201, { id: "cust_1" }),
+    );
+    const customer = await pontive.billing.customers.create({ name: "Acme" });
+    expect(customer.id).toBe("cust_1");
+    expect(calls).toHaveLength(3);
+    const key = calls[0].headers.get("x-idempotency-key");
+    expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(calls.map((c) => c.headers.get("x-idempotency-key"))).toEqual([key, key, key]);
+
+    await pontive.billing.customers.create({}, { idempotencyKey: "mine" });
+    expect(calls[3].headers.get("x-idempotency-key")).toBe("mine");
+  });
+
+  it("retries a POST without a key only on a 429", async () => {
+    let status = 500;
+    const { pontive, calls } = client(() => json(status, { error: { code: "x" } }, { "retry-after": "0" }));
+    await expect(pontive.users.unlock("usr_1")).rejects.toBeInstanceOf(PontiveAPIError);
+    expect(calls).toHaveLength(1);
+    status = 429;
+    await expect(pontive.users.unlock("usr_1")).rejects.toBeInstanceOf(RateLimitError);
+    expect(calls).toHaveLength(4);
+    status = 503;
+    await expect(pontive.users.get("usr_1", { maxRetries: 0 })).rejects.toMatchObject({ status: 503 });
+    expect(calls).toHaveLength(5);
+  });
+
+  it("raises the API's error envelope as a typed error", async () => {
+    const { pontive } = client(() =>
+      json(
+        422,
+        {
+          error: {
+            object: "error",
+            type: "validation_error",
+            code: "invalid_email",
+            message: "not an email",
+            param: "email",
+            details: [{ field: "email", code: "invalid_email" }],
+          },
+        },
+        { "x-request-id": "req_42" },
+      ),
+    );
+    const err = await pontive.users.create({ email: "nope" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnprocessableEntityError);
+    expect(err).toMatchObject({ status: 422, code: "invalid_email", type: "validation_error", param: "email", requestId: "req_42" });
+    expect((err as PontiveAPIError).details).toHaveLength(1);
+    expect((err as Error).message).toContain("invalid_email");
+
+    const nf = client(() => json(404, { error: { code: "not_found" } }));
+    await expect(nf.pontive.users.get("usr_x")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("raises a network failure as a connection error", async () => {
+    const { pontive } = client(() => {
+      throw new TypeError("fetch failed");
+    });
+    await expect(pontive.users.get("usr_1", { maxRetries: 0 })).rejects.toBeInstanceOf(PontiveConnectionError);
+  });
+
+  it("exposes the response, for an ETag, and returns files as bytes", async () => {
+    const { pontive } = client((req) =>
+      req.url.pathname.endsWith("/pdf")
+        ? new Response(new TextEncoder().encode("%PDF-1.7"), { headers: { "content-type": "application/pdf" } })
+        : json(200, { min_length: 10 }, { etag: '"v7"' }),
+    );
+    const { data, response } = await pontive.authn.passwordPolicy.get().withResponse();
+    expect(data.min_length).toBe(10);
+    expect(response.headers.get("etag")).toBe('"v7"');
+    const pdf = await pontive.billing.invoices.getPdf("in_1");
+    expect(new TextDecoder().decode(pdf)).toBe("%PDF-1.7");
+  });
+
+  it("answers void for no content", async () => {
+    const { pontive } = client(() => new Response(null, { status: 204 }));
+    await expect(pontive.users.delete("usr_1")).resolves.toBeUndefined();
+  });
+});
+
+describe("paging", () => {
+  it("walks pages with for await, and awaits to the first page", async () => {
+    const { pontive, calls } = client((req) => {
+      const page = req.url.searchParams.get("page");
+      return page === "2"
+        ? json(200, { data: [{ id: "usr_3" }], pagination: { page: 2, total_pages: 2 } })
+        : json(200, { data: [{ id: "usr_1" }, { id: "usr_2" }], pagination: { page: 1, total_pages: 2 } });
+    });
+    const ids: string[] = [];
+    for await (const user of pontive.users.list({ limit: 2 })) ids.push(user.id!);
+    expect(ids).toEqual(["usr_1", "usr_2", "usr_3"]);
+    expect(calls.map((c) => c.url.search)).toEqual(["?limit=2", "?limit=2&page=2"]);
+
+    const first = await pontive.users.list();
+    expect(first.data.map((u) => u.id)).toEqual(["usr_1", "usr_2"]);
+    expect(first.hasNextPage()).toBe(true);
+    const second = await first.nextPage();
+    expect(second.hasNextPage()).toBe(false);
+  });
+
+  it("walks cursors", async () => {
+    const { pontive, calls } = client((req) =>
+      req.url.searchParams.get("after") === "c1"
+        ? json(200, { data: [{ id: "b" }], next_cursor: "" })
+        : json(200, { data: [{ id: "a" }], next_cursor: "c1" }),
+    );
+    const ids: unknown[] = [];
+    for await (const entry of pontive.logs.listAuditLogs({ action: ["user.*"] })) ids.push(entry.id);
+    expect(ids).toEqual(["a", "b"]);
+    expect(calls[1].url.search).toBe("?action=user.*&after=c1");
+  });
+});
+
+describe("client credentials", () => {
+  it("exchanges them for the management audience and exchanges again after a 401", async () => {
+    const issuer = "https://acme.auth.us.pontive.app";
+    let issued = 0;
+    const forms: URLSearchParams[] = [];
+    let apiCalls = 0;
+    const f = fakeFetch(async (req) => {
+      if (req.url.pathname === "/.well-known/openid-configuration") {
+        return json(200, { issuer, token_endpoint: `${issuer}/oauth2/token`, jwks_uri: `${issuer}/jwks`, authorization_endpoint: `${issuer}/a` });
+      }
+      if (req.url.pathname === "/oauth2/token") {
+        forms.push(new URLSearchParams(req.body));
+        issued++;
+        return json(200, { access_token: `tok${issued}`, token_type: "Bearer", expires_in: 3600 });
+      }
+      apiCalls++;
+      if (req.headers.get("authorization") === "Bearer tok1" && apiCalls > 1) return json(401, { error: { code: "invalid_token" } });
+      return json(200, { id: "usr_1" });
+    });
+    const pontive = new Pontive({ clientId: "svc_1", clientSecret: "s", issuer, fetch: f.fn, env: {} });
+    await pontive.users.get("usr_1");
+    await pontive.users.get("usr_1");
+    expect(issued).toBe(2);
+    expect(forms[0].get("grant_type")).toBe("client_credentials");
+    expect(forms[0].get("resource")).toBe("https://api.us.pontive.com");
+    const auths = f.calls.filter((c) => c.url.hostname === "api.us.pontive.com").map((c) => c.headers.get("authorization"));
+    expect(auths).toEqual(["Bearer tok1", "Bearer tok1", "Bearer tok2"]);
+  });
+});
