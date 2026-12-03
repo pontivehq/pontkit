@@ -1,0 +1,151 @@
+# The management API client
+
+`Pontive`, from `@pontive/server` (or `@pontive/server/management`), calls
+Pontive's management API from your server: users, organizations, roles, apps,
+service accounts, agents, webhooks, audit logs, billing and the rest of an
+instance, plus the authorization (`authz.{region}`) and usage ingestion
+(`ingest.{region}`) hosts. It has one method per API operation, generated from
+the API's OpenAPI documents, so it covers every route the
+[API reference](/docs/api-reference) lists.
+
+```ts
+import { Pontive } from "@pontive/server";
+
+const pontive = new Pontive(); // PONTIVE_SECRET_KEY from the environment
+
+const user = await pontive.users.create({ email: "ada@example.com", name: "Ada Lovelace" });
+const org = await pontive.organizations.create({ name: "Analytical Engines", owners: [user.id!] });
+```
+
+Server-side only: the constructor refuses a secret key or client secret in a
+browser.
+
+## Credentials
+
+| Pass | For |
+| --- | --- |
+| `secretKey` (or `PONTIVE_SECRET_KEY`) | Your backend. The instance's `pontive_sk_…` key names its instance and its region, so nothing else is needed. |
+| `clientId`, `clientSecret`, `issuer` | A service account. The client exchanges its credentials at the issuer for a management token (`client_credentials`, the management API's audience) and reuses it until a minute before it expires; a token the API refuses is exchanged again once. |
+| `token` | A token you manage: a string, or a function returning one (sync or async). A user's me token for `pontive.me`, with `issuer`. |
+
+Every option falls back to its environment variable: `PONTIVE_SECRET_KEY`,
+`PONTIVE_ISSUER`, `PONTIVE_INSTANCE_ID`, `PONTIVE_MANAGEMENT_URL` and
+`PONTIVE_REGION`.
+
+## Hosts
+
+The region (from the secret key, `region`, `PONTIVE_REGION` or the issuer's
+host) picks `https://api.{region}.pontive.com`, and the `authz.` and `ingest.`
+hosts beside it. `pontive.me` (the signed-in user's own routes) goes to the
+issuer's auth domain. Override any of them for a proxy:
+
+```ts
+new Pontive({
+  secretKey,
+  managementUrl: "https://pontive-proxy.internal", // the authz. and ingest. hosts follow its api. label
+  authzUrl: "https://pdp.internal",
+});
+```
+
+The platform API (`api.pontive.com`: workspaces, projects, instances) is not in
+this client.
+
+## Namespaces and methods
+
+Namespaces follow the API: `pontive.users`, `pontive.organizations`,
+`pontive.apps`, `pontive.serviceAccounts`, `pontive.agents`,
+`pontive.authn.passwordPolicy`, `pontive.authz.roles`,
+`pontive.billing.invoices`, `pontive.webhooks`, `pontive.logs`, `pontive.me`, and
+so on. Method names are the operation ids with the namespace's noun dropped:
+`ListUsers` is `pontive.users.list`, `ListUserSessions` is
+`pontive.users.listSessions`, `GetInvoicePdf` is
+`pontive.billing.invoices.getPdf`. Path values come first, then the body, then
+the query and header parameters as one object, then the options:
+
+```ts
+await pontive.users.get("usr_…");                                  // an id, or a username
+await pontive.users.update("usr_…", { name: "Ada" });
+await pontive.organizations.listMembers("org_…", { roles: ["admin"] });
+await pontive.authn.passwordPolicy.update({ min_length: 12 }, { if_match: etag });
+```
+
+Bodies, parameters and results are the API's own JSON, in `snake_case`, typed:
+
+```ts
+import type { User, Organization } from "@pontive/server/management";
+```
+
+Billing's operations take and return open objects (`Record<string, unknown>`):
+the API does not document their shapes yet.
+
+## Lists
+
+A list method's result is awaited for one page, or iterated with `for await`
+for every item, the next pages fetched as it goes:
+
+```ts
+for await (const user of pontive.users.list({ search: "ada" })) {
+  console.log(user.id, user.email);
+}
+
+const page = await pontive.users.list({ limit: 50 });
+page.data;          // this page's users
+page.body;          // the response, with its pagination
+page.hasNextPage();
+await page.nextPage();
+```
+
+Lists that page by number (`page`, `limit`) and the streams that page by cursor
+(audit and request logs, webhook events, billing events) work the same way.
+
+## Retries and idempotency
+
+A call is retried twice, with backoff from half a second and honouring
+`Retry-After`, after a `429`, a `408`, a `5xx` or a network failure, when it is
+safe to repeat: any method but `POST`, or a `POST` that takes an
+`X-Idempotency-Key`. For those the client sends a random key, the same on each
+retry, so a create is never done twice; pass your own to make a call safe to
+repeat across processes. A `429` is retried whatever the method, since the API
+did not run it.
+
+```ts
+await pontive.billing.customers.create({ name: "Acme" }, { idempotencyKey: `customer-${accountId}` });
+await pontive.users.get(id, { maxRetries: 0, timeout: 5_000 });
+```
+
+`maxRetries` and `timeout` (milliseconds per attempt, default 60 seconds) are
+also constructor options; `signal` aborts a call.
+
+## Errors
+
+A refusal throws a `PontiveAPIError` with the API's error envelope: `status`,
+`code` (`seat_limit_reached`, `permission_denied`, …), `type`, `param`,
+`details` and `requestId` (quote it to support). Each status has a subclass:
+`BadRequestError`, `AuthenticationError`, `PermissionDeniedError`,
+`NotFoundError`, `ConflictError`, `PreconditionFailedError`,
+`UnprocessableEntityError`, `RateLimitError` and `InternalServerError`. A call
+that got no answer throws `PontiveConnectionError`.
+
+```ts
+import { ConflictError, NotFoundError } from "@pontive/server/management";
+
+try {
+  await pontive.organizations.createMember(org, { user_id, roles: ["admin"] });
+} catch (err) {
+  if (err instanceof ConflictError) return; // already a member
+  throw err;
+}
+```
+
+## Response headers
+
+`withResponse()` gives the body and the `Response`, for a header such as the
+`ETag` an update with `If-Match` needs:
+
+```ts
+const { data: policy, response } = await pontive.authn.passwordPolicy.get().withResponse();
+await pontive.authn.passwordPolicy.update(
+  { min_length: (policy.min_length ?? 8) + 2 },
+  { if_match: response.headers.get("etag")! },
+); // a PreconditionFailedError when the policy changed since it was read
+```
