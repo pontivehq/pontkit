@@ -42,7 +42,7 @@ function instanceBody(overrides: Record<string, unknown> = {}) {
     secret_key_id: "key_01test",
     claim_token: `pontive_ct_${generateSessionSecret()}`,
     expires_at: new Date(Date.now() + 7 * DAY).toISOString(),
-    limits_url: "https://docs.pontive.com/unclaimed-instances#limits",
+    limits_url: "https://www.pontive.com/docs/unclaimed-instances#limits",
     ...overrides,
   };
 }

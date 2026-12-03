@@ -36,7 +36,7 @@ export const ENV_FILE = ".env.local";
 /** What `.gitignore` must list. */
 export const GITIGNORE_ENTRIES = [".env.local", ".pontive/"] as const;
 /** The docs page on unclaimed instances. */
-export const UNCLAIMED_DOCS_URL = "https://docs.pontive.com/unclaimed-instances";
+export const UNCLAIMED_DOCS_URL = "https://www.pontive.com/docs/unclaimed-instances";
 
 // ---------------------------------------------------------------------------
 // The API (platform-management-api, spec 47 §5.1, §7.2)
