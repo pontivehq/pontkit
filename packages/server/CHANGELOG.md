@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.20.1](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.20.0...pontkit-server-v1.20.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **server:** the keyless notice links www.pontive.com/docs/unclaimed-instances ([0d2d458](https://github.com/revotech-group/pontkit/commit/0d2d4582159906e90b4a6100830abae6f40cafcd))
+
 ## [1.20.0](https://github.com/revotech-group/pontkit/compare/pontkit-server-v1.19.0...pontkit-server-v1.20.0) (2026-12-02)
 
 

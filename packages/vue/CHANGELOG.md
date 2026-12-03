@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.20.1](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.20.0...pontkit-vue-v1.20.1) (2026-12-03)
+
+
+### Miscellaneous Chores
+
+* **pontkit-vue:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.20.0 to ^1.20.1
+
 ## [1.20.0](https://github.com/revotech-group/pontkit/compare/pontkit-vue-v1.19.0...pontkit-vue-v1.20.0) (2026-12-02)
 
 
