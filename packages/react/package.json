@@ -1,6 +1,6 @@
 {
   "name": "@pontive/react",
-  "version": "1.22.1",
+  "version": "1.23.0",
   "license": "MIT",
   "description": "React components over the PontKit (pont-*) custom elements.",
   "type": "module",
@@ -37,7 +37,7 @@
   },
   "dependencies": {
     "@pontive/oidc-client": "^1.9.0",
-    "@pontive/pontkit-loader": "^1.22.1"
+    "@pontive/pontkit-loader": "^1.23.0"
   },
   "devDependencies": {
     "@pontive/pontkit-core": "1.89.0",
