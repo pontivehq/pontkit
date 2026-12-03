@@ -15,7 +15,7 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 
 | Command | Does |
 | --- | --- |
-| `pontive init` | Detects the framework, installs the pontkit package with your package manager, writes the auth route and middleware, and creates an unclaimed development instance. |
+| `pontive init` | Detects the framework, installs the matching @pontive package with your package manager, writes the auth route and middleware, and creates an unclaimed development instance. |
 | `pontive claim` | Mints a claim link, opens it in your browser, and waits up to 5 minutes for the claim. |
 | `pontive status` | The instance, its region, when it is deleted unless claimed (or that it is claimed), and which `PONTIVE_*` variables are set. Names only, never values. |
 | `pontive init --reset` | Creates a new unclaimed instance and points `.env.local` at it, after asking (or with `--yes`). |
@@ -31,12 +31,17 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 | Vite + React | `vite` and `react` | `@pontive/react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), `vite.pontive.ts` (the dev server's `/__pontive` proxy; it hands the browser the client id and no other variable) |
 | Express | `express` | `@pontive/server` | `pontive.ts`: `pontiveRoutes` and `pontiveSession` middleware |
 | Node | anything else | `@pontive/server` | `pontive.ts`: `handlePontive(req, res)` for `node:http` |
+| Python | `pyproject.toml`, `requirements.txt`, `setup.py`, `setup.cfg` or `Pipfile`, and no `package.json` | nothing | nothing; the next steps say `pip install pontive` (`uv add` or `poetry add` when it sees their lockfile) and to load `.env.local` |
+| Go | `go.mod`, and no `package.json` | nothing | nothing; the next steps say `go get github.com/pontivehq/pontive-go` and to load `.env.local` |
 
 JavaScript projects get `.js`/`.jsx` files, CommonJS ones `require`. The package
 manager is the one whose lockfile is there (npm, pnpm, yarn or bun). `init`
 never overwrites a file: one that exists is skipped and reported with what to
-add to it by hand. `--framework` overrides the detection; `--skip-install`
-leaves the install to you.
+add to it by hand. `--framework` overrides the detection (`--framework python`
+or `go` in a repository that also has a `package.json`); `--skip-install`
+leaves the install to you. A Python or Go project gets only the instance, its
+`.env.local` and `.pontive/`: the SDK is the language's to install, and neither
+SDK reads a file, so the app loads `.env.local` itself.
 
 Then the instance. Signed out (`pontive login` is not available yet, so always
 for now), `init` calls `POST https://api.pontive.com/v1/unclaimed-instances`
@@ -54,7 +59,7 @@ and writes:
 The secrets come back encrypted to a P-256 key the CLI generates for the call
 and keeps only in memory, so they never travel in a response body anything in
 between could keep. The files are written by `@pontive/server/keyless`,
-the same code pontkit's dev server uses in keyless mode, under the same lock
+the same code @pontive/server uses in keyless mode, under the same lock
 (`.pontive/keyless.lock`), so the two never create two instances. An instance already in `.pontive/keyless.json`, or already
 configured in `.env.local`, is used rather than replaced.
 

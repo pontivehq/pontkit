@@ -2,9 +2,9 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { CliError } from "../errors";
 
-export const FRAMEWORKS = ["nextjs", "vite-react", "express", "node"] as const;
+export const FRAMEWORKS = ["nextjs", "vite-react", "express", "node", "python", "go"] as const;
 export type Framework = (typeof FRAMEWORKS)[number];
-export type PackageManager = "npm" | "pnpm" | "yarn" | "bun";
+export type PackageManager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "uv" | "poetry" | "go";
 
 export interface PackageJson {
   name?: string;
@@ -91,10 +91,65 @@ function nextMajor(cwd: string, pkg: PackageJson): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
+/** The files that make a directory a Python project. */
+const PYTHON_FILES = ["pyproject.toml", "requirements.txt", "setup.py", "setup.cfg", "Pipfile"];
+
+function readText(path: string): string | undefined {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** Python or Go, from the project's own files, when there is no package.json to go by. */
+function detectLanguage(cwd: string): "python" | "go" | undefined {
+  if (existsSync(join(cwd, "go.mod"))) return "go";
+  if (PYTHON_FILES.some((f) => existsSync(join(cwd, f)))) return "python";
+
+  return undefined;
+}
+
+/**
+ * A Python or Go project, which init gives an instance and nothing else: the
+ * SDK is pip's or Go's to install, and the app loads .env.local itself. The
+ * name comes from pyproject.toml or go.mod, for the instance's name.
+ */
+function serverProject(cwd: string, language: "python" | "go"): Project {
+  let name: string | undefined;
+  let packageManager: PackageManager;
+  if (language === "go") {
+    const module = /^\s*module\s+(\S+)/m.exec(readText(join(cwd, "go.mod")) ?? "")?.[1];
+    // github.com/acme/notes/v2 is the notes module.
+    name = module?.split("/").filter((part) => !/^v\d+$/.test(part)).pop();
+    packageManager = "go";
+  } else {
+    name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(readText(join(cwd, "pyproject.toml")) ?? "")?.[1];
+    packageManager = existsSync(join(cwd, "uv.lock")) ? "uv" : existsSync(join(cwd, "poetry.lock")) ? "poetry" : "pip";
+  }
+
+  return {
+    cwd,
+    framework: language,
+    packageManager,
+    packageJson: name ? { name } : {},
+    typescript: false,
+    esm: false,
+    srcDir: false,
+  };
+}
+
 export function detectProject(cwd: string, framework?: Framework): Project {
+  if (framework === "python" || framework === "go") return serverProject(cwd, framework);
+
   const pkg = readJson<PackageJson>(join(cwd, "package.json"));
   if (!pkg) {
-    throw new CliError("no_package_json", `No package.json in ${cwd}. Run pontive init in your app's directory, or create one with npm init.`);
+    const language = framework ? undefined : detectLanguage(cwd);
+    if (language) return serverProject(cwd, language);
+    throw new CliError(
+      "no_package_json",
+      `No package.json in ${cwd}, and no pyproject.toml, requirements.txt or go.mod. Run pontive init in your app's directory, or pass --framework.`,
+    );
   }
 
   const fw = framework ?? detectFramework(pkg);
@@ -116,7 +171,15 @@ export function detectProject(cwd: string, framework?: Framework): Project {
 }
 
 export function installCommand(pm: PackageManager, packages: string[]): [string, string[]] {
-  return pm === "npm" ? ["npm", ["install", ...packages]] : [pm, ["add", ...packages]];
+  switch (pm) {
+    case "npm":
+    case "pip":
+      return [pm, ["install", ...packages]];
+    case "go":
+      return ["go", ["get", ...packages]];
+    default:
+      return [pm, ["add", ...packages]];
+  }
 }
 
 export function isInstalled(project: Project, name: string): boolean {

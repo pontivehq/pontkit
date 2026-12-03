@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AppType } from "../api";
-import type { Project } from "./detect";
+import { installCommand, type Project } from "./detect";
 
 /**
  * What `pontive init` writes for each framework, following pontkit's own docs
@@ -257,6 +257,35 @@ function node(project: Project, express: boolean): ScaffoldPlan {
   };
 }
 
+/**
+ * Python and Go: the Pontive SDK for the language, which init leaves to pip or
+ * Go to install, and no files. The instance is a confidential web app on the
+ * server's loopback callback, as for Node; its variables go to .env.local,
+ * which the app loads itself (neither SDK reads a file).
+ */
+function serverLanguage(project: Project, language: "python" | "go"): ScaffoldPlan {
+  const sdk = language === "python" ? "pontive" : "github.com/pontivehq/pontive-go";
+  const [command, args] = installCommand(project.packageManager, [sdk]);
+
+  return {
+    packages: [],
+    appType: "web",
+    files: [],
+    nextSteps:
+      language === "python"
+        ? [
+            `Install the SDK: ${command} ${args.join(" ")}`,
+            'Load .env.local before the SDK is configured, e.g. with python-dotenv: load_dotenv(".env.local").',
+            "Sign-in, sessions and API protection: https://www.pontive.com/docs/python",
+          ]
+        : [
+            `Add the SDK: ${command} ${args.join(" ")}`,
+            "Load .env.local into the environment before the server starts, e.g. set -a; . ./.env.local; set +a.",
+            "Sign-in, sessions and API protection: https://www.pontive.com/docs/go",
+          ],
+  };
+}
+
 export function scaffoldPlan(project: Project): ScaffoldPlan {
   switch (project.framework) {
     case "nextjs":
@@ -267,6 +296,9 @@ export function scaffoldPlan(project: Project): ScaffoldPlan {
       return node(project, true);
     case "node":
       return node(project, false);
+    case "python":
+    case "go":
+      return serverLanguage(project, project.framework);
   }
 }
 

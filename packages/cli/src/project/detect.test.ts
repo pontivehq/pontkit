@@ -27,13 +27,40 @@ describe("project detection", () => {
     expect(detectProject(tempProject({ "package.json": { packageManager: "pnpm@9.0.0" } })).packageManager).toBe("pnpm");
   });
 
-  it("refuses a directory with no package.json", () => {
+  it("refuses a directory with no package.json, pyproject.toml, requirements.txt or go.mod", () => {
     expect(() => detectProject(tempProject())).toThrow(/No package.json/);
+    expect(() => detectProject(tempProject({ "requirements.txt": "" }), "express")).toThrow(/No package.json/);
+  });
+
+  it("detects a Python project, its installer and its name", () => {
+    expect(detectProject(tempProject({ "pyproject.toml": '[project]\nname = "notes-api"\n' }))).toMatchObject({
+      framework: "python",
+      packageManager: "pip",
+      packageJson: { name: "notes-api" },
+    });
+    expect(detectProject(tempProject({ "pyproject.toml": "", "uv.lock": "" })).packageManager).toBe("uv");
+    expect(detectProject(tempProject({ "pyproject.toml": "", "poetry.lock": "" })).packageManager).toBe("poetry");
+    expect(detectProject(tempProject({ "requirements.txt": "flask\n" })).framework).toBe("python");
+  });
+
+  it("detects a Go module and names it after the module path", () => {
+    const project = detectProject(tempProject({ "go.mod": "module github.com/acme/notes-api/v2\n\ngo 1.24\n" }));
+    expect(project).toMatchObject({ framework: "go", packageManager: "go" });
+    expect(projectName(project)).toBe("Notes Api");
+  });
+
+  it("takes --framework python or go over a package.json", () => {
+    const dir = tempProject({ "package.json": { name: "tooling" }, "go.mod": "module example.com/svc\n" });
+    expect(detectProject(dir).framework).toBe("node");
+    expect(detectProject(dir, "go")).toMatchObject({ framework: "go", packageJson: { name: "svc" } });
   });
 
   it("installs with the package manager's own verb", () => {
     expect(installCommand("npm", ["a"])).toEqual(["npm", ["install", "a"]]);
     expect(installCommand("pnpm", ["a"])).toEqual(["pnpm", ["add", "a"]]);
+    expect(installCommand("pip", ["a"])).toEqual(["pip", ["install", "a"]]);
+    expect(installCommand("uv", ["a"])).toEqual(["uv", ["add", "a"]]);
+    expect(installCommand("go", ["a"])).toEqual(["go", ["get", "a"]]);
   });
 
   it("names the project after the package, as a standard name", () => {

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readEnvLocal, readKeyless } from "../project/files";
@@ -14,7 +14,7 @@ function api() {
 }
 
 describe("pontive init, signed out", () => {
-  it("installs pontkit, scaffolds, provisions with an encryption key and writes the local files", async () => {
+  it("installs the @pontive package, scaffolds, provisions with an encryption key and writes the local files", async () => {
     const dir = tempProject(NEXT);
     const { fetch, calls } = api();
     const execs: string[][] = [];
@@ -80,6 +80,32 @@ describe("pontive init, signed out", () => {
     const env = (await readEnvLocal(dir));
     expect(env.has("PONTIVE_CLIENT_SECRET")).toBe(false);
     expect(env.has("PONTIVE_SESSION_SECRET")).toBe(false);
+  });
+
+  it.each([
+    ["Python", { "pyproject.toml": '[project]\nname = "notes-api"\n', "uv.lock": "" }, "python", "uv add pontive"],
+    ["Go", { "go.mod": "module github.com/acme/notes-api\n" }, "go", "go get github.com/pontivehq/pontive-go"],
+  ])("gives a %s project the instance and .env.local, and installs and writes nothing else", async (_, files, framework, step) => {
+    const dir = tempProject(files);
+    const { fetch, calls } = api();
+    const execs: string[][] = [];
+    const { code, result } = await runCli(dir, ["init"], { fetch, exec: async (cmd, args) => (execs.push([cmd, ...args]), 0) });
+
+    expect(code).toBe(0);
+    expect(execs).toEqual([]);
+    expect(calls[0].body).toMatchObject({ name: "Notes Api", app: { type: "web" } });
+    expect(Object.fromEntries(await readEnvLocal(dir))).toMatchObject({
+      PONTIVE_ISSUER: "https://acme-notes-k3x9q2pa-dev.auth.eu.pontive.dev",
+      PONTIVE_CLIENT_ID: "app_01test",
+      PONTIVE_CLIENT_SECRET: SECRETS.client_secret,
+      PONTIVE_SESSION_SECRET: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+    });
+    expect(await readKeyless(dir)).toMatchObject({ instance_id: "inst_01test", claim_token: SECRETS.claim_token });
+    expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain(".env.local\n.pontive/\n");
+    expect(readdirSync(dir).sort()).toEqual([".env.local", ".gitignore", ".pontive", ...Object.keys(files)].sort());
+
+    expect(result).toMatchObject({ ok: true, framework, installed: [], files: { written: [], skipped: [] } });
+    expect((result as { next_steps: string[] }).next_steps.join("\n")).toContain(step);
   });
 
   it("never overwrites a PONTIVE_ line already in .env.local", async () => {

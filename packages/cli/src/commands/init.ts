@@ -26,8 +26,9 @@ import { MCP_AGENTS, agentFromProject, isMcpAgent, mcpConfigFile, mcpManualStep,
 import { scaffoldPlan, writeScaffold, type ScaffoldPlan } from "../project/scaffold";
 
 /**
- * `pontive init` (spec 47 §6.4): detect the framework, install pontkit, write
- * the auth route and middleware, then give the app an instance. Signed out,
+ * `pontive init` (spec 47 §6.4): detect the framework, install the @pontive
+ * package, write the auth route and middleware, then give the app an instance.
+ * A Python or Go project gets the instance only. Signed out,
  * that is a new unclaimed development instance (§5.1), always provisioned
  * with an encryption key so its secrets come back sealed to this process.
  */
@@ -317,18 +318,22 @@ export const command: Command = {
   name: "init",
   summary: "Add Pontive sign-in to this app, creating an unclaimed development instance when you have no account",
   help: `Detects the framework (Next.js, Vite + React, Express, plain Node), installs the
-matching pontkit package, writes the auth route and middleware, and, signed out,
+matching @pontive package, writes the auth route and middleware, and, signed out,
 creates an unclaimed development instance: its settings go to ${ENV_FILE}, its
 claim token to ${KEYLESS_FILE}, both gitignored. It lasts 7 days unless claimed
 (pontive claim). Existing files and ${ENV_FILE} lines are never overwritten.
+
+In a Python or Go project (pyproject.toml, requirements.txt, setup.py, Pipfile
+or go.mod, and no package.json) it installs nothing and writes no code: only
+the instance, ${ENV_FILE} and ${KEYLESS_FILE}, then how to add the SDK.
 
 Options:
   --reset                Create a new unclaimed instance and point ${ENV_FILE} at it (asks first; --yes)
   --framework <name>     ${FRAMEWORKS.join(" | ")} (default: detected)
   --region <region>      us, eu or au (default: PONTIVE_REGION, else nearest)
-  --name <name>          The project's name (default: from package.json)
+  --name <name>          The project's name (default: from package.json, pyproject.toml or go.mod)
   --tenancy-mode <mode>  b2c (default) or b2b
-  --skip-install         Do not install the pontkit package
+  --skip-install         Do not install the @pontive package
   --mcp <agent>          Connect this agent to Pontive's MCP server: ${MCP_AGENTS.join(", ")}
   --no-mcp               Do not offer to connect an agent
 
