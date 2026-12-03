@@ -24,6 +24,7 @@ const session: Session = {
   accessToken: "at_2",
   expiresAt: Date.now() + 900_000,
   organization: null,
+  claims: {},
 };
 
 const config = { issuer: "https://i.example", clientId: "app_1", sessionSecret: "s".repeat(40) };
