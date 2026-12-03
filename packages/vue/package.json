@@ -30,7 +30,7 @@
     "@pontive/pontkit-loader": "^1.22.0"
   },
   "devDependencies": {
-    "@pontive/pontkit-core": "1.75.0",
+    "@pontive/pontkit-core": "1.89.0",
     "vue": "^3.5.0"
   },
   "publishConfig": {
