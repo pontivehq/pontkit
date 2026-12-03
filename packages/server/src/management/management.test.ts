@@ -235,6 +235,19 @@ describe("paging", () => {
   });
 });
 
+describe("the signed-in user", () => {
+  it("calls pontive.me on the issuer's auth domain with the me token", async () => {
+    const f = fakeFetch(() => json(200, { id: "usr_1" }));
+    const pontive = new Pontive({ token: "me-token", issuer: "https://login.acme.com/", fetch: f.fn, env: {} });
+    await pontive.me.get();
+    expect(f.calls[0].url.href).toBe("https://login.acme.com/v1/me");
+    expect(f.calls[0].headers.get("authorization")).toBe("Bearer me-token");
+    await expect(pontive.users.get("usr_1")).rejects.toThrow(/no region/);
+    const { pontive: keyed } = client(() => json(200, {}));
+    await expect(keyed.me.get()).rejects.toThrow(/issuer/);
+  });
+});
+
 describe("client credentials", () => {
   it("exchanges them for the management audience and exchanges again after a 401", async () => {
     const issuer = "https://acme.auth.us.pontive.app";

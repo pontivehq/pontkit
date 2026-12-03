@@ -1,8 +1,8 @@
 import { clientCredentialsToken } from "../oidc";
 import { PontiveAPIError, PontiveConnectionError } from "./errors";
 
-/** The host an operation is served on: api.{region}, authz.{region} or ingest.{region}. */
-export type Host = "api" | "authz" | "ingest";
+/** The host an operation is served on: api.{region}, authz.{region}, ingest.{region}, or the instance's auth domain (`/v1/me`). */
+export type Host = "api" | "authz" | "ingest" | "auth";
 
 /** One call, as a generated method describes it. */
 export interface APIRequest {
@@ -77,7 +77,15 @@ export class Core {
     const idempotencyKey = options.idempotencyKey ?? (req.idempotent ? crypto.randomUUID() : undefined);
     // Safe to repeat: the method is, or an idempotency key makes the API answer a repeat from its record.
     const repeatable = req.method !== "POST" || idempotencyKey !== undefined;
-    const url = config.hosts[req.host] + req.path + queryString(req.query);
+    const host = config.hosts[req.host];
+    if (!host) {
+      throw new Error(
+        req.host === "auth"
+          ? "pontive: pontive.me is served on the instance's auth domain: pass issuer or set PONTIVE_ISSUER"
+          : "pontive: no region: pass region or managementUrl",
+      );
+    }
+    const url = host + req.path + queryString(req.query);
     const body = req.body === undefined ? undefined : JSON.stringify(req.body);
     const sleep = config.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
 

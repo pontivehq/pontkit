@@ -4401,7 +4401,7 @@ export class Me {
    * `DELETE /v1/me` (DeleteCurrentUser)
    */
   delete(options?: RequestOptions): APIPromise<void> {
-    return this.core.request<void>({ host: "api", method: "DELETE", path: `/v1/me` }, options);
+    return this.core.request<void>({ host: "auth", method: "DELETE", path: `/v1/me` }, options);
   }
 
   /**
@@ -4417,7 +4417,7 @@ export class Me {
    * `DELETE /v1/me/delegations/{delegation_id}` (DeleteMyDelegation)
    */
   deleteDelegation(delegationId: string, options?: RequestOptions): APIPromise<void> {
-    return this.core.request<void>({ host: "api", method: "DELETE", path: `/v1/me/delegations/${e(delegationId)}` }, options);
+    return this.core.request<void>({ host: "auth", method: "DELETE", path: `/v1/me/delegations/${e(delegationId)}` }, options);
   }
 
   /**
@@ -4430,7 +4430,7 @@ export class Me {
    * `GET /v1/me` (GetCurrentUser)
    */
   get(options?: RequestOptions): APIPromise<T.CurrentUser> {
-    return this.core.request<T.CurrentUser>({ host: "api", method: "GET", path: `/v1/me` }, options);
+    return this.core.request<T.CurrentUser>({ host: "auth", method: "GET", path: `/v1/me` }, options);
   }
 
   /**
@@ -4445,7 +4445,7 @@ export class Me {
    * `POST /v1/me/memberships/{container_id}/leave` (LeaveMembership)
    */
   leaveMembership(containerId: string, options?: RequestOptions): APIPromise<Record<string, unknown>> {
-    return this.core.request<Record<string, unknown>>({ host: "api", method: "POST", path: `/v1/me/memberships/${e(containerId)}/leave` }, options);
+    return this.core.request<Record<string, unknown>>({ host: "auth", method: "POST", path: `/v1/me/memberships/${e(containerId)}/leave` }, options);
   }
 
   /**
@@ -4462,7 +4462,7 @@ export class Me {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listDelegations(params?: T.ListMyDelegationsParams, options?: RequestOptions): PagePromise<T.Delegation, T.ListDelegationsResponse> {
-    return this.core.page<T.Delegation, T.ListDelegationsResponse>("page", { host: "api", method: "GET", path: `/v1/me/delegations`, query: params }, options);
+    return this.core.page<T.Delegation, T.ListDelegationsResponse>("page", { host: "auth", method: "GET", path: `/v1/me/delegations`, query: params }, options);
   }
 
   /**
@@ -4480,7 +4480,7 @@ export class Me {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listMemberships(params?: T.ListMyMembershipsParams, options?: RequestOptions): PagePromise<T.UserMembership, T.ListUserMembershipsResponse> {
-    return this.core.page<T.UserMembership, T.ListUserMembershipsResponse>("page", { host: "api", method: "GET", path: `/v1/me/memberships`, query: params }, options);
+    return this.core.page<T.UserMembership, T.ListUserMembershipsResponse>("page", { host: "auth", method: "GET", path: `/v1/me/memberships`, query: params }, options);
   }
 
   /**
@@ -4493,7 +4493,7 @@ export class Me {
    * `PATCH /v1/me` (UpdateCurrentUser)
    */
   update(body: T.UpdateCurrentUserRequest, options?: RequestOptions): APIPromise<T.CurrentUser> {
-    return this.core.request<T.CurrentUser>({ host: "api", method: "PATCH", path: `/v1/me`, body }, options);
+    return this.core.request<T.CurrentUser>({ host: "auth", method: "PATCH", path: `/v1/me`, body }, options);
   }
 }
 
@@ -4512,7 +4512,7 @@ export class MeBilling {
    * `POST /v1/me/billing/contracts/{contract_id}/cancel` (CancelMyContract)
    */
   cancelContract(contractId: string, body?: Record<string, unknown>, params?: T.CancelMyContractParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "POST", path: `/v1/me/billing/contracts/${e(contractId)}/cancel`, query: params, body, idempotent: true }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "POST", path: `/v1/me/billing/contracts/${e(contractId)}/cancel`, query: params, body, idempotent: true }, options);
   }
 
   /**
@@ -4524,7 +4524,7 @@ export class MeBilling {
    * `POST /v1/me/billing/contracts/{contract_id}/change-package` (ChangeMyContractPackage)
    */
   changeContractPackage(contractId: string, body?: Record<string, unknown>, params?: T.ChangeMyContractPackageParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "POST", path: `/v1/me/billing/contracts/${e(contractId)}/change-package`, query: params, body, idempotent: true }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "POST", path: `/v1/me/billing/contracts/${e(contractId)}/change-package`, query: params, body, idempotent: true }, options);
   }
 
   /**
@@ -4551,7 +4551,7 @@ export class MeBilling {
    * `POST /v1/me/billing/checkout-sessions/{checkout_session_id}/confirm` (ConfirmMyCheckoutSession)
    */
   confirmCheckoutSession(checkoutSessionId: string, body?: Record<string, unknown>, params?: T.ConfirmMyCheckoutSessionParams, options?: RequestOptions): APIPromise<Record<string, unknown>> {
-    return this.core.request<Record<string, unknown>>({ host: "api", method: "POST", path: `/v1/me/billing/checkout-sessions/${e(checkoutSessionId)}/confirm`, query: params, body, idempotent: true }, options);
+    return this.core.request<Record<string, unknown>>({ host: "auth", method: "POST", path: `/v1/me/billing/checkout-sessions/${e(checkoutSessionId)}/confirm`, query: params, body, idempotent: true }, options);
   }
 
   /**
@@ -4565,7 +4565,7 @@ export class MeBilling {
    * `POST /v1/me/billing/checkout-sessions` (CreateMyCheckoutSession)
    */
   createCheckoutSession(body?: Record<string, unknown>, params?: T.CreateMyCheckoutSessionParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "POST", path: `/v1/me/billing/checkout-sessions`, query: params, body, idempotent: true }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "POST", path: `/v1/me/billing/checkout-sessions`, query: params, body, idempotent: true }, options);
   }
 
   /**
@@ -4578,7 +4578,7 @@ export class MeBilling {
    * `POST /v1/me/billing/payment-method-session` (CreateMyPaymentMethodSession)
    */
   createPaymentMethodSession(body?: Record<string, unknown>, params?: T.CreateMyPaymentMethodSessionParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "POST", path: `/v1/me/billing/payment-method-session`, query: params, body, idempotent: true }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "POST", path: `/v1/me/billing/payment-method-session`, query: params, body, idempotent: true }, options);
   }
 
   /**
@@ -4594,7 +4594,7 @@ export class MeBilling {
    * `DELETE /v1/me/billing/contracts/{contract_id}/edits/{edit_id}` (DeleteMyContractEdit)
    */
   deleteContractEdit(contractId: string, editId: string, params?: T.DeleteMyContractEditParams, options?: RequestOptions): APIPromise<void> {
-    return this.core.request<void>({ host: "api", method: "DELETE", path: `/v1/me/billing/contracts/${e(contractId)}/edits/${e(editId)}`, query: params, idempotent: true }, options);
+    return this.core.request<void>({ host: "auth", method: "DELETE", path: `/v1/me/billing/contracts/${e(contractId)}/edits/${e(editId)}`, query: params, idempotent: true }, options);
   }
 
   /**
@@ -4605,7 +4605,7 @@ export class MeBilling {
    * `DELETE /v1/me/billing/payment-methods/{payment_method_id}` (DeleteMyPaymentMethod)
    */
   deletePaymentMethod(paymentMethodId: string, params?: T.DeleteMyPaymentMethodParams, options?: RequestOptions): APIPromise<Record<string, unknown>> {
-    return this.core.request<Record<string, unknown>>({ host: "api", method: "DELETE", path: `/v1/me/billing/payment-methods/${e(paymentMethodId)}`, query: params, idempotent: true }, options);
+    return this.core.request<Record<string, unknown>>({ host: "auth", method: "DELETE", path: `/v1/me/billing/payment-methods/${e(paymentMethodId)}`, query: params, idempotent: true }, options);
   }
 
   /**
@@ -4617,7 +4617,7 @@ export class MeBilling {
    * `GET /v1/me/billing/checkout-sessions/{checkout_session_id}` (GetMyCheckoutSession)
    */
   getCheckoutSession(checkoutSessionId: string, params?: T.GetMyCheckoutSessionParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "GET", path: `/v1/me/billing/checkout-sessions/${e(checkoutSessionId)}`, query: params }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "GET", path: `/v1/me/billing/checkout-sessions/${e(checkoutSessionId)}`, query: params }, options);
   }
 
   /**
@@ -4630,7 +4630,7 @@ export class MeBilling {
    * `GET /v1/me/billing/credit-notes/{credit_note_id}/pdf` (GetMyCreditNotePdf)
    */
   getCreditNotePdf(creditNoteId: string, params?: T.GetMyCreditNotePdfParams, options?: RequestOptions): APIPromise<Uint8Array> {
-    return this.core.request<Uint8Array>({ host: "api", method: "GET", path: `/v1/me/billing/credit-notes/${e(creditNoteId)}/pdf`, query: params, binary: true }, options);
+    return this.core.request<Uint8Array>({ host: "auth", method: "GET", path: `/v1/me/billing/credit-notes/${e(creditNoteId)}/pdf`, query: params, binary: true }, options);
   }
 
   /**
@@ -4641,7 +4641,7 @@ export class MeBilling {
    * `GET /v1/me/billing/entitlements` (GetMyEntitlements)
    */
   getEntitlements(params?: T.GetMyEntitlementsParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "GET", path: `/v1/me/billing/entitlements`, query: params }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "GET", path: `/v1/me/billing/entitlements`, query: params }, options);
   }
 
   /**
@@ -4652,7 +4652,7 @@ export class MeBilling {
    * `GET /v1/me/billing/invoices/{invoice_id}` (GetMyInvoice)
    */
   getInvoice(invoiceId: string, params?: T.GetMyInvoiceParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "GET", path: `/v1/me/billing/invoices/${e(invoiceId)}`, query: params }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "GET", path: `/v1/me/billing/invoices/${e(invoiceId)}`, query: params }, options);
   }
 
   /**
@@ -4664,7 +4664,7 @@ export class MeBilling {
    * `GET /v1/me/billing/invoices/{invoice_id}/pdf` (GetMyInvoicePdf)
    */
   getInvoicePdf(invoiceId: string, params?: T.GetMyInvoicePdfParams, options?: RequestOptions): APIPromise<Uint8Array> {
-    return this.core.request<Uint8Array>({ host: "api", method: "GET", path: `/v1/me/billing/invoices/${e(invoiceId)}/pdf`, query: params, binary: true }, options);
+    return this.core.request<Uint8Array>({ host: "auth", method: "GET", path: `/v1/me/billing/invoices/${e(invoiceId)}/pdf`, query: params, binary: true }, options);
   }
 
   /**
@@ -4676,7 +4676,7 @@ export class MeBilling {
    * `GET /v1/me/billing/invoices/upcoming` (GetMyUpcomingInvoice)
    */
   getUpcomingInvoice(params?: T.GetMyUpcomingInvoiceParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "GET", path: `/v1/me/billing/invoices/upcoming`, query: params }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "GET", path: `/v1/me/billing/invoices/upcoming`, query: params }, options);
   }
 
   /**
@@ -4687,7 +4687,7 @@ export class MeBilling {
    * `GET /v1/me/billing/usage` (GetMyUsage)
    */
   getUsage(params?: T.GetMyUsageParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "GET", path: `/v1/me/billing/usage`, query: params }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "GET", path: `/v1/me/billing/usage`, query: params }, options);
   }
 
   /**
@@ -4700,7 +4700,7 @@ export class MeBilling {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listBalances(params?: T.ListMyBalancesParams, options?: RequestOptions): PagePromise<T.BillingObject, T.BillingList> {
-    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "api", method: "GET", path: `/v1/me/billing/balances`, query: params }, options);
+    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "auth", method: "GET", path: `/v1/me/billing/balances`, query: params }, options);
   }
 
   /**
@@ -4713,7 +4713,7 @@ export class MeBilling {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listContracts(params?: T.ListMyContractsParams, options?: RequestOptions): PagePromise<T.BillingObject, T.BillingList> {
-    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "api", method: "GET", path: `/v1/me/billing/contracts`, query: params }, options);
+    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "auth", method: "GET", path: `/v1/me/billing/contracts`, query: params }, options);
   }
 
   /**
@@ -4726,7 +4726,7 @@ export class MeBilling {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listCreditNotes(params?: T.ListMyCreditNotesParams, options?: RequestOptions): PagePromise<T.BillingObject, T.BillingList> {
-    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "api", method: "GET", path: `/v1/me/billing/credit-notes`, query: params }, options);
+    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "auth", method: "GET", path: `/v1/me/billing/credit-notes`, query: params }, options);
   }
 
   /**
@@ -4742,7 +4742,7 @@ export class MeBilling {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listCustomers(params?: T.ListMyCustomersParams, options?: RequestOptions): PagePromise<T.BillingObject, T.BillingList> {
-    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "api", method: "GET", path: `/v1/me/billing/customers`, query: params }, options);
+    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "auth", method: "GET", path: `/v1/me/billing/customers`, query: params }, options);
   }
 
   /**
@@ -4755,7 +4755,7 @@ export class MeBilling {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listInvoices(params?: T.ListMyInvoicesParams, options?: RequestOptions): PagePromise<T.BillingObject, T.BillingList> {
-    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "api", method: "GET", path: `/v1/me/billing/invoices`, query: params }, options);
+    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "auth", method: "GET", path: `/v1/me/billing/invoices`, query: params }, options);
   }
 
   /**
@@ -4768,7 +4768,7 @@ export class MeBilling {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listLedgerEntries(params?: T.ListMyLedgerEntriesParams, options?: RequestOptions): PagePromise<T.BillingObject, T.BillingCursorList> {
-    return this.core.page<T.BillingObject, T.BillingCursorList>("cursor", { host: "api", method: "GET", path: `/v1/me/billing/ledger-entries`, query: params }, options);
+    return this.core.page<T.BillingObject, T.BillingCursorList>("cursor", { host: "auth", method: "GET", path: `/v1/me/billing/ledger-entries`, query: params }, options);
   }
 
   /**
@@ -4781,7 +4781,7 @@ export class MeBilling {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listPaymentMethods(params?: T.ListMyPaymentMethodsParams, options?: RequestOptions): PagePromise<T.BillingObject, T.BillingList> {
-    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "api", method: "GET", path: `/v1/me/billing/payment-methods`, query: params }, options);
+    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "auth", method: "GET", path: `/v1/me/billing/payment-methods`, query: params }, options);
   }
 
   /**
@@ -4794,7 +4794,7 @@ export class MeBilling {
    * Await it for the first page, or iterate it with `for await` for every item across pages.
    */
   listPayments(params?: T.ListMyPaymentsParams, options?: RequestOptions): PagePromise<T.BillingObject, T.BillingList> {
-    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "api", method: "GET", path: `/v1/me/billing/payments`, query: params }, options);
+    return this.core.page<T.BillingObject, T.BillingList>("page", { host: "auth", method: "GET", path: `/v1/me/billing/payments`, query: params }, options);
   }
 
   /**
@@ -4806,7 +4806,7 @@ export class MeBilling {
    * `POST /v1/me/billing/invoices/{invoice_id}/pay` (PayMyInvoice)
    */
   payInvoice(invoiceId: string, body?: Record<string, unknown>, params?: T.PayMyInvoiceParams, options?: RequestOptions): APIPromise<Record<string, unknown>> {
-    return this.core.request<Record<string, unknown>>({ host: "api", method: "POST", path: `/v1/me/billing/invoices/${e(invoiceId)}/pay`, query: params, body, idempotent: true }, options);
+    return this.core.request<Record<string, unknown>>({ host: "auth", method: "POST", path: `/v1/me/billing/invoices/${e(invoiceId)}/pay`, query: params, body, idempotent: true }, options);
   }
 
   /**
@@ -4818,7 +4818,7 @@ export class MeBilling {
    * `POST /v1/me/billing/checkout-sessions/{checkout_session_id}/preview` (PreviewMyCheckoutSession)
    */
   previewCheckoutSession(checkoutSessionId: string, body?: Record<string, unknown>, params?: T.PreviewMyCheckoutSessionParams, options?: RequestOptions): APIPromise<Record<string, unknown>> {
-    return this.core.request<Record<string, unknown>>({ host: "api", method: "POST", path: `/v1/me/billing/checkout-sessions/${e(checkoutSessionId)}/preview`, query: params, body }, options);
+    return this.core.request<Record<string, unknown>>({ host: "auth", method: "POST", path: `/v1/me/billing/checkout-sessions/${e(checkoutSessionId)}/preview`, query: params, body }, options);
   }
 
   /**
@@ -4831,7 +4831,7 @@ export class MeBilling {
    * `POST /v1/me/billing/contracts/{contract_id}/change-package/preview` (PreviewMyContractChange)
    */
   previewContractChange(contractId: string, body?: Record<string, unknown>, params?: T.PreviewMyContractChangeParams, options?: RequestOptions): APIPromise<Record<string, unknown>> {
-    return this.core.request<Record<string, unknown>>({ host: "api", method: "POST", path: `/v1/me/billing/contracts/${e(contractId)}/change-package/preview`, query: params, body }, options);
+    return this.core.request<Record<string, unknown>>({ host: "auth", method: "POST", path: `/v1/me/billing/contracts/${e(contractId)}/change-package/preview`, query: params, body }, options);
   }
 
   /**
@@ -4842,7 +4842,7 @@ export class MeBilling {
    * `POST /v1/me/billing/contracts/{contract_id}/revoke-cancellation` (RevokeMyContractCancellation)
    */
   revokeContractCancellation(contractId: string, body?: Record<string, unknown>, params?: T.RevokeMyContractCancellationParams, options?: RequestOptions): APIPromise<T.BillingObject> {
-    return this.core.request<T.BillingObject>({ host: "api", method: "POST", path: `/v1/me/billing/contracts/${e(contractId)}/revoke-cancellation`, query: params, body, idempotent: true }, options);
+    return this.core.request<T.BillingObject>({ host: "auth", method: "POST", path: `/v1/me/billing/contracts/${e(contractId)}/revoke-cancellation`, query: params, body, idempotent: true }, options);
   }
 
   /**
@@ -4854,7 +4854,7 @@ export class MeBilling {
    * `PATCH /v1/me/billing/customer` (UpdateMyCustomer)
    */
   updateCustomer(body?: Record<string, unknown>, params?: T.UpdateMyCustomerParams, options?: RequestOptions): APIPromise<Record<string, unknown>> {
-    return this.core.request<Record<string, unknown>>({ host: "api", method: "PATCH", path: `/v1/me/billing/customer`, query: params, body, idempotent: true }, options);
+    return this.core.request<Record<string, unknown>>({ host: "auth", method: "PATCH", path: `/v1/me/billing/customer`, query: params, body, idempotent: true }, options);
   }
 }
 

@@ -20,7 +20,11 @@ export interface PontiveOptions {
   clientId?: string;
   /** A service account's client secret. */
   clientSecret?: string;
-  /** The instance's issuer, where client credentials are exchanged. Default: `PONTIVE_ISSUER`. */
+  /**
+   * The instance's issuer: where client credentials are exchanged, and the
+   * auth domain that serves `pontive.me` (the signed-in user's own routes,
+   * called with that user's me token). Default: `PONTIVE_ISSUER`.
+   */
   issuer?: string;
   /**
    * The instance's region (`us`, `eu`, `au`): it picks `api.{region}.pontive.com`
@@ -72,6 +76,15 @@ function sibling(base: string, label: string): string {
   }
 }
 
+function origin(url: string | undefined): string {
+  if (!url) return "";
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
+}
+
 const trim = (v: string | undefined): string | undefined => (v && v.trim() ? v.trim() : undefined);
 const trimSlash = (v: string): string => v.replace(/\/+$/, "");
 
@@ -118,16 +131,18 @@ export class Pontive extends PontiveNamespaces {
         (secretKey && !options.token ? secretKeyRegion(secretKey) : undefined) ??
         trim(env.PONTIVE_REGION) ??
         issuerRegion(issuer);
-      if (!region) {
+      if (region) managementUrl = `https://api.${region}.pontive.com`;
+      // A me token for pontive.me on a custom auth domain needs no region.
+      else if (!(options.token && issuer)) {
         throw new Error("pontive: no region: pass region or managementUrl, or use a secret key, which names its region");
       }
-      managementUrl = `https://api.${region}.pontive.com`;
     }
-    const base = managementBase(managementUrl);
+    const base = managementUrl ? managementBase(managementUrl) : "";
     const hosts: Record<Host, string> = {
       api: base,
-      authz: options.authzUrl ? trimSlash(options.authzUrl) : sibling(base, "authz"),
-      ingest: options.ingestUrl ? trimSlash(options.ingestUrl) : sibling(base, "ingest"),
+      authz: options.authzUrl ? trimSlash(options.authzUrl) : base && sibling(base, "authz"),
+      ingest: options.ingestUrl ? trimSlash(options.ingestUrl) : base && sibling(base, "ingest"),
+      auth: origin(issuer),
     };
     const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
     const tokens = tokenSource({
