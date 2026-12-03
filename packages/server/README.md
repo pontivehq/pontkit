@@ -8,7 +8,7 @@ npm install @pontive/pontkit-server
 
 | Entry | For |
 | --- | --- |
-| `@pontive/pontkit-server` | Apps: sign-in routes, the session and safe token refresh. See [server sessions](../../docs/server-sessions.md). |
+| `@pontive/pontkit-server` | Apps: sign-in routes, the session and safe token refresh. See [server sessions](https://www.pontive.com/docs/sdk/server-sessions). |
 | `@pontive/pontkit-server/resource-server` | APIs and MCP servers that accept Pontive access tokens. |
 | `@pontive/pontkit-server/authorization` | Permission checks and listings for a verified principal, delegated or not. |
 | `@pontive/pontkit-server/resource-server/express` | Its Express (and Node `http`) adapter. |
@@ -73,7 +73,7 @@ const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.
 // Web-standard: rs.authorizeToolCalls(principal, body), or rs.requireTool(name) for a one-tool route
 ```
 
-The full guide: [Protect an MCP server with Pontive](../../docs/mcp-server.md).
+The full guide: [Protect an MCP server with Pontive](https://www.pontive.com/docs/sdk/mcp-server).
 
 ## Authorization checks
 
@@ -112,7 +112,7 @@ await authz.filterAccessible(principal, chunks, (c) => c.docId, { resourceType: 
 `threshold` distinct ids (default 100, one batch request) are checked by
 batch, more by listing the principal's reach (capped at 10,000 resources,
 `ListingTooLargeError` beyond). The guide:
-[Permission-aware RAG with Pontive](../../docs/permission-aware-rag.md).
+[Permission-aware RAG with Pontive](https://www.pontive.com/docs/sdk/permission-aware-rag).
 
 Pontive does not interpret scopes in a check: pass `scopes` and the answer is
 also held to the token's granted scopes. A refused request throws
@@ -122,3 +122,24 @@ also held to the token's granted scopes. A refused request throws
 refusals); a denial resolves `false`. A token is never put in a URL: every
 call is a `POST`, and a delegated principal is the subject
 `{ "type": "token", "id": <token> }` in the body.
+
+## Using Pontive with a coding agent
+
+Copy this block into your app's `AGENTS.md` (read by Codex, Cursor, Lovable, Claude Code and others).
+
+<!-- BEGIN:pontive-agents -->
+### Using Pontive
+
+This app uses [Pontive](https://www.pontive.com) for sign-in, sessions, organizations, roles and permissions.
+
+- **Docs:** https://www.pontive.com/docs. Add `.md` to any page for Markdown; the index for agents is https://www.pontive.com/llms.txt. Read the page before writing Pontive code, and do not invent options, routes or claims it does not show.
+- **MCP servers:** the docs, no sign-in: `https://www.pontive.com/docs/mcp`. Configuring the instance (apps, APIs, roles, organizations, users), with OAuth or a secret key: `https://mcp.pontive.com/mcp`.
+- **Skills and plugins:** `npx skills add pontivehq/skills`, or the plugins at https://github.com/pontivehq/skills.
+- **Packages:** `@pontive/pontkit-nextjs` (Next.js), `@pontive/pontkit-react` (React SPA), `@pontive/pontkit-vue` (Vue), `@pontive/pontkit-server` (Node servers, APIs and MCP servers: `/resource-server`, `/authorization`), `@pontive/pontkit-loader` (the Vite dev proxy), `@pontive/oidc-client` (the browser client). Never install or pin `@pontive/pontkit-core`. CLI: `npx pontive@latest` (`init`, `claim`, `status`, `migrate`).
+- **Rules:**
+  - Secret keys (`pontive_sk_…`), client secrets and session secrets live only in server-side environment variables: never in browser code, a `NEXT_PUBLIC_` or `VITE_` variable, a log or a committed file. The app id (`app_…`) and auth domain are public.
+  - Build against a development instance (`…-<instance>.auth.<region>.pontive.dev`), never production.
+  - An API accepts only access tokens issued for it: check `typ` `at+jwt`, `iss`, `aud` (the API's identifier) and the scope.
+  - `roles` and `permissions` are arrays; check the permission you need. Tenant data keys on `org_id`, never `sub`.
+  - A delegated token (`act` claim) is an agent acting for the user: never act on `sub` alone.
+<!-- END:pontive-agents -->
