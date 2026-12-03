@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.24.0](https://github.com/revotech-group/pontkit/compare/server-v1.23.1...server-v1.24.0) (2026-12-03)
+
+
+### Features
+
+* **server:** the management API client, new Pontive with a secret key ([e933cf7](https://github.com/revotech-group/pontkit/commit/e933cf7fbc5e256976c3c49b48c2fd88dc71b55c))
+
+
+### Bug Fixes
+
+* **server:** the signed-in user's routes are called on the instance's auth domain ([c37f9de](https://github.com/revotech-group/pontkit/commit/c37f9ded58ac073845b375bfa968df4d5718a4a8))
+
 ## [1.23.1](https://github.com/revotech-group/pontkit/compare/server-v1.23.0...server-v1.23.1) (2026-12-03)
 
 
