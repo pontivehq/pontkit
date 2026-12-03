@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.22.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.21.0...pontive-v1.22.0) (2026-12-03)
+
+
+### Features
+
+* **cli:** import sends root_roles in the batch and the server grants them ([8f35d3f](https://github.com/revotech-group/pontkit/commit/8f35d3fe9d1c6b6cad63fecbd1868a97adea4cd0))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-server bumped from ^1.21.0 to ^1.22.0
+
 ## [1.21.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.20.1...pontive-v1.21.0) (2026-12-03)
 
 
