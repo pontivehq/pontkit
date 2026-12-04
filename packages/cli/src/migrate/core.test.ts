@@ -353,10 +353,12 @@ describe("Firebase hash config", () => {
 });
 
 describe("the API client", () => {
-  const key = "pontive_sk_test_au_FAKEFAKEFAKEFAKEFAKE0";
+  const key = "pontive_sk_sandbox_au_FAKEFAKEFAKEFAKEFAKE0";
 
   it("finds the region in the key, unless PONTIVE_MGMT_URL overrides it", () => {
     expect(apiBaseUrl({}, key)).toBe("https://api.au.pontive.com");
+    expect(apiBaseUrl({}, "pontive_sk_eu_FAKEFAKEFAKEFAKEFAKE0")).toBe("https://api.eu.pontive.com");
+    expect(() => apiBaseUrl({}, "pontive_sk_live_au_FAKEFAKEFAKEFAKEFAKE0")).toThrow(/not a Pontive secret key/);
     expect(apiBaseUrl({ PONTIVE_MGMT_URL: "http://localhost:8080/v1/" }, key)).toBe("http://localhost:8080");
     expect(() => apiBaseUrl({}, "sk_live_nope")).toThrow(/not a Pontive secret key/);
   });

@@ -18,12 +18,12 @@ import type {
   UserImport,
 } from "./types";
 
-const KEY_PATTERN = /^pontive_sk_(live|test)_([a-z0-9-]+)_/;
+const KEY_PATTERN = /^pontive_sk_(?:sandbox_)?([a-z]{2})_/;
 
 /**
  * The management API's origin: `PONTIVE_MGMT_URL` when set (development, as
  * the MCP server reads it, with or without its `/v1`), else the region the
- * key names (`pontive_sk_{env}_{region}_…` → `api.{region}.pontive.com`).
+ * key names (`pontive_sk_[sandbox_]{region}_…` → `api.{region}.pontive.com`).
  *
  * Not `PONTIVE_API_URL`: in this CLI and pontkit that names the platform API
  * (`api.pontive.com`), where `init`'s provisioning routes live.
@@ -36,11 +36,11 @@ export function apiBaseUrl(env: Record<string, string | undefined>, key: string)
   if (!match) {
     throw new CliError(
       "secret_key_invalid",
-      "PONTIVE_SECRET_KEY is not a Pontive secret key (pontive_sk_live_… or pontive_sk_test_…). Set PONTIVE_MGMT_URL to call another API.",
+      "PONTIVE_SECRET_KEY is not a Pontive secret key (pontive_sk_… or pontive_sk_sandbox_…). Set PONTIVE_MGMT_URL to call another API.",
     );
   }
 
-  return `https://api.${match[2]}.pontive.com`;
+  return `https://api.${match[1]}.pontive.com`;
 }
 
 export function secretKey(env: Record<string, string | undefined>): string {

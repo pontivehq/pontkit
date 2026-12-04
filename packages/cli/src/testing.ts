@@ -22,7 +22,7 @@ export function tempProject(files: Record<string, string | object> = {}): string
 
 export const SECRETS = {
   client_secret: "test-client-secret-0123456789abcdef",
-  secret_key: "pontive_sk_test_eu_Xq7Ltestkey0123456789",
+  secret_key: "pontive_sk_sandbox_eu_Xq7Ltestkey0123456789",
   claim_token: "pontive_ct_testclaimtoken0123456789abcd",
 };
 
@@ -74,7 +74,7 @@ export async function provisioned(call: Call, overrides: Record<string, unknown>
     project_id: "proj_01test",
     name: call.body?.name ?? "Untitled app",
     region: call.body?.region ?? "eu",
-    environment: "non_production",
+    environment: "sandbox",
     tenancy_mode: "b2c",
     issuer: "https://acme-notes-k3x9q2pa-dev.auth.eu.pontive.dev",
     app_id: "app_01test",

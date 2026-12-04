@@ -8,7 +8,7 @@ import type { ServerAuth } from "./server-auth";
 const ISSUER = "https://acme.auth.example";
 const ORIGIN = "https://app.example";
 const CLIENT_ID = "app_1";
-const SECRET = "cs_secret";
+const SECRET = "csk_secret";
 const SESSION_SECRET = "a".repeat(40);
 
 let privateKey: CryptoKey;

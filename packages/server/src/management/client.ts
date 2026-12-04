@@ -32,7 +32,7 @@ export interface PontiveOptions {
    * names, then `PONTIVE_REGION`, then the region in the issuer's host.
    */
   region?: string;
-  /** Overrides the management API's base, for a proxy or a non-production Pontive. Default: `PONTIVE_MANAGEMENT_URL`. */
+  /** Overrides the management API's base, for a proxy or another Pontive deployment. Default: `PONTIVE_MANAGEMENT_URL`. */
   managementUrl?: string;
   /** Overrides the authorization host. Default: `managementUrl` with its `api.` label replaced by `authz.`. */
   authzUrl?: string;
@@ -50,9 +50,9 @@ export interface PontiveOptions {
   env?: Env;
 }
 
-/** The region a secret key names: `pontive_sk_live_us_…` → `us`. */
+/** The region a secret key names: `pontive_sk_us_…` or `pontive_sk_sandbox_us_…` → `us`. */
 export function secretKeyRegion(key: string): string | undefined {
-  return /^pontive_sk_(?:test|live)_([a-z0-9]+)_/.exec(key.trim())?.[1];
+  return /^pontive_sk_(?:sandbox_)?([a-z]{2})_/.exec(key.trim())?.[1];
 }
 
 function issuerRegion(issuer: string | undefined): string | undefined {

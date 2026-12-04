@@ -7,7 +7,7 @@ import { main } from "../main";
 import type { Output } from "../output";
 import { STATE_FILE } from "./state";
 
-const KEY = "pontive_sk_test_us_FAKEFAKEFAKEFAKEFAKE0";
+const KEY = "pontive_sk_sandbox_us_FAKEFAKEFAKEFAKEFAKE0";
 
 interface Call {
   method: string;

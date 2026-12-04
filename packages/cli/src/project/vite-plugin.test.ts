@@ -16,7 +16,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const SECRET_VALUES = {
   PONTIVE_CLIENT_SECRET: "cs-must-not-ship-0123456789",
-  PONTIVE_SECRET_KEY: "pontive_sk_test_us_mustnotship0123456789",
+  PONTIVE_SECRET_KEY: "pontive_sk_sandbox_us_mustnotship0123456789",
   PONTIVE_SESSION_SECRET: "session-must-not-ship-0123456789abcdef",
 };
 

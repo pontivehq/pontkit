@@ -149,7 +149,7 @@ still withholds them inside the frame; open the preview in its own tab there.
 ### The hosted preview callback
 
 A preview's host changes per draft under the builder's shared domain, so its
-callback cannot be registered on the app. On a **development instance**, turn
+callback cannot be registered on the app. On a **sandbox instance**, turn
 the builder on in the app's **Builder previews** setting (`builder_previews`:
 `lovable`, `v0`, `vercel`, `replit`, `bolt`, `codesandbox`; pontive-spec 06,
 *Builder previews*). On a preview host of a known builder the SDK then signs

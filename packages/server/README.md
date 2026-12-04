@@ -178,7 +178,7 @@ Either reaches one workspace, with its role there.
 import { PontivePlatform, Pontive } from "@pontive/server";
 
 const platform = new PontivePlatform(); // PONTIVE_WORKSPACE_KEY or PONTIVE_ACCESS_TOKEN
-const instance = await platform.instances.create({ project_id: "proj_…", environment: "non_production", name: "preview-42" });
+const instance = await platform.instances.create({ project_id: "proj_…", environment: "sandbox", name: "preview-42" });
 const key = await platform.instances.createSecretKey(instance.id!, { name: "ci", role: "developer" });
 const pontive = new Pontive({ secretKey: key.value }); // that instance's management API
 ```
@@ -202,7 +202,7 @@ This app uses [Pontive](https://www.pontive.com) for sign-in, sessions, organiza
 - **Packages:** `@pontive/nextjs` (Next.js), `@pontive/react` (React SPA), `@pontive/vue` (Vue), `@pontive/server` (Node servers, APIs and MCP servers: `/resource-server`, `/authorization`; the management API client `new Pontive()`), `@pontive/pontkit-loader` (the Vite dev proxy), `@pontive/oidc-client` (the browser client); Python servers: `pontive` on PyPI (`pip install "pontive[fastapi]"`, or `[flask]`, `[django]`, `[mcp]`; the management API client `pontive.Pontive()`); Go servers: `github.com/pontivehq/pontive-go` (the management API client in `/management`). Never install or pin `@pontive/pontkit-core`. CLI: `npx pontive@latest` (`init`, `claim`, `status`, `migrate`).
 - **Rules:**
   - Secret keys (`pontive_sk_…`), client secrets and session secrets live only in server-side environment variables: never in browser code, a `NEXT_PUBLIC_` or `VITE_` variable, a log or a committed file. The app id (`app_…`) and auth domain are public.
-  - Build against a development instance (`…-<instance>.auth.<region>.pontive.dev`), never production.
+  - Build against a sandbox instance (`…-<instance>.auth.<region>.pontive.dev`), never production.
   - An API accepts only access tokens issued for it: check `typ` `at+jwt`, `iss`, `aud` (the API's identifier) and the scope.
   - `roles` and `permissions` are arrays; check the permission you need. Tenant data keys on `org_id`, never `sub`.
   - A delegated token (`act` claim) is an agent acting for the user: never act on `sub` alone.

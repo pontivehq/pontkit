@@ -46,12 +46,12 @@ function fakeApi(opts: { claimStatus?: number } = {}) {
     project_id: "proj_01auth",
     name: "Untitled app",
     region: "us",
-    environment: "non_production",
+    environment: "sandbox",
     tenancy_mode: "b2c",
     issuer: ISSUER,
     app_id: "app_01auth",
-    client_secret: `cs_${generateSessionSecret()}`,
-    secret_key: `pontive_sk_test_us_${generateSessionSecret()}`,
+    client_secret: `csk_sandbox_${generateSessionSecret()}`,
+    secret_key: `pontive_sk_sandbox_us_${generateSessionSecret()}`,
     secret_key_id: "key_01auth",
     claim_token: `pontive_ct_${generateSessionSecret()}`,
     expires_at: new Date(Date.now() + 7 * DAY).toISOString(),
@@ -74,7 +74,7 @@ describe("the environment fallback (spec 47 §6.1)", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("PONTIVE_ISSUER", ISSUER);
     vi.stubEnv("PONTIVE_CLIENT_ID", "app_env");
-    vi.stubEnv("PONTIVE_CLIENT_SECRET", "cs_env");
+    vi.stubEnv("PONTIVE_CLIENT_SECRET", "csk_env");
     vi.stubEnv("PONTIVE_SESSION_SECRET", "s".repeat(40));
 
     expect(await createServerAuth({}, { projectDir: dir }).providerProps()).toEqual({ appId: "app_env", domain: ISSUER });
@@ -192,7 +192,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
     await writeFile(join(dir, KEYLESS_FILE), JSON.stringify(record), "utf8");
     vi.stubEnv("PONTIVE_ISSUER", ISSUER);
     vi.stubEnv("PONTIVE_CLIENT_ID", "app_01auth");
-    vi.stubEnv("PONTIVE_CLIENT_SECRET", "cs_x");
+    vi.stubEnv("PONTIVE_CLIENT_SECRET", "csk_x");
     vi.stubEnv("PONTIVE_SESSION_SECRET", generateSessionSecret());
     const { fetchImpl } = fakeApi();
 

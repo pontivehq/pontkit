@@ -50,7 +50,7 @@ export interface CreateUnclaimedInstanceRequest {
   tenancy_mode?: "b2c" | "b2b";
   app?: {
     type?: "web" | "spa" | "native";
-    /** Loopback only. Without a port, any port matches on a non-production instance. */
+    /** Loopback only. Without a port, any port matches on a sandbox instance. */
     redirect_uris?: string[];
   };
   /** A public JWK (`EC` P-256 or `OKP` X25519): the secrets come back as a JWE in `encrypted_secrets`. */

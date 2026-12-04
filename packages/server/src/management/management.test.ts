@@ -10,7 +10,7 @@ import {
   secretKeyRegion,
 } from "./index";
 
-const KEY = "pontive_sk_test_eu_abcdefghijklmnopqrstuvwxyz012345";
+const KEY = "pontive_sk_sandbox_eu_abcdefghijklmnopqrstuvwxyz012345";
 const API = "https://api.test.example";
 
 interface Seen {
@@ -61,7 +61,9 @@ describe("configuration", () => {
       "https://authz.eu.pontive.com/access/v1/evaluation",
       "https://ingest.eu.pontive.com/v1/usage/events",
     ]);
-    expect(secretKeyRegion("pontive_sk_live_au_x")).toBe("au");
+    expect(secretKeyRegion("pontive_sk_au_x")).toBe("au");
+    expect(secretKeyRegion("pontive_sk_sandbox_us_x")).toBe("us");
+    expect(secretKeyRegion("pontive_sk_live_au_x")).toBeUndefined();
     expect(secretKeyRegion("sk_live_x")).toBeUndefined();
   });
 
@@ -69,11 +71,11 @@ describe("configuration", () => {
     const f = fakeFetch(() => json(200, {}));
     const pontive = new Pontive({
       fetch: f.fn,
-      env: { PONTIVE_SECRET_KEY: "pontive_sk_live_au_k", PONTIVE_INSTANCE_ID: "inst_1" },
+      env: { PONTIVE_SECRET_KEY: "pontive_sk_au_k", PONTIVE_INSTANCE_ID: "inst_1" },
     });
     await pontive.users.get("usr_1");
     expect(f.calls[0].url.origin).toBe("https://api.au.pontive.com");
-    expect(f.calls[0].headers.get("authorization")).toBe("Bearer pontive_sk_live_au_k");
+    expect(f.calls[0].headers.get("authorization")).toBe("Bearer pontive_sk_au_k");
     expect(f.calls[0].headers.get("x-pontive-instance-id")).toBe("inst_1");
   });
 

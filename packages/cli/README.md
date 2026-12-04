@@ -81,7 +81,7 @@ file git already tracks. Codex keeps its config in your home directory, so
 
 ### Unclaimed instances
 
-An unclaimed instance is a development instance with Free's limits that
+An unclaimed instance is a sandbox instance with Free's limits that
 Pontive deletes, with its users, **7 days** after it was created unless it is
 claimed. Its sign-in accepts only loopback redirects (`localhost` and
 `127.0.0.1`, any port). At most 3 can be created per IP address per day.
@@ -104,11 +104,11 @@ Moves users, their passwords, TOTP and social sign-ins, and organizations with
 their members from another system into a Pontive instance. Everything goes
 through the management API with the instance's secret key, read from
 `PONTIVE_SECRET_KEY` (never a flag); the key's region picks the API
-(`pontive_sk_live_us_…` → `api.us.pontive.com`), and `PONTIVE_MGMT_URL`
+(`pontive_sk_us_…` or `pontive_sk_sandbox_us_…` → `api.us.pontive.com`), and `PONTIVE_MGMT_URL`
 overrides it in development.
 
 ```sh
-export PONTIVE_SECRET_KEY=pontive_sk_live_us_…
+export PONTIVE_SECRET_KEY=pontive_sk_us_…
 pontive migrate source create --name "Auth0 production" --type auth0     # → msrc_…
 pontive migrate export auth0 --hashes hashes.ndjson                       # → pontive-users.ndjson
 pontive migrate import pontive-users.ndjson --source msrc_…               # a dry run
@@ -312,7 +312,7 @@ This app uses [Pontive](https://www.pontive.com) for sign-in, sessions, organiza
 - **Packages:** `@pontive/nextjs` (Next.js), `@pontive/react` (React SPA), `@pontive/vue` (Vue), `@pontive/server` (Node servers, APIs and MCP servers: `/resource-server`, `/authorization`; the management API client `new Pontive()`), `@pontive/pontkit-loader` (the Vite dev proxy), `@pontive/oidc-client` (the browser client); Python servers: `pontive` on PyPI (`pip install "pontive[fastapi]"`, or `[flask]`, `[django]`, `[mcp]`; the management API client `pontive.Pontive()`); Go servers: `github.com/pontivehq/pontive-go` (the management API client in `/management`). Never install or pin `@pontive/pontkit-core`. CLI: `npx pontive@latest` (`init`, `claim`, `status`, `migrate`).
 - **Rules:**
   - Secret keys (`pontive_sk_…`), client secrets and session secrets live only in server-side environment variables: never in browser code, a `NEXT_PUBLIC_` or `VITE_` variable, a log or a committed file. The app id (`app_…`) and auth domain are public.
-  - Build against a development instance (`…-<instance>.auth.<region>.pontive.dev`), never production.
+  - Build against a sandbox instance (`…-<instance>.auth.<region>.pontive.dev`), never production.
   - An API accepts only access tokens issued for it: check `typ` `at+jwt`, `iss`, `aud` (the API's identifier) and the scope.
   - `roles` and `permissions` are arrays; check the permission you need. Tenant data keys on `org_id`, never `sub`.
   - A delegated token (`act` claim) is an agent acting for the user: never act on `sub` alone.

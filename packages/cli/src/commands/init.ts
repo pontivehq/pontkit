@@ -64,9 +64,9 @@ function tenancyOption(ctx: Context): "b2b" | "b2c" | undefined {
   return value;
 }
 
-/** The region in a secret key: `pontive_sk_<env>_<region>_…`. */
+/** The region in a secret key: `pontive_sk_[sandbox_]<region>_…`. */
 function regionOfKey(secretKey: string | undefined): string | undefined {
-  return secretKey ? /^pontive_sk_[a-z]+_([a-z0-9]+)_/.exec(secretKey)?.[1] : undefined;
+  return secretKey ? /^pontive_sk_(?:sandbox_)?([a-z]{2})_/.exec(secretKey)?.[1] : undefined;
 }
 
 async function install(ctx: Context, project: Project, plan: ScaffoldPlan): Promise<string[]> {

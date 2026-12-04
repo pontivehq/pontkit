@@ -74,7 +74,7 @@ on the first request it creates an **unclaimed development instance** and uses i
 3. **Create once.** Otherwise the SDK takes the lock `.pontive/keyless.lock` (two dev workers
    never create two instances), calls `POST https://api.pontive.com/v1/unclaimed-instances` for a
    `web` app whose redirect URIs are `http://localhost{basePath}/callback` and
-   `http://127.0.0.1{basePath}/callback` (no port: on a development instance a loopback URI
+   `http://127.0.0.1{basePath}/callback` (no port: on a sandbox instance a loopback URI
    without a port matches any port), and writes:
    - `.env.local`: `PONTIVE_ISSUER`, `PONTIVE_CLIENT_ID`, `PONTIVE_CLIENT_SECRET`,
      `PONTIVE_SECRET_KEY`, `PONTIVE_INSTANCE_ID` and a `PONTIVE_SESSION_SECRET` generated on your
@@ -99,7 +99,7 @@ requests through without a session until the dev server restarts with the variab
 
 ### What an unclaimed instance is
 
-A `non_production` instance in Pontive's holding workspace, with Free's features and limits,
+A `sandbox` instance in Pontive's holding workspace, with Free's features and limits,
 deleted with its users 7 days after it was created unless someone claims it. Its redirect URIs
 and origins are loopback only; its branding and emails are Pontive's defaults. At most 3 a day
 per IP address. See https://www.pontive.com/docs/unclaimed-instances.
