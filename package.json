@@ -22,7 +22,7 @@
     "check:types": "node scripts/check-types.mjs"
   },
   "devDependencies": {
-    "@pontive/pontkit-core": "1.92.0",
+    "@pontive/pontkit-core": "1.93.0",
     "@types/node": "^24.0.0",
     "dts-bundle-generator": "^9.5.1",
     "typescript": "^5.8.3",

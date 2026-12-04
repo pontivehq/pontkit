@@ -107,7 +107,7 @@ event can be cancelled with `event.preventDefault()`.
 | | `pont-checkout-canceled` | `onCheckoutCanceled` | handle Cancel yourself |
 | billing portal | `pont-billing-contract-changed` | `onBillingContractChanged` | |
 | | `pont-billing-contract-canceled` | `onBillingContractCanceled` | |
-| | `pont-billing-cancellation-revoked` | `onBillingCancellationRevoked` | |
+| | `pont-billing-cancellation-withdrawn` | `onBillingCancellationWithdrawn` | |
 | | `pont-billing-invoice-paid` | `onBillingInvoicePaid` | |
 | | `pont-billing-payment-method-added` | `onBillingPaymentMethodAdded` | |
 | | `pont-billing-payment-method-default-changed` | `onBillingPaymentMethodDefaultChanged` | |
