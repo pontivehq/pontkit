@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.0](https://github.com/revotech-group/pontkit/compare/server-v1.27.0...server-v1.28.0) (2026-12-04)
+
+
+### Features
+
+* **server:** the platform API client, PontivePlatform ([76ebe70](https://github.com/revotech-group/pontkit/commit/76ebe70fac642a24bd8b65526f03d5d83a38f84b))
+
 ## [1.27.0](https://github.com/revotech-group/pontkit/compare/server-v1.26.0...server-v1.27.0) (2026-12-04)
 
 
