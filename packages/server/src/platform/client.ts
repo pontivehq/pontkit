@@ -48,8 +48,8 @@ function inBrowser(): boolean {
  *
  * ```ts
  * const platform = new PontivePlatform({ workspaceKey: process.env.PONTIVE_WORKSPACE_KEY });
- * const instance = await platform.instances.create({ project_id: "proj_…", name: "preview-42" });
- * const key = await platform.instances.createSecretKey(instance.id, { name: "ci", role: "developer" });
+ * const instance = await platform.instances.create({ project_id: "proj_…", environment: "non_production", name: "preview-42" });
+ * const key = await platform.instances.createSecretKey(instance.id!, { name: "ci", role: "developer" });
  * ```
  *
  * A workspace key or personal access token reaches one workspace, with its

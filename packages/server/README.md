@@ -161,11 +161,31 @@ const page = await pontive.users.list({ limit: 50 }); // or one page: page.data,
   header such as the `ETag` an `if_match` update needs.
 - **Billing** is typed like the rest: `pontive.billing.customers.create({ name:
   "Acme" })` takes a `CreateCustomerRequest` and resolves to a `Customer`.
-- Not in this client: the platform API (`api.pontive.com`: workspaces,
-  projects, instances).
-
 The client is generated from the management API's OpenAPI documents;
 `src/management/generated` is not edited by hand.
+
+### The platform API
+
+`PontivePlatform` calls `api.pontive.com`: your workspace, its projects,
+instances, members, invitations, domains and webhooks, and each instance's
+secret keys. It takes a **workspace secret key** (`pontive_wsk_…`, for CI,
+Terraform and provisioning; made by a workspace owner or admin under
+*Workspace → Settings → API keys*) or a **personal access token**
+(`pontive_pat_…`, for your own scripts; *Account → Personal access tokens*).
+Either reaches one workspace, with its role there.
+
+```ts
+import { PontivePlatform, Pontive } from "@pontive/server";
+
+const platform = new PontivePlatform(); // PONTIVE_WORKSPACE_KEY or PONTIVE_ACCESS_TOKEN
+const instance = await platform.instances.create({ project_id: "proj_…", environment: "non_production", name: "preview-42" });
+const key = await platform.instances.createSecretKey(instance.id!, { name: "ci", role: "developer" });
+const pontive = new Pontive({ secretKey: key.value }); // that instance's management API
+```
+
+`platformUrl` / `PONTIVE_PLATFORM_URL` points it at another installation.
+Creating or deleting a workspace, its ownership, its keys and personal access
+tokens stay in the dashboard and are not in this client.
 
 ## Using Pontive with a coding agent
 
