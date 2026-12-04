@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.27.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.26.0...pontive-v1.27.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **cli:** a declined or interrupted command reports the error code canceled ([7869812](https://github.com/revotech-group/pontkit/commit/786981287be71b8c5bafe7d15cb77ca29b6f23ea))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.26.0 to ^1.27.0
+
 ## [1.26.0](https://github.com/revotech-group/pontkit/compare/pontive-v1.25.0...pontive-v1.26.0) (2026-12-04)
 
 
