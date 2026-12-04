@@ -27,3 +27,4 @@ export {
 } from "./organization";
 export type { ServerAuthConfig } from "./config";
 export { Pontive, PontiveAPIError, PontiveConnectionError, type PontiveOptions } from "./management";
+export { PLATFORM_URL, PontivePlatform, type PontivePlatformOptions, type PlatformTypes } from "./platform";
