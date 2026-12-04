@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.0](https://github.com/revotech-group/pontkit/compare/server-v1.25.0...server-v1.26.0) (2026-12-04)
+
+
+### Features
+
+* **server:** billing currencies and the end customer's customers are paged lists ([de183da](https://github.com/revotech-group/pontkit/commit/de183da16f8b80236b1e5d0ab497bc0cbff0ef19))
+
 ## [1.25.0](https://github.com/revotech-group/pontkit/compare/server-v1.24.0...server-v1.25.0) (2026-12-04)
 
 
