@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.1](https://github.com/revotech-group/pontkit/compare/server-v1.29.0...server-v1.29.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **server:** billing event names carry no billing. prefix in the generated docs ([b1685e2](https://github.com/revotech-group/pontkit/commit/b1685e2f3c54f8871399caf6deac792663b58754))
+
 ## [1.29.0](https://github.com/revotech-group/pontkit/compare/server-v1.28.0...server-v1.29.0) (2026-12-04)
 
 
