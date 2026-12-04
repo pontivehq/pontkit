@@ -32,7 +32,7 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 | Express | `express` | `@pontive/server` | `pontive.ts`: `pontiveRoutes` and `pontiveSession` middleware |
 | Node | anything else | `@pontive/server` | `pontive.ts`: `handlePontive(req, res)` for `node:http` |
 | Python | `pyproject.toml`, `requirements.txt`, `setup.py`, `setup.cfg` or `Pipfile`, and no `package.json` | nothing | nothing; the next steps say `pip install pontive` (`uv add` or `poetry add` when it sees their lockfile) and to load `.env.local` |
-| Go | `go.mod`, and no `package.json` | nothing | nothing; the next steps say `go get github.com/pontivehq/pontive-go` and to load `.env.local` |
+| Go | `go.mod`, and no `package.json` | nothing | nothing; the next steps say `go get github.com/pontivehq/pontive-go/serverauth` and to load `.env.local` |
 
 JavaScript projects get `.js`/`.jsx` files, CommonJS ones `require`. The package
 manager is the one whose lockfile is there (npm, pnpm, yarn or bun). `init`

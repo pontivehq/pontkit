@@ -84,7 +84,7 @@ describe("pontive init, signed out", () => {
 
   it.each([
     ["Python", { "pyproject.toml": '[project]\nname = "notes-api"\n', "uv.lock": "" }, "python", "uv add pontive"],
-    ["Go", { "go.mod": "module github.com/acme/notes-api\n" }, "go", "go get github.com/pontivehq/pontive-go"],
+    ["Go", { "go.mod": "module github.com/acme/notes-api\n" }, "go", "go get github.com/pontivehq/pontive-go/serverauth"],
   ])("gives a %s project the instance and .env.local, and installs and writes nothing else", async (_, files, framework, step) => {
     const dir = tempProject(files);
     const { fetch, calls } = api();

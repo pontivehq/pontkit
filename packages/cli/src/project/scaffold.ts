@@ -264,7 +264,7 @@ function node(project: Project, express: boolean): ScaffoldPlan {
  * which the app loads itself (neither SDK reads a file).
  */
 function serverLanguage(project: Project, language: "python" | "go"): ScaffoldPlan {
-  const sdk = language === "python" ? "pontive" : "github.com/pontivehq/pontive-go";
+  const sdk = language === "python" ? "pontive" : "github.com/pontivehq/pontive-go/serverauth";
   const [command, args] = installCommand(project.packageManager, [sdk]);
 
   return {
