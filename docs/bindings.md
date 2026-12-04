@@ -104,9 +104,9 @@ event can be cancelled with `event.preventDefault()`.
 | | `pont-invitation-resent` | `onInvitationResent` | |
 | | `pont-invitation-revoked` | `onInvitationRevoked` | |
 | checkout | `pont-checkout-completed` | `onCheckoutCompleted` | stay on the page or route yourself |
-| | `pont-checkout-cancelled` | `onCheckoutCancelled` | handle Cancel yourself |
+| | `pont-checkout-canceled` | `onCheckoutCanceled` | handle Cancel yourself |
 | billing portal | `pont-billing-contract-changed` | `onBillingContractChanged` | |
-| | `pont-billing-contract-cancelled` | `onBillingContractCancelled` | |
+| | `pont-billing-contract-canceled` | `onBillingContractCanceled` | |
 | | `pont-billing-cancellation-revoked` | `onBillingCancellationRevoked` | |
 | | `pont-billing-invoice-paid` | `onBillingInvoicePaid` | |
 | | `pont-billing-payment-method-added` | `onBillingPaymentMethodAdded` | |
