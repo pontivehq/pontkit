@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.29.3](https://github.com/revotech-group/pontkit/compare/pontive-v1.29.2...pontive-v1.29.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **cli:** a Go project's next step gets serverauth, so go.sum has go-jose and the first build works ([2c06930](https://github.com/revotech-group/pontkit/commit/2c069301715d2e6e6f77523a86c73e2d4d108b7d))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.29.2 to ^1.29.3
+
 ## [1.29.2](https://github.com/revotech-group/pontkit/compare/pontive-v1.29.1...pontive-v1.29.2) (2026-12-04)
 
 
