@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.0](https://github.com/revotech-group/pontkit/compare/server-v1.29.4...server-v1.30.0) (2026-12-04)
+
+
+### Features
+
+* **server:** the platform client regenerated for the sandbox environment and the workspace audit log ([addbd2f](https://github.com/revotech-group/pontkit/commit/addbd2ff0c5da66e63c00fe5ff919d02a0233c56))
+
 ## [1.29.4](https://github.com/revotech-group/pontkit/compare/server-v1.29.3...server-v1.29.4) (2026-12-04)
 
 
