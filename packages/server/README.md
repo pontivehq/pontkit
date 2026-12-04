@@ -159,8 +159,8 @@ const page = await pontive.users.list({ limit: 50 }); // or one page: page.data,
   `details` and `requestId`. No answer at all is `PontiveConnectionError`.
 - **Headers.** `await call.withResponse()` gives `{ data, response }`, for a
   header such as the `ETag` an `if_match` update needs.
-- **Billing** operations take and return open objects until the API documents
-  their shapes.
+- **Billing** is typed like the rest: `pontive.billing.customers.create({ name:
+  "Acme" })` takes a `CreateCustomerRequest` and resolves to a `Customer`.
 - Not in this client: the platform API (`api.pontive.com`: workspaces,
   projects, instances).
 

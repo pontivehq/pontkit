@@ -55,7 +55,7 @@ describe("configuration", () => {
     const pontive = new Pontive({ secretKey: KEY, fetch: f.fn, env: {} });
     await pontive.users.get("usr_1");
     await pontive.authz.evaluateAccess({});
-    await pontive.billing.usage.createEvents({ events: [] });
+    await pontive.billing.usage.createEvents([{ event_type: "api_call" }]);
     expect(f.calls.map((c) => c.url.origin + c.url.pathname)).toEqual([
       "https://api.eu.pontive.com/v1/users/usr_1",
       "https://authz.eu.pontive.com/access/v1/evaluation",
