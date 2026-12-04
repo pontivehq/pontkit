@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.28.0](https://github.com/revotech-group/pontkit/compare/react-v1.27.0...react-v1.28.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/pontkit-core 1.92.0 in every package ([0903048](https://github.com/revotech-group/pontkit/commit/0903048522aa67d4af90e68f2530f45879808792))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.27.0 to ^1.28.0
+
 ## [1.27.0](https://github.com/revotech-group/pontkit/compare/react-v1.26.0...react-v1.27.0) (2026-12-04)
 
 

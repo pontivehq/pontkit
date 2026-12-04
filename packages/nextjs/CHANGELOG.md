@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.28.0](https://github.com/revotech-group/pontkit/compare/nextjs-v1.27.0...nextjs-v1.28.0) (2026-12-04)
+
+
+### Miscellaneous Chores
+
+* **nextjs:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.27.0 to ^1.28.0
+    * @pontive/react bumped from ^1.27.0 to ^1.28.0
+    * @pontive/server bumped from ^1.27.0 to ^1.28.0
+
 ## [1.27.0](https://github.com/revotech-group/pontkit/compare/nextjs-v1.26.0...nextjs-v1.27.0) (2026-12-04)
 
 
