@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.0](https://github.com/revotech-group/pontkit/compare/server-v1.26.0...server-v1.27.0) (2026-12-04)
+
+
+### Features
+
+* **server:** the Customer's access replaces the subject state ([be99770](https://github.com/revotech-group/pontkit/commit/be997706fa9a2b2d487a8bd7bb1f6e8be949d6cf))
+
 ## [1.26.0](https://github.com/revotech-group/pontkit/compare/server-v1.25.0...server-v1.26.0) (2026-12-04)
 
 
