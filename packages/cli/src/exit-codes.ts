@@ -8,7 +8,7 @@ export const ExitCode = {
   /** Anything else that went wrong. */
   Error: 1,
   /** The user, or a missing `--yes` in agent mode, declined. */
-  Cancelled: 2,
+  Canceled: 2,
   /** Pontive rate limited the call; the JSON carries `retry_after` in seconds. */
   RateLimited: 3,
   /** The command needs a signed-in Pontive account (`pontive login`). */

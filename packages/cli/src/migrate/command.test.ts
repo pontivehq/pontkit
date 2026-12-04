@@ -183,7 +183,7 @@ describe("pontive migrate import", () => {
     const api = fakeApi();
     const r = await cli(["migrate", "import", file, "--source", "msrc_S", "--apply"], { fetch: api.fetch, env: { CLAUDECODE: "1" } });
     expect(r.code).toBe(2);
-    expect(r.json()).toMatchObject({ ok: false, error: { code: "cancelled" } });
+    expect(r.json()).toMatchObject({ ok: false, error: { code: "canceled" } });
     expect(r.json().error.message).toMatch(/--yes/);
     expect(api.calls).toHaveLength(0);
   });

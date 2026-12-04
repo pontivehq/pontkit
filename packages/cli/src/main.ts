@@ -74,7 +74,7 @@ export async function main(options: MainOptions): Promise<number> {
       error instanceof CliError
         ? error
         : options.signal.aborted
-          ? new CliError("cancelled", "Cancelled.", ExitCode.Cancelled)
+          ? new CliError("canceled", "Cancelled.", ExitCode.Canceled)
           : new CliError("internal_error", error instanceof Error ? error.message : String(error));
 
     if (agentMode) {

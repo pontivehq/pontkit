@@ -20,6 +20,6 @@ export class CliError extends Error {
 }
 
 /** The user declined, or agent mode needed `--yes` and did not have it. */
-export function cancelled(message: string, extra: Record<string, unknown> = {}): CliError {
-  return new CliError("cancelled", message, ExitCode.Cancelled, extra);
+export function canceled(message: string, extra: Record<string, unknown> = {}): CliError {
+  return new CliError("canceled", message, ExitCode.Canceled, extra);
 }

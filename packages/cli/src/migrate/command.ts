@@ -8,7 +8,7 @@ import { rm } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import type { Command, CommandResult, Context, OptionsConfig } from "../command";
 import { confirm } from "../command";
-import { cancelled, CliError } from "../errors";
+import { canceled, CliError } from "../errors";
 import { PontiveApi } from "./api";
 import { EXPORTERS, exporter, runExport, type ExportContext, type ExportStats } from "./exporters";
 import { flagString, flagStrings, loadOptional } from "./exporters/common";
@@ -143,7 +143,7 @@ function exportContext(ctx: Context): ExportContext {
 function requireConsentAvailable(ctx: Context, what: string): void {
   if (ctx.yes || (!ctx.agentMode && ctx.interactive)) return;
   const why = ctx.agentMode ? "Agent mode never prompts" : "There is no terminal to ask on";
-  throw cancelled(`${what} writes to the instance. ${why}: pass --yes to consent, after reading the dry run (run it without --apply).`, {
+  throw canceled(`${what} writes to the instance. ${why}: pass --yes to consent, after reading the dry run (run it without --apply).`, {
     hint: "Re-run without --apply to see the dry run, then with --apply --yes.",
   });
 }
@@ -379,7 +379,7 @@ async function revertCommand(ctx: Context): Promise<CommandResult> {
   if (!apply) return { data: { run_id: id, applied: false, dry_run: dry }, human: [...dryLines, "", `Delete them: pontive migrate revert ${id} --apply`] };
 
   for (const line of dryLines) ctx.out.info(line);
-  if (!(await confirm(ctx, `Delete what run ${id} created? This cannot be undone.`))) throw cancelled("Not reverted.", { run_id: id, dry_run: dry });
+  if (!(await confirm(ctx, `Delete what run ${id} created? This cannot be undone.`))) throw canceled("Not reverted.", { run_id: id, dry_run: dry });
 
   const total = { users_deleted: 0, organizations_deleted: 0, kept: [] as typeof dry.kept, calls: 0 };
   for (;;) {
@@ -476,7 +476,7 @@ async function sourceCommand(ctx: Context): Promise<CommandResult> {
     case "delete": {
       const sourceId = needId();
       requireConsentAvailable(ctx, "source delete");
-      if (!(await confirm(ctx, `Delete migration source ${sourceId} and its users' legacy identities?`))) throw cancelled("Not deleted.");
+      if (!(await confirm(ctx, `Delete migration source ${sourceId} and its users' legacy identities?`))) throw canceled("Not deleted.");
       await client.deleteSource(sourceId);
       return { data: { source_id: sourceId, deleted: true }, human: [`Deleted ${sourceId}.`] };
     }

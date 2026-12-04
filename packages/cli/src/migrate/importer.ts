@@ -7,7 +7,7 @@
  */
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import { cancelled, CliError } from "../errors";
+import { canceled, CliError } from "../errors";
 import type { PontiveApi } from "./api";
 import { organizationBatches, userBatches } from "./batch";
 import { readLines, type Summary } from "./format";
@@ -308,7 +308,7 @@ export async function runImport(api: PontiveApi, source: RowSource, settings: Im
   const failing = dry.users.failed + dry.organizations.failed + dry.root_members.failed;
   const question = `Apply to run ${run.id}: ${rows} rows written${failing > 0 ? `, ${failing} failing` : ""}?`;
   if (!(await io.confirm(question))) {
-    throw cancelled("Not applied. The dry run above is what --apply would do; pass --yes to apply without asking.", { run_id: run.id, dry_run: dry });
+    throw canceled("Not applied. The dry run above is what --apply would do; pass --yes to apply without asking.", { run_id: run.id, dry_run: dry });
   }
 
   const applied = await pass(api, run, source, settings, io, false, state);

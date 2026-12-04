@@ -154,7 +154,7 @@ describe("pontive init, signed out", () => {
 
     const refused = await runCli(dir, ["init", "--reset", "--skip-install"], { fetch: api().fetch });
     expect(refused.code).toBe(2);
-    expect(refused.result.error.code).toBe("cancelled");
+    expect(refused.result.error.code).toBe("canceled");
 
     const fresh = fakeFetch(async (call) => provisioned(call, { instance_id: "inst_02new", issuer: "https://new.example" }));
     const { code, result } = await runCli(dir, ["init", "--reset", "--yes", "--skip-install"], { fetch: fresh.fetch });

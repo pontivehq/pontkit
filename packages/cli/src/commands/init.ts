@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { envVarsFor } from "@pontive/server/keyless";
 import { apiBaseUrl, type CreateUnclaimedInstanceRequest, type UnclaimedInstance } from "../api";
 import { confirm, type Command, type CommandResult, type Context } from "../command";
-import { CliError, cancelled } from "../errors";
+import { CliError, canceled } from "../errors";
 import { ExitCode } from "../exit-codes";
 import { decryptSecrets, ephemeralKey, type ProvisionedSecrets } from "../jwe";
 import { apiFor, box, humanDate, isExpired } from "../keyless";
@@ -181,7 +181,7 @@ async function run(ctx: Context): Promise<CommandResult> {
   const nextSteps = [...plan.nextSteps];
 
   if (reset && !(await confirm(ctx, "Provision a new unclaimed instance and point .env.local at it? The current instance is left to expire."))) {
-    throw cancelled(ctx.agentMode ? "init --reset provisions a new instance; pass --yes to confirm." : "Cancelled.");
+    throw canceled(ctx.agentMode ? "init --reset provisions a new instance; pass --yes to confirm." : "Cancelled.");
   }
 
   // Refuse an expired instance before touching anything: never provision a
