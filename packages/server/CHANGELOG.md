@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.0](https://github.com/revotech-group/pontkit/compare/server-v1.28.0...server-v1.29.0) (2026-12-04)
+
+
+### Features
+
+* **server:** the login ID policy is authn.loginIdPolicy ([37c5330](https://github.com/revotech-group/pontkit/commit/37c533057bf9503a7fe5eae914f12cfc3de00c16))
+
 ## [1.28.0](https://github.com/revotech-group/pontkit/compare/server-v1.27.0...server-v1.28.0) (2026-12-04)
 
 
