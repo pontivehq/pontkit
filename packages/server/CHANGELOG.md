@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.0](https://github.com/revotech-group/pontkit/compare/server-v1.24.0...server-v1.25.0) (2026-12-04)
+
+
+### Features
+
+* **server:** billing's management methods take and return typed objects ([de4252d](https://github.com/revotech-group/pontkit/commit/de4252d10d40066d296cb28de5abb1bdeb6d1707))
+
 ## [1.24.0](https://github.com/revotech-group/pontkit/compare/server-v1.23.1...server-v1.24.0) (2026-12-03)
 
 
