@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.29.4](https://github.com/revotech-group/pontkit/compare/react-v1.29.3...react-v1.29.4) (2026-12-04)
+
+
+### Bug Fixes
+
+* **server:** read the region from the sandbox and production secret key shapes ([47c2edc](https://github.com/revotech-group/pontkit/commit/47c2edc550b99c3ae1f8e46d2cdb887bacebdfe7))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.29.3 to ^1.29.4
+
 ## [1.29.3](https://github.com/revotech-group/pontkit/compare/react-v1.29.2...react-v1.29.3) (2026-12-04)
 
 
