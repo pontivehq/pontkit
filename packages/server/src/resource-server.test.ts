@@ -128,7 +128,7 @@ async function token(
   const issuer = opts.issuer ?? ISSUER_A;
   const key = keys[opts.signWith ?? issuer]!;
   return new SignJWT({
-    sub: "usr_1",
+    sub: "user_1",
     aud: RESOURCE,
     client_id: "app_1",
     scope: "openid files:read",
@@ -175,7 +175,7 @@ describe("verify", () => {
     const p = await rs.verify(bearer(t));
 
     expect(p).toEqual({
-      sub: "usr_1",
+      sub: "user_1",
       kind: "user",
       clientId: "app_1",
       orgId: "org_1",
@@ -184,7 +184,7 @@ describe("verify", () => {
       scopes: ["openid", "files:read"],
       isDelegated: false,
       token: t,
-      claims: expect.objectContaining({ sub: "usr_1", org_id: "org_1", client_id: "app_1" }),
+      claims: expect.objectContaining({ sub: "user_1", org_id: "org_1", client_id: "app_1" }),
     });
   });
 
@@ -198,7 +198,7 @@ describe("verify", () => {
 
   it("tells the kind from the sub's prefix and reads agent_instance and act", async () => {
     const rs = server();
-    const svc = await rs.verifyToken(await token({ sub: "svc_1", org_id: undefined }));
+    const svc = await rs.verifyToken(await token({ sub: "sa_1", org_id: undefined }));
     expect(svc.kind).toBe("service_account");
     expect(svc.orgId).toBeUndefined();
 
@@ -206,25 +206,25 @@ describe("verify", () => {
     expect(agent).toMatchObject({ kind: "agent", agentInstance: "run-42" });
 
     const delegated = await rs.verifyToken(
-      await token({ sub: "usr_1", agent_instance: "ignored", act: { sub: "agt_9", agent_instance: "run-7" } }),
+      await token({ sub: "user_1", agent_instance: "ignored", act: { sub: "agt_9", agent_instance: "run-7" } }),
     );
     expect(delegated.agentInstance).toBeUndefined();
     expect(delegated.actor).toEqual({ sub: "agt_9", kind: "agent", agentInstance: "run-7" });
   });
 
   it("marks an agent's token for a user as delegated: the subject stays the user", async () => {
-    const p = await server().verifyToken(await token({ sub: "usr_1", act: { sub: "agt_9", agent_instance: "run-7" } }));
+    const p = await server().verifyToken(await token({ sub: "user_1", act: { sub: "agt_9", agent_instance: "run-7" } }));
     expect(p.isDelegated).toBe(true);
     expect(p.kind).toBe("user");
-    expect(p.sub).toBe("usr_1");
+    expect(p.sub).toBe("user_1");
     if (!p.isDelegated) throw new Error("narrowing");
     expect(p.actor).toEqual({ sub: "agt_9", kind: "agent", agentInstance: "run-7" });
   });
 
   it("does not mark a service account conduit as delegated", async () => {
-    const p = await server().verifyToken(await token({ sub: "usr_1", act: { sub: "svc_api" } }));
+    const p = await server().verifyToken(await token({ sub: "user_1", act: { sub: "sa_api" } }));
     expect(p.isDelegated).toBe(false);
-    expect(p.actor).toEqual({ sub: "svc_api", kind: "service_account" });
+    expect(p.actor).toEqual({ sub: "sa_api", kind: "service_account" });
   });
 
   it("is undelegated and actorless without act", async () => {
@@ -234,7 +234,7 @@ describe("verify", () => {
   });
 
   it("refuses an actor that is neither an agent nor a service account", async () => {
-    const err = await refusal(server().verifyToken(await token({ act: { sub: "usr_2" } })));
+    const err = await refusal(server().verifyToken(await token({ act: { sub: "user_2" } })));
     expect(err.code).toBe("invalid_token");
   });
 
@@ -246,7 +246,7 @@ describe("verify", () => {
   it("accepts a token from the second issuer, fetching that issuer's keys", async () => {
     const rs = server();
     const p = await rs.verifyToken(await token({}, { issuer: ISSUER_B }));
-    expect(p.sub).toBe("usr_1");
+    expect(p.sub).toBe("user_1");
     expect(net.calls).toContain(`${ISSUER_B}/oauth2/jwks`);
     expect(net.calls).not.toContain(`${ISSUER_A}/oauth2/jwks`);
   });
@@ -271,12 +271,12 @@ describe("verify", () => {
 
   it("accepts a token whose aud is a list containing the resource", async () => {
     const p = await server().verifyToken(await token({ aud: ["app_1", RESOURCE] }));
-    expect(p.sub).toBe("usr_1");
+    expect(p.sub).toBe("user_1");
   });
 
   it("allows 60 s of leeway on exp by default, and none when configured so", async () => {
     const justExpired = await token({ exp: nowS() - 30 });
-    await expect(server().verifyToken(justExpired)).resolves.toMatchObject({ sub: "usr_1" });
+    await expect(server().verifyToken(justExpired)).resolves.toMatchObject({ sub: "user_1" });
 
     expect((await refusal(server({ leewaySeconds: 0 }).verifyToken(justExpired))).code).toBe("invalid_token");
     expect((await refusal(server().verifyToken(await token({ exp: nowS() - 120 })))).code).toBe("invalid_token");
@@ -308,7 +308,7 @@ describe("verify", () => {
     await rs.verifyToken(await token());
     const after = net.calls.length;
     await rs.verifyToken(await token());
-    await rs.verifyToken(await token({ sub: "svc_2" }));
+    await rs.verifyToken(await token({ sub: "sa_2" }));
     expect(net.calls.length).toBe(after);
   });
 });
@@ -360,7 +360,7 @@ describe("challenges", () => {
   it("returns the principal when the token holds every scope", async () => {
     const p = await server().requireBearer({ scopes: ["files:read"] })(bearer(await token()));
     expect(p).not.toBeInstanceOf(Response);
-    expect(p).toMatchObject({ sub: "usr_1" });
+    expect(p).toMatchObject({ sub: "user_1" });
   });
 
   it("omits resource_metadata for an identifier that is not a URL", async () => {
@@ -371,7 +371,7 @@ describe("challenges", () => {
     expect(res.headers.get("www-authenticate")).toBe(`Bearer scope="files:read"`);
 
     const p = await rs.verifyToken(await token({ aud: "urn:acme:billing" }));
-    expect(p.sub).toBe("usr_1");
+    expect(p.sub).toBe("user_1");
     expect(await rs.handleWellKnown(new Request("https://x.example/.well-known/oauth-protected-resource"))).toBeNull();
   });
 });
@@ -438,7 +438,7 @@ describe("protected resource metadata", () => {
 
   it("can be fetched from Pontive with the service account's credentials, and is cached", async () => {
     const rs = server({
-      metadata: { fetch: { apiId: "api_1", managementUrl: MGMT, credential: { clientId: "svc_1", clientSecret: "s" } } },
+      metadata: { fetch: { apiId: "api_1", managementUrl: MGMT, credential: { clientId: "sa_1", clientSecret: "s" } } },
     });
 
     const doc = await rs.metadata();
@@ -460,7 +460,7 @@ describe("protected resource metadata", () => {
       net.tokenRequests = [];
       net.metadataAuth = [];
       const rs = server({
-        metadata: { fetch: { apiId: "api_1", managementUrl: `${MGMT}${suffix}`, credential: { clientId: "svc_1", clientSecret: "s" } } },
+        metadata: { fetch: { apiId: "api_1", managementUrl: `${MGMT}${suffix}`, credential: { clientId: "sa_1", clientSecret: "s" } } },
       });
       await rs.metadata();
       expect(net.tokenRequests[0]!.get("resource")).toBe(MGMT);
@@ -562,7 +562,7 @@ describe("express adapter", () => {
       expressRequireBearer(rs, { scopes: ["files:read"] })(req, fakeRes(), (err) => (err ? reject(err) : resolve())),
     );
 
-    expect(req.principal?.sub).toBe("usr_1");
+    expect(req.principal?.sub).toBe("user_1");
     expect(req.auth?.clientId).toBe("app_1");
     expect(req.auth?.resource?.toString()).toBe(RESOURCE);
     expect(principalOf(req.auth)).toBe(req.principal);
@@ -629,7 +629,7 @@ describe("mcp adapter", () => {
     await middleware(req as never, {} as never, next);
 
     expect(next).toHaveBeenCalledOnce();
-    expect(principalOf(req.auth as never)?.sub).toBe("usr_1");
+    expect(principalOf(req.auth as never)?.sub).toBe("user_1");
   });
 
   it("lets the SDK name the metadata URL in its challenge", async () => {

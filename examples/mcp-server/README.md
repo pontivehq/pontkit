@@ -53,7 +53,7 @@ npx @modelcontextprotocol/inspector
 
 Transport *Streamable HTTP*, URL `http://localhost:3333/mcp`, **Connect**. The
 Inspector follows the `401`, registers, and opens the instance's sign-in page.
-After consent, run **Tools → whoami**: it shows your `usr_` id, the client id,
+After consent, run **Tools → whoami**: it shows your `user_` id, the client id,
 the scopes and, with an organization, `org_id`, roles and permissions.
 
 **Claude (custom connector)** needs a public https URL. Expose the server with

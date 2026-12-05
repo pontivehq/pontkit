@@ -98,7 +98,7 @@ function fakeApi(
       });
     }
     if (method === "POST" && url.pathname === "/v1/user-imports/uimp_T/revert") {
-      if (body!.dry_run) return ok({ object: "user_import_revert", dry_run: true, users_deleted: 3, organizations_deleted: 1, kept: [{ user_id: "usr_k", reason: "signed_in" }], remaining: 0 });
+      if (body!.dry_run) return ok({ object: "user_import_revert", dry_run: true, users_deleted: 3, organizations_deleted: 1, kept: [{ user_id: "user_k", reason: "signed_in" }], remaining: 0 });
       return ok({ object: "user_import_revert", dry_run: false, users_deleted: 2, organizations_deleted: 1, kept: [], remaining: remaining.shift() ?? 0 });
     }
     if (method === "GET" && url.pathname === "/v1/user-imports/uimp_T/records") {

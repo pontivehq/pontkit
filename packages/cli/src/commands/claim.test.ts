@@ -3,14 +3,14 @@ import { readKeyless } from "../project/files";
 import { SECRETS, errorBody, expectNoSecrets, fakeFetch, json, runCli, tempProject } from "../testing";
 
 const KEYLESS = {
-  instance_id: "inst_01test",
+  instance_id: "ins_01test",
   issuer: "https://x.auth.eu.pontive.dev",
   app_id: "app_01test",
   claim_token: SECRETS.claim_token,
   expires_at: "2026-12-09T10:00:00Z",
   region: "eu",
 };
-const LINK = { object: "claim_link", url: "https://app.pontive.com/claim/inst_01test#code=abc", expires_at: "2026-12-02T11:00:00Z" };
+const LINK = { object: "claim_link", url: "https://app.pontive.com/claim/ins_01test#code=abc", expires_at: "2026-12-02T11:00:00Z" };
 
 function project() {
   return tempProject({ "package.json": {}, ".pontive/keyless.json": KEYLESS });
@@ -33,7 +33,7 @@ describe("pontive claim", () => {
     });
 
     expect(code).toBe(0);
-    expect(result).toEqual({ ok: true, command: "claim", instance_id: "inst_01test", status: "claimed" });
+    expect(result).toEqual({ ok: true, command: "claim", instance_id: "ins_01test", status: "claimed" });
     expect(opened).toBe(false);
     expect(stderr.join("\n")).toContain(LINK.url);
     expect(sleeps).toEqual([5000, 5000, 5000]);

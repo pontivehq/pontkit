@@ -87,7 +87,7 @@ class FakeIssuer {
       .setProtectedHeader({ alg: "RS256", kid: "k1" })
       .setIssuer(ISSUER)
       .setAudience(CLIENT_ID)
-      .setSubject("usr_1")
+      .setSubject("user_1")
       .setIssuedAt()
       .setExpirationTime("15m")
       .sign(privateKey);
@@ -99,7 +99,7 @@ class FakeIssuer {
       .setProtectedHeader({ alg: "RS256", kid: "k1" })
       .setIssuer(ISSUER)
       .setAudience(CLIENT_ID)
-      .setSubject("usr_1")
+      .setSubject("user_1")
       .setIssuedAt()
       .setExpirationTime("15m")
       .sign(privateKey);
@@ -115,11 +115,11 @@ class FakeIssuer {
     };
 
     if (withIdToken) {
-      out.id_token = await new SignJWT({ nonce: this.nonce, email: "jane@acme.test", name: "Jane", email_verified: true, sid: "ses_1" })
+      out.id_token = await new SignJWT({ nonce: this.nonce, email: "jane@acme.test", name: "Jane", email_verified: true, sid: "sess_1" })
         .setProtectedHeader({ alg: "RS256", kid: "k1" })
         .setIssuer(ISSUER)
         .setAudience(CLIENT_ID)
-        .setSubject("usr_1")
+        .setSubject("user_1")
         .setIssuedAt()
         .setExpirationTime("5m")
         .sign(privateKey);
@@ -218,9 +218,9 @@ describe("sign-in", () => {
     await signIn(jar);
 
     const session = await auth.getSession(jar.header());
-    expect(session?.user).toMatchObject({ id: "usr_1", email: "jane@acme.test", name: "Jane", emailVerified: true });
+    expect(session?.user).toMatchObject({ id: "user_1", email: "jane@acme.test", name: "Jane", emailVerified: true });
     expect(session?.accessToken).toBe("at_1");
-    expect(session?.sessionId).toBe("ses_1");
+    expect(session?.sessionId).toBe("sess_1");
     expect(session).not.toHaveProperty("refreshToken");
 
     // Nothing readable in the cookie either.
@@ -377,7 +377,7 @@ describe("logout", () => {
 
     const location = new URL(res!.headers.get("location")!);
     expect(location.origin + location.pathname).toBe(`${ISSUER}/oauth2/logout`);
-    expect(location.searchParams.get("logout_hint")).toBe("ses_1");
+    expect(location.searchParams.get("logout_hint")).toBe("sess_1");
     expect(location.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/login`);
     expect(jar.cookies.has("pontive_session")).toBe(false);
   });
@@ -393,7 +393,7 @@ describe("claims", () => {
     expect(session?.claims).toMatchObject({
       legacy_user_id: "fb_9xK2",
       plan: { tier: "pro" },
-      sub: "usr_1",
+      sub: "user_1",
       iss: ISSUER,
     });
   });

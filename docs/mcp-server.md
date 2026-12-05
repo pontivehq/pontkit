@@ -72,7 +72,7 @@ app.use(wellKnown(rs)); // the metadata routes
 app.post("/mcp", requireBearer(rs, { scopes: ["files:read"] }), async (req, res) => {
   const server = new McpServer({ name: "acme-files", version: "1.0.0" });
   server.registerTool("list_files", { description: "List your files" }, async (extra) => {
-    const caller = principalOf(extra.authInfo)!; // usr_…, svc_… or agt_…
+    const caller = principalOf(extra.authInfo)!; // user_…, sa_… or agt_…
     return { content: [{ type: "text", text: `files of ${caller.sub}` }] };
   });
 
@@ -238,7 +238,7 @@ token call it.
 
 ```ts
 type Principal = {
-  sub: string;                   // usr_…, svc_… or agt_…: whom the token speaks for
+  sub: string;                   // user_…, sa_… or agt_…: whom the token speaks for
   kind: "user" | "service_account" | "agent";   // from the sub's prefix
   clientId: string;
   orgId?: string;
@@ -247,7 +247,7 @@ type Principal = {
   scopes: string[];
   isDelegated: boolean;          // an agent acting for the user in sub
   actor?: {                      // who acts for the subject (the act claim)
-    sub: string;                 // agt_… (delegated) or svc_… (an API calling downstream)
+    sub: string;                 // agt_… (delegated) or sa_… (an API calling downstream)
     kind: "agent" | "service_account";
     agentInstance?: string;
   };
@@ -280,7 +280,7 @@ await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:re
 ```
 
 The credential must hold `sys:authz:check`. A token whose actor is neither an
-agent nor a service account is refused as `invalid_token`. A `svc_` actor is a
+agent nor a service account is refused as `invalid_token`. A `sa_` actor is a
 registered API's backend calling downstream for the user: only the user is
 evaluated, so it is not delegated.
 

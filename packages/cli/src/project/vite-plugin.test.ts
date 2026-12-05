@@ -31,7 +31,7 @@ function project(): string {
     [
       "PONTIVE_ISSUER=https://acme-k3x9q2pa-dev.auth.us.pontive.dev",
       "PONTIVE_CLIENT_ID=app_01visible",
-      "PONTIVE_INSTANCE_ID=inst_01notneeded",
+      "PONTIVE_INSTANCE_ID=ins_01notneeded",
       ...Object.entries(SECRET_VALUES).map(([k, v]) => `${k}=${v}`),
     ].join("\n"),
   );
@@ -70,6 +70,6 @@ describe("the generated Vite plugin", () => {
       expect(bundle).not.toContain(value);
       expect(bundle).not.toContain(name);
     }
-    expect(bundle).not.toContain("inst_01notneeded");
+    expect(bundle).not.toContain("ins_01notneeded");
   });
 });

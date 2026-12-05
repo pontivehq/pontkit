@@ -47,10 +47,10 @@ describe("pontive init, signed out", () => {
       PONTIVE_CLIENT_SECRET: SECRETS.client_secret,
       PONTIVE_SESSION_SECRET: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
       PONTIVE_SECRET_KEY: SECRETS.secret_key,
-      PONTIVE_INSTANCE_ID: "inst_01test",
+      PONTIVE_INSTANCE_ID: "ins_01test",
     });
     expect(await readKeyless(dir)).toEqual({
-      instance_id: "inst_01test",
+      instance_id: "ins_01test",
       issuer: "https://acme-notes-k3x9q2pa-dev.auth.eu.pontive.dev",
       app_id: "app_01test",
       claim_token: SECRETS.claim_token,
@@ -66,7 +66,7 @@ describe("pontive init, signed out", () => {
       framework: "nextjs",
       package_manager: "npm",
       installed: ["@pontive/nextjs"],
-      instance: { status: "provisioned", instance_id: "inst_01test", region: "eu", expires_at: "2026-12-09T10:00:00Z" },
+      instance: { status: "provisioned", instance_id: "ins_01test", region: "eu", expires_at: "2026-12-09T10:00:00Z" },
       env: { added: expect.arrayContaining(["PONTIVE_SECRET_KEY"]), kept: [] },
     });
   });
@@ -100,7 +100,7 @@ describe("pontive init, signed out", () => {
       PONTIVE_CLIENT_SECRET: SECRETS.client_secret,
       PONTIVE_SESSION_SECRET: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
     });
-    expect(await readKeyless(dir)).toMatchObject({ instance_id: "inst_01test", claim_token: SECRETS.claim_token });
+    expect(await readKeyless(dir)).toMatchObject({ instance_id: "ins_01test", claim_token: SECRETS.claim_token });
     expect(readFileSync(join(dir, ".gitignore"), "utf8")).toContain(".env.local\n.pontive/\n");
     expect(readdirSync(dir).sort()).toEqual([".env.local", ".gitignore", ".pontive", ...Object.keys(files)].sort());
 
@@ -124,7 +124,7 @@ describe("pontive init, signed out", () => {
     const { code, result } = await runCli(dir, ["init", "--skip-install"], { fetch: second.fetch });
     expect(code).toBe(0);
     expect(second.calls).toHaveLength(0);
-    expect(result.instance).toMatchObject({ status: "reused", instance_id: "inst_01test" });
+    expect(result.instance).toMatchObject({ status: "reused", instance_id: "ins_01test" });
   });
 
   it("uses an instance already configured in .env.local", async () => {
@@ -138,7 +138,7 @@ describe("pontive init, signed out", () => {
   it("refuses an expired instance with exit 5 and never provisions over it", async () => {
     const dir = tempProject({
       ...NEXT,
-      ".pontive/keyless.json": { instance_id: "inst_old", issuer: "https://o", app_id: "app_o", claim_token: "t", expires_at: "2026-11-01T00:00:00Z", region: "us" },
+      ".pontive/keyless.json": { instance_id: "ins_old", issuer: "https://o", app_id: "app_o", claim_token: "t", expires_at: "2026-11-01T00:00:00Z", region: "us" },
     });
     const { fetch, calls } = api();
     const { code, result } = await runCli(dir, ["init", "--skip-install"], { fetch });
@@ -156,15 +156,15 @@ describe("pontive init, signed out", () => {
     expect(refused.code).toBe(2);
     expect(refused.result.error.code).toBe("canceled");
 
-    const fresh = fakeFetch(async (call) => provisioned(call, { instance_id: "inst_02new", issuer: "https://new.example" }));
+    const fresh = fakeFetch(async (call) => provisioned(call, { instance_id: "ins_02new", issuer: "https://new.example" }));
     const { code, result } = await runCli(dir, ["init", "--reset", "--yes", "--skip-install"], { fetch: fresh.fetch });
     expect(code).toBe(0);
-    expect(result.instance).toMatchObject({ status: "provisioned", instance_id: "inst_02new" });
+    expect(result.instance).toMatchObject({ status: "provisioned", instance_id: "ins_02new" });
     const after = (await readEnvLocal(dir));
-    expect(after.get("PONTIVE_INSTANCE_ID")).toBe("inst_02new");
+    expect(after.get("PONTIVE_INSTANCE_ID")).toBe("ins_02new");
     expect(after.get("PONTIVE_ISSUER")).toBe("https://new.example");
     expect(after.get("PONTIVE_SESSION_SECRET")).toBe(before.get("PONTIVE_SESSION_SECRET"));
-    expect((await readKeyless(dir))?.instance_id).toBe("inst_02new");
+    expect((await readKeyless(dir))?.instance_id).toBe("ins_02new");
   });
 
   it("asks before --reset in human mode", async () => {

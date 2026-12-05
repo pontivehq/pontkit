@@ -63,8 +63,8 @@ so on. Method names are the operation ids with the namespace's noun dropped:
 the query and header parameters as one object, then the options:
 
 ```ts
-await pontive.users.get("usr_…");                                  // an id, or a username
-await pontive.users.update("usr_…", { name: "Ada" });
+await pontive.users.get("user_…");                                  // an id, or a username
+await pontive.users.update("user_…", { name: "Ada" });
 await pontive.organizations.listMembers("org_…", { roles: ["admin"] });
 await pontive.authn.passwordPolicy.update({ min_length: 12 }, { if_match: etag });
 ```

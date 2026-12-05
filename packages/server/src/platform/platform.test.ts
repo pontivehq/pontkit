@@ -56,9 +56,9 @@ describe("PontivePlatform", () => {
         : json(403, { error: { type: "forbidden", code: "credential_refused", message: "done in the dashboard" } }),
     );
     const platform = new PontivePlatform({ workspaceKey: "pontive_wsk_abc", fetch: f.fn, env: {} });
-    const key = await platform.instances.createSecretKey("inst_1", { name: "ci", role: "developer" });
+    const key = await platform.instances.createSecretKey("ins_1", { name: "ci", role: "developer" });
     expect(key.value).toBe("pontive_sk_sandbox_us_x");
-    expect(f.calls[0].url.pathname).toBe("/v1/instances/inst_1/secret-keys");
+    expect(f.calls[0].url.pathname).toBe("/v1/instances/ins_1/secret-keys");
 
     const err = await platform.workspaces.get("ws_1").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PontiveAPIError);

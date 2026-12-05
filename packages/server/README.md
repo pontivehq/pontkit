@@ -102,7 +102,7 @@ import { createAuthorizationClient } from "@pontive/server/authorization";
 const authz = createAuthorizationClient({
   managementUrl: "https://api.us.pontive.com",         // the authz host is https://authz.us.pontive.com
   issuer: "https://acme.auth.us.pontive.app",          // to exchange client credentials
-  credential: { clientId: "svc_…", clientSecret: "…" }, // holds sys:authz:check; or a key, or () => token
+  credential: { clientId: "sa_…", clientSecret: "…" }, // holds sys:authz:check; or a key, or () => token
 });
 
 await authz.check(principal, "doc:write", { type: "doc", id: "doc_1" }, { scopes: ["files:write"] });

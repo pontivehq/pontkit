@@ -30,7 +30,7 @@ import type { Principal } from "./resource-server";
  * const authz = createAuthorizationClient({
  *   managementUrl: "https://api.us.pontive.com",
  *   issuer: "https://acme.auth.us.pontive.app",
- *   credential: { clientId: "svc_…", clientSecret: process.env.PONTIVE_SECRET! },
+ *   credential: { clientId: "sa_…", clientSecret: process.env.PONTIVE_SECRET! },
  * });
  *
  * if (!(await authz.check(principal, "doc:write", { type: "doc", id: docId }, { scopes: ["docs:write"] }))) {

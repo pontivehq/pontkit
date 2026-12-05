@@ -42,7 +42,7 @@ function fakeApi(opts: { claimStatus?: number } = {}) {
   const calls: { url: string; method: string; headers: Headers; body?: unknown }[] = [];
   const instance = {
     object: "unclaimed_instance",
-    instance_id: "inst_01auth",
+    instance_id: "ins_01auth",
     project_id: "proj_01auth",
     name: "Untitled app",
     region: "us",
@@ -60,9 +60,9 @@ function fakeApi(opts: { claimStatus?: number } = {}) {
     const url = String(input);
     calls.push({ url, method: init?.method ?? "GET", headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (url === `${API}/v1/unclaimed-instances`) return Response.json(instance, { status: 201 });
-    if (url === `${API}/v1/unclaimed-instances/inst_01auth/claim-links`) {
+    if (url === `${API}/v1/unclaimed-instances/ins_01auth/claim-links`) {
       if (opts.claimStatus === 409) return Response.json({ error: { code: "instance_claimed", message: "claimed" } }, { status: 409 });
-      return Response.json({ object: "claim_link", url: "https://app.pontive.com/claim/inst_01auth#code=abc", expires_at: "x" }, { status: 201 });
+      return Response.json({ object: "claim_link", url: "https://app.pontive.com/claim/ins_01auth#code=abc", expires_at: "x" }, { status: 201 });
     }
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
@@ -131,7 +131,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
     // One boxed message, with no secret in it.
     expect(logger.warn).toHaveBeenCalledTimes(1);
     const message = String(logger.warn.mock.calls[0]![0]);
-    expect(message).toContain("inst_01auth");
+    expect(message).toContain("ins_01auth");
     for (const secret of [instance.client_secret, instance.secret_key, instance.claim_token]) expect(message).not.toContain(secret);
 
     // A second auth in the same process (another module graph) creates nothing.
@@ -146,7 +146,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
     const auth = createServerAuth({ fetch: fetchImpl, logger }, { projectDir: dir });
     const response = await auth.handle(new Request("http://localhost:3000/api/auth/claim"));
     expect(response!.status).toBe(302);
-    expect(response!.headers.get("location")).toBe("https://app.pontive.com/claim/inst_01auth#code=abc");
+    expect(response!.headers.get("location")).toBe("https://app.pontive.com/claim/ins_01auth#code=abc");
     const mint = calls.find(c => c.url.endsWith("/claim-links"))!;
     expect(mint.headers.get("x-pontive-claim-token")).toBe(instance.claim_token);
     expect(response!.headers.get("location")).not.toContain(instance.claim_token);
@@ -162,7 +162,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
 
   it("an expired keyless.json stops with what to do, and never provisions another", async () => {
     const expired: KeylessRecord = {
-      instance_id: "inst_gone",
+      instance_id: "ins_gone",
       issuer: ISSUER,
       app_id: "app_gone",
       claim_token: "pontive_ct_gone",
@@ -181,7 +181,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
 
   it("after the restart, with the issuer from .env.local, the claim route stays while keyless.json matches", async () => {
     const record: KeylessRecord = {
-      instance_id: "inst_01auth",
+      instance_id: "ins_01auth",
       issuer: ISSUER,
       app_id: "app_01auth",
       claim_token: `pontive_ct_${generateSessionSecret()}`,
@@ -208,7 +208,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
 
   it("a 401 from the instance is reported once, saying to reset, and nothing is provisioned", async () => {
     const record: KeylessRecord = {
-      instance_id: "inst_01auth",
+      instance_id: "ins_01auth",
       issuer: ISSUER,
       app_id: "app_01auth",
       expires_at: new Date(Date.now() + 3 * DAY).toISOString(),

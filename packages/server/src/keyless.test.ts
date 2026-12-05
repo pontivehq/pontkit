@@ -29,7 +29,7 @@ const DAY = 24 * 60 * 60 * 1000;
 function instanceBody(overrides: Record<string, unknown> = {}) {
   return {
     object: "unclaimed_instance",
-    instance_id: "inst_01test",
+    instance_id: "ins_01test",
     project_id: "proj_01test",
     name: "Untitled app",
     region: "eu",
@@ -87,7 +87,7 @@ describe("createUnclaimedInstance", () => {
       { app: { type: "web", redirect_uris: loopbackCallbacks() }, client: { name: "@pontive/nextjs", version: "1.2.3" } },
       { apiUrl: `${API}/`, fetch: fetchImpl },
     );
-    expect(got.instance_id).toBe("inst_01test");
+    expect(got.instance_id).toBe("ins_01test");
     expect(calls).toHaveLength(2);
     expect(calls[0]!.url).toBe(`${API}/v1/unclaimed-instances`);
     expect(calls[0]!.method).toBe("POST");
@@ -189,7 +189,7 @@ describe("ensureKeylessInstance", () => {
 
   it("stops at an expired instance and never creates another over it", async () => {
     const expired: KeylessRecord = {
-      instance_id: "inst_old",
+      instance_id: "ins_old",
       issuer: "https://old-dev.auth.us.pontive.dev",
       app_id: "app_old",
       claim_token: "pontive_ct_old",
@@ -209,7 +209,7 @@ describe("ensureKeylessInstance", () => {
     // `pontive init --reset` replaces it.
     const got = await ensureKeylessInstance({ ...options(fetchImpl), reset: true });
     expect(got.created).toBe(true);
-    expect((await readKeylessRecord(dir))!.instance_id).toBe("inst_01test");
+    expect((await readKeylessRecord(dir))!.instance_id).toBe("ins_01test");
   });
 
   it("two workers at once create one instance: the second waits on the lock and reuses it", async () => {
@@ -278,7 +278,7 @@ describe("the files", () => {
 
 describe("claim links and the console message", () => {
   const record: KeylessRecord = {
-    instance_id: "inst_01test",
+    instance_id: "ins_01test",
     issuer: "https://x-dev.auth.us.pontive.dev",
     app_id: "app_1",
     claim_token: `pontive_ct_${generateSessionSecret()}`,
@@ -288,11 +288,11 @@ describe("claim links and the console message", () => {
 
   it("mints a claim link with the claim token in its header, never the URL", async () => {
     const { calls, fetchImpl } = fakeApi(() =>
-      Response.json({ object: "claim_link", url: "https://app.pontive.com/claim/inst_01test#code=c", expires_at: "x" }, { status: 201 }),
+      Response.json({ object: "claim_link", url: "https://app.pontive.com/claim/ins_01test#code=c", expires_at: "x" }, { status: 201 }),
     );
     const link = await claimLinkFor(record, { apiUrl: API, fetch: fetchImpl });
-    expect(link.url).toBe("https://app.pontive.com/claim/inst_01test#code=c");
-    expect(calls[0]!.url).toBe(`${API}/v1/unclaimed-instances/inst_01test/claim-links`);
+    expect(link.url).toBe("https://app.pontive.com/claim/ins_01test#code=c");
+    expect(calls[0]!.url).toBe(`${API}/v1/unclaimed-instances/ins_01test/claim-links`);
     expect(calls[0]!.method).toBe("POST");
     expect(calls[0]!.headers.get("x-pontive-claim-token")).toBe(record.claim_token);
     expect(calls[0]!.url).not.toContain(record.claim_token!);
@@ -305,7 +305,7 @@ describe("claim links and the console message", () => {
 
   it("the boxed message names the instance and its date, and no secret", () => {
     const message = keylessMessage(record, { created: true });
-    expect(message).toContain("inst_01test (us)");
+    expect(message).toContain("ins_01test (us)");
     expect(message).toContain("Wed, 9 Dec 2026");
     expect(message).toContain("npx pontive claim");
     expect(message).not.toContain(record.claim_token!);

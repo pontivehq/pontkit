@@ -70,7 +70,7 @@ export async function provisioned(call: Call, overrides: Record<string, unknown>
   const { client_secret, ...rest } = SECRETS;
   return json(201, {
     object: "unclaimed_instance",
-    instance_id: "inst_01test",
+    instance_id: "ins_01test",
     project_id: "proj_01test",
     name: call.body?.name ?? "Untitled app",
     region: call.body?.region ?? "eu",

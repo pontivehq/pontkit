@@ -169,7 +169,7 @@ binds:
 | `mcpAuthorization` | The tool rule above. Without it, any valid token for the API may call every tool. A rule can use any claim: `jwt.sub`, `jwt.org_id`, `jwt.roles`, `jwt.permissions`. |
 | `backendAuth: passthrough` | Forwards the caller's token to your server. Keep it if your server verifies the token too (for example with `@pontive/server`'s resource-server middleware, [mcp-server.md](./mcp-server.md), configured with the same identifier), or if it reads the caller from the token. Leave it out otherwise. The token's audience is this API, so forwarding it to the server behind the gateway is not token passthrough to another API. |
 
-Pontive's access tokens carry `sub` (`usr_…`, `svc_…` or `agt_…`), `client_id`,
+Pontive's access tokens carry `sub` (`user_…`, `sa_…` or `agt_…`), `client_id`,
 `scope`, `org_id`, `roles` and `permissions`, and `act` when an agent acts for
 a user. All are usable in `mcpAuthorization` rules and in agentgateway's
 other CEL policies, such as rate limits keyed on `jwt.sub`.

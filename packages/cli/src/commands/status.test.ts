@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SECRETS, errorBody, expectNoSecrets, fakeFetch, json, runCli, tempProject } from "../testing";
 
 const KEYLESS = {
-  instance_id: "inst_01test",
+  instance_id: "ins_01test",
   issuer: "https://x.auth.eu.pontive.dev",
   app_id: "app_01test",
   claim_token: SECRETS.claim_token,
@@ -21,7 +21,7 @@ describe("pontive status", () => {
       ok: true,
       command: "status",
       instance: {
-        instance_id: "inst_01test",
+        instance_id: "ins_01test",
         region: "eu",
         issuer: KEYLESS.issuer,
         app_id: "app_01test",

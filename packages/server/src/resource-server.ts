@@ -31,7 +31,7 @@ export type PrincipalKind = "user" | "service_account" | "agent";
 /** What every verified principal carries. */
 interface PrincipalBase {
   /**
-   * `usr_…`, `svc_…` or `agt_…`: whom the token speaks for.
+   * `user_…`, `sa_…` or `agt_…`: whom the token speaks for.
    *
    * **For a delegated principal (`isDelegated`) this is the delegator, not the
    * caller.** The caller is the agent in `actor`, and its authority is the
@@ -69,7 +69,7 @@ interface PrincipalBase {
 
 /** Who acts for the subject, from the token's `act` claim (RFC 8693 §4.1). */
 export interface PrincipalActor {
-  /** `agt_…` for an agent acting for its delegator; `svc_…` for an API's backend calling downstream for the user. */
+  /** `agt_…` for an agent acting for its delegator; `sa_…` for an API's backend calling downstream for the user. */
   sub: string;
   kind: "agent" | "service_account";
   /** The agent's running copy, when it named one. */
@@ -329,7 +329,7 @@ const AS_METADATA_TTL_MS = 10 * 60 * 1000;
 /** OIDC's own scopes, which a token may carry beside the API's. */
 const OIDC_SCOPES = new Set(["openid", "profile", "email", "address", "phone", "offline_access"]);
 
-const KINDS: Record<string, PrincipalKind> = { usr: "user", svc: "service_account", agt: "agent" };
+const KINDS: Record<string, PrincipalKind> = { user: "user", sa: "service_account", agt: "agent" };
 
 /** jose errors that mean the token is bad, rather than that the keys could not be fetched. */
 const INVALID_TOKEN_CODES = new Set([
@@ -681,7 +681,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
           ...(typeof act!.agent_instance === "string" ? { agentInstance: act!.agent_instance } : {}),
         },
       };
-    } else if (actorSub?.startsWith("svc_")) {
+    } else if (actorSub?.startsWith("sa_")) {
       principal = { ...base, isDelegated: false, actor: { sub: actorSub, kind: "service_account" } };
     } else if (actorSub) {
       // An act this server does not know how to evaluate: refuse it rather

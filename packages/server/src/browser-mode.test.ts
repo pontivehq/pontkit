@@ -57,11 +57,11 @@ function accessToken(
   opts: { exp?: string | number; aud?: string; iss?: string; claims?: Record<string, unknown> } = {},
 ): Promise<string> {
   // As Pontive issues them: who (sub) and what (scope, sid), no profile.
-  return new SignJWT({ sid: "ses_1", scope: "openid", jti: Math.random().toString(36), ...opts.claims })
+  return new SignJWT({ sid: "sess_1", scope: "openid", jti: Math.random().toString(36), ...opts.claims })
     .setProtectedHeader({ alg: "RS256", kid: "k1" })
     .setIssuer(opts.iss ?? ISSUER)
     .setAudience(opts.aud ?? CLIENT_ID)
-    .setSubject("usr_1")
+    .setSubject("user_1")
     .setIssuedAt()
     .setExpirationTime(opts.exp ?? "5m")
     .sign(privateKey);
@@ -77,7 +77,7 @@ beforeEach(() => {
   tokenCalls = 0;
   userinfoCalls = 0;
   userinfoStatus = 200;
-  userinfoSub = "usr_1";
+  userinfoSub = "user_1";
   warnings = [];
   auth = createServerAuth({
     issuer: ISSUER,
@@ -96,14 +96,14 @@ describe("browser mode", () => {
     const token = await accessToken();
     const out = await auth.refresh(request("/projects", { [ACCESS_COOKIE]: token, [SESSION_HINT_COOKIE]: "1" }));
 
-    expect(out.session?.user).toMatchObject({ id: "usr_1", email: "jane@acme.test", name: "Jane Doe", emailVerified: true });
+    expect(out.session?.user).toMatchObject({ id: "user_1", email: "jane@acme.test", name: "Jane Doe", emailVerified: true });
     expect(out.session?.accessToken).toBe(token);
-    expect(out.session?.sessionId).toBe("ses_1");
+    expect(out.session?.sessionId).toBe("sess_1");
     expect(out.handshake).toBeUndefined();
     expect(out.setCookies).toEqual([]);
     expect(tokenCalls).toBe(0);
 
-    expect((await auth.getSession(`${ACCESS_COOKIE}=${token}`))?.user.id).toBe("usr_1");
+    expect((await auth.getSession(`${ACCESS_COOKIE}=${token}`))?.user.id).toBe("user_1");
   });
 
   it("sends a signed-in browser with a lapsed token through the handshake, never refreshing itself", async () => {
@@ -146,7 +146,7 @@ describe("browser mode", () => {
     const token = await accessToken();
 
     const session = await auth.getSession(`${ACCESS_COOKIE}=${token}`);
-    expect(session?.user.id).toBe("usr_1");
+    expect(session?.user.id).toBe("user_1");
     expect(session?.user.email).toBeUndefined();
     expect(warnings.some((w) => w.includes("profile"))).toBe(true);
 
@@ -155,9 +155,9 @@ describe("browser mode", () => {
   });
 
   it("names the user the token names, whatever the profile says", async () => {
-    userinfoSub = "usr_someone_else";
+    userinfoSub = "user_someone_else";
     const session = await auth.getSession(`${ACCESS_COOKIE}=${await accessToken()}`);
-    expect(session?.user.id).toBe("usr_1");
+    expect(session?.user.id).toBe("user_1");
   });
 
   it("refuses a token for another app or another issuer, and says so", async () => {
@@ -203,7 +203,7 @@ describe("browser mode organizations", () => {
 
     const session = await auth.getSession(`${ACCESS_COOKIE}=${token}`);
 
-    expect(session?.claims).toMatchObject({ legacy_user_id: "fb_9xK2", sub: "usr_1", sid: "ses_1", iss: ISSUER });
+    expect(session?.claims).toMatchObject({ legacy_user_id: "fb_9xK2", sub: "user_1", sid: "sess_1", iss: ISSUER });
     // The profile fills the user, never the claims: they are the token's alone.
     expect(session?.claims).not.toHaveProperty("email");
   });

@@ -19,7 +19,7 @@ const AUTHZ = "https://authz.us.pontive.com";
 const ISSUER = "https://acme.auth.us.pontive.app";
 
 const user: Principal = {
-  sub: "usr_u",
+  sub: "user_u",
   kind: "user",
   clientId: "app_1",
   orgId: "org_a",
@@ -32,7 +32,7 @@ const user: Principal = {
 };
 
 const delegated: Principal = {
-  sub: "usr_u",
+  sub: "user_u",
   kind: "user",
   clientId: "agt_g",
   orgId: "org_a",
@@ -45,7 +45,7 @@ const delegated: Principal = {
   claims: {},
 };
 
-const conduit: Principal = { ...user, actor: { sub: "svc_api", kind: "service_account" } };
+const conduit: Principal = { ...user, actor: { sub: "sa_api", kind: "service_account" } };
 
 type Call = { method: string; url: string; auth: string | null; body?: Record<string, unknown> };
 
@@ -68,7 +68,7 @@ class FakeManagement {
   };
   /** A decision's context: the verified principal, for a check by token. */
   context = (call: Call) => (byToken(call) ? { context: { principal: this.echo } } : {});
-  echo: TokenPrincipal = { sub: "usr_u", act: { sub: "agt_g" }, aud: ["https://files"], scope: "files:read", org_id: "org_a" };
+  echo: TokenPrincipal = { sub: "user_u", act: { sub: "agt_g" }, aud: ["https://files"], scope: "files:read", org_id: "org_a" };
 
   fetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -111,19 +111,19 @@ describe("check", () => {
         method: "POST",
         url: `${AUTHZ}/access/v1/evaluation`,
         auth: "Bearer sk_test",
-        body: { subject: { type: "user", id: "usr_u" }, action: { name: "doc:write" }, resource: { type: "doc", id: "res_1" } },
+        body: { subject: { type: "user", id: "user_u" }, action: { name: "doc:write" }, resource: { type: "doc", id: "res_1" } },
       },
     ]);
   });
 
   it("checks a service-account conduit as its subject", async () => {
     await client().check(conduit, "doc:write", doc);
-    expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "user", id: "usr_u" } });
+    expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "user", id: "user_u" } });
   });
 
   it("checks a service account as itself", async () => {
-    await client().check({ ...user, sub: "svc_s", kind: "service_account" }, "doc:write", doc);
-    expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "service_account", id: "svc_s" } });
+    await client().check({ ...user, sub: "sa_s", kind: "service_account" }, "doc:write", doc);
+    expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "service_account", id: "sa_s" } });
   });
 
   it("checks a delegated principal by token and never names the user (S81)", async () => {
@@ -134,7 +134,7 @@ describe("check", () => {
       action: { name: "doc:write" },
       resource: { type: "doc", id: "res_1" },
     });
-    expect(JSON.stringify(body)).not.toContain("usr_u");
+    expect(JSON.stringify(body)).not.toContain("user_u");
   });
 
   it("asks an explicit authz host, or the management origin when it has no api. label", async () => {
@@ -149,7 +149,7 @@ describe("check", () => {
       await createAuthorizationClient({
         managementUrl: `${MGMT}${suffix}`,
         issuer: ISSUER,
-        credential: { clientId: "svc_1", clientSecret: "s" },
+        credential: { clientId: "sa_1", clientSecret: "s" },
         fetch: mgmt.fetch,
       }).check(user, "doc:read", doc);
     }
@@ -209,7 +209,7 @@ describe("check", () => {
   });
 
   it("exchanges client credentials once for a management token", async () => {
-    const c = client({ clientId: "svc_rs", clientSecret: "s3cret" });
+    const c = client({ clientId: "sa_rs", clientSecret: "s3cret" });
     await c.check(user, "doc:read", doc);
     await c.check(user, "doc:read", doc);
     expect(mgmt.tokenRequests).toHaveLength(1);
@@ -249,7 +249,7 @@ describe("checkBatch", () => {
   it("sends an undelegated batch by subject, every evaluation answered", async () => {
     expect(await client().checkBatch(user, items(2))).toEqual([true, true]);
     expect(mgmt.calls[0]!.body).toEqual({
-      subject: { type: "user", id: "usr_u" },
+      subject: { type: "user", id: "user_u" },
       evaluations: [
         { action: { name: "doc:read" }, resource: { type: "doc", id: "res_0" } },
         { action: { name: "doc:read" }, resource: { type: "doc", id: "res_1" } },
@@ -295,7 +295,7 @@ describe("listAccessible", () => {
   it("lists an undelegated principal by subject, its organization in context", async () => {
     mgmt.answer = () => Response.json({ results: [{ type: "doc", id: "res_1", properties: {} }], page: { next_token: "2", count: 1, total: 30 } });
     const page = await client().listAccessible(user, { resourceType: "doc", organizationId: "org_a" });
-    expect(mgmt.calls[0]!.body).toEqual({ subject: { type: "user", id: "usr_u" }, resource: { type: "doc" }, context: { organization_id: "org_a" } });
+    expect(mgmt.calls[0]!.body).toEqual({ subject: { type: "user", id: "user_u" }, resource: { type: "doc" }, context: { organization_id: "org_a" } });
     expect(page).toEqual({ data: [{ id: "res_1", resource_type: "doc", name: "", roles: [] }], nextPageToken: "2", total: 30 });
   });
 
@@ -369,7 +369,7 @@ describe("filterAccessible", () => {
     const body = batchCalls()[0]!.body!;
     // Each distinct id is asked about once.
     expect((body.evaluations as { resource: { id: string } }[]).map((e) => e.resource.id)).toEqual(["res_2", "res_1", "res_4"]);
-    expect(body).toHaveProperty("subject", who.isDelegated ? { type: "token", id: "delegated-token" } : { type: "user", id: "usr_u" });
+    expect(body).toHaveProperty("subject", who.isDelegated ? { type: "token", id: "delegated-token" } : { type: "user", id: "user_u" });
   });
 
   it("asks nothing for no items, or none with an id", async () => {
@@ -406,7 +406,7 @@ describe("filterAccessible", () => {
       expect((b.page as { limit: number }).limit).toBe(100);
       expect(b.action).toEqual({ name: "doc:read" });
       expect(b.resource).toEqual({ type: "doc" });
-      expect(b.subject).toEqual(who.isDelegated ? { type: "token", id: "delegated-token" } : { type: "user", id: "usr_u" });
+      expect(b.subject).toEqual(who.isDelegated ? { type: "token", id: "delegated-token" } : { type: "user", id: "user_u" });
     }
   });
 

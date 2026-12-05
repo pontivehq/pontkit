@@ -20,7 +20,7 @@ vi.mock("@pontive/server", () => ({
 const { pontiveAuth } = await import("./auth");
 
 const session: Session = {
-  user: { id: "usr_1", emailVerified: true },
+  user: { id: "user_1", emailVerified: true },
   accessToken: "at_2",
   expiresAt: Date.now() + 900_000,
   organization: null,

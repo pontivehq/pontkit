@@ -53,11 +53,11 @@ describe("configuration", () => {
   it("takes the region from the secret key, and the authz and ingest hosts beside it", async () => {
     const f = fakeFetch(() => json(200, {}));
     const pontive = new Pontive({ secretKey: KEY, fetch: f.fn, env: {} });
-    await pontive.users.get("usr_1");
+    await pontive.users.get("user_1");
     await pontive.authz.evaluateAccess({});
     await pontive.billing.usage.createEvents([{ event_type: "api_call" }]);
     expect(f.calls.map((c) => c.url.origin + c.url.pathname)).toEqual([
-      "https://api.eu.pontive.com/v1/users/usr_1",
+      "https://api.eu.pontive.com/v1/users/user_1",
       "https://authz.eu.pontive.com/access/v1/evaluation",
       "https://ingest.eu.pontive.com/v1/usage/events",
     ]);
@@ -71,12 +71,12 @@ describe("configuration", () => {
     const f = fakeFetch(() => json(200, {}));
     const pontive = new Pontive({
       fetch: f.fn,
-      env: { PONTIVE_SECRET_KEY: "pontive_sk_au_k", PONTIVE_INSTANCE_ID: "inst_1" },
+      env: { PONTIVE_SECRET_KEY: "pontive_sk_au_k", PONTIVE_INSTANCE_ID: "ins_1" },
     });
-    await pontive.users.get("usr_1");
+    await pontive.users.get("user_1");
     expect(f.calls[0].url.origin).toBe("https://api.au.pontive.com");
     expect(f.calls[0].headers.get("authorization")).toBe("Bearer pontive_sk_au_k");
-    expect(f.calls[0].headers.get("x-pontive-instance-id")).toBe("inst_1");
+    expect(f.calls[0].headers.get("x-pontive-instance-id")).toBe("ins_1");
   });
 
   it("refuses a missing credential or region", () => {
@@ -101,7 +101,7 @@ describe("configuration", () => {
 
 describe("requests", () => {
   it("sends the key, escapes path values and decodes the body", async () => {
-    const { pontive, calls } = client(() => json(200, { id: "usr_1", email: "a@example.com" }));
+    const { pontive, calls } = client(() => json(200, { id: "user_1", email: "a@example.com" }));
     const user = await pontive.users.get("a/b c");
     expect(user.email).toBe("a@example.com");
     expect(calls[0].url.pathname).toBe("/v1/users/a%2Fb%20c");
@@ -125,10 +125,10 @@ describe("requests", () => {
 
   it("retries a 503 with the same idempotency key, honouring Retry-After", async () => {
     const { pontive, calls } = client((_, n) =>
-      n < 3 ? json(503, { error: { code: "service_unavailable" } }, { "retry-after": "0" }) : json(201, { id: "cust_1" }),
+      n < 3 ? json(503, { error: { code: "service_unavailable" } }, { "retry-after": "0" }) : json(201, { id: "cus_1" }),
     );
     const customer = await pontive.billing.customers.create({ name: "Acme" });
-    expect(customer.id).toBe("cust_1");
+    expect(customer.id).toBe("cus_1");
     expect(calls).toHaveLength(3);
     const key = calls[0].headers.get("x-idempotency-key");
     expect(key).toMatch(/^[0-9a-f-]{36}$/);
@@ -141,13 +141,13 @@ describe("requests", () => {
   it("retries a POST without a key only on a 429", async () => {
     let status = 500;
     const { pontive, calls } = client(() => json(status, { error: { code: "x" } }, { "retry-after": "0" }));
-    await expect(pontive.users.unlock("usr_1")).rejects.toBeInstanceOf(PontiveAPIError);
+    await expect(pontive.users.unlock("user_1")).rejects.toBeInstanceOf(PontiveAPIError);
     expect(calls).toHaveLength(1);
     status = 429;
-    await expect(pontive.users.unlock("usr_1")).rejects.toBeInstanceOf(RateLimitError);
+    await expect(pontive.users.unlock("user_1")).rejects.toBeInstanceOf(RateLimitError);
     expect(calls).toHaveLength(4);
     status = 503;
-    await expect(pontive.users.get("usr_1", { maxRetries: 0 })).rejects.toMatchObject({ status: 503 });
+    await expect(pontive.users.get("user_1", { maxRetries: 0 })).rejects.toMatchObject({ status: 503 });
     expect(calls).toHaveLength(5);
   });
 
@@ -175,14 +175,14 @@ describe("requests", () => {
     expect((err as Error).message).toContain("invalid_email");
 
     const nf = client(() => json(404, { error: { code: "not_found" } }));
-    await expect(nf.pontive.users.get("usr_x")).rejects.toBeInstanceOf(NotFoundError);
+    await expect(nf.pontive.users.get("user_x")).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it("raises a network failure as a connection error", async () => {
     const { pontive } = client(() => {
       throw new TypeError("fetch failed");
     });
-    await expect(pontive.users.get("usr_1", { maxRetries: 0 })).rejects.toBeInstanceOf(PontiveConnectionError);
+    await expect(pontive.users.get("user_1", { maxRetries: 0 })).rejects.toBeInstanceOf(PontiveConnectionError);
   });
 
   it("exposes the response, for an ETag, and returns files as bytes", async () => {
@@ -200,7 +200,7 @@ describe("requests", () => {
 
   it("answers void for no content", async () => {
     const { pontive } = client(() => new Response(null, { status: 204 }));
-    await expect(pontive.users.delete("usr_1")).resolves.toBeUndefined();
+    await expect(pontive.users.delete("user_1")).resolves.toBeUndefined();
   });
 });
 
@@ -209,16 +209,16 @@ describe("paging", () => {
     const { pontive, calls } = client((req) => {
       const page = req.url.searchParams.get("page");
       return page === "2"
-        ? json(200, { data: [{ id: "usr_3" }], pagination: { page: 2, total_pages: 2 } })
-        : json(200, { data: [{ id: "usr_1" }, { id: "usr_2" }], pagination: { page: 1, total_pages: 2 } });
+        ? json(200, { data: [{ id: "user_3" }], pagination: { page: 2, total_pages: 2 } })
+        : json(200, { data: [{ id: "user_1" }, { id: "user_2" }], pagination: { page: 1, total_pages: 2 } });
     });
     const ids: string[] = [];
     for await (const user of pontive.users.list({ limit: 2 })) ids.push(user.id!);
-    expect(ids).toEqual(["usr_1", "usr_2", "usr_3"]);
+    expect(ids).toEqual(["user_1", "user_2", "user_3"]);
     expect(calls.map((c) => c.url.search)).toEqual(["?limit=2", "?limit=2&page=2"]);
 
     const first = await pontive.users.list();
-    expect(first.data.map((u) => u.id)).toEqual(["usr_1", "usr_2"]);
+    expect(first.data.map((u) => u.id)).toEqual(["user_1", "user_2"]);
     expect(first.hasNextPage()).toBe(true);
     const second = await first.nextPage();
     expect(second.hasNextPage()).toBe(false);
@@ -239,12 +239,12 @@ describe("paging", () => {
 
 describe("the signed-in user", () => {
   it("calls pontive.me on the issuer's auth domain with the me token", async () => {
-    const f = fakeFetch(() => json(200, { id: "usr_1" }));
+    const f = fakeFetch(() => json(200, { id: "user_1" }));
     const pontive = new Pontive({ token: "me-token", issuer: "https://login.acme.com/", fetch: f.fn, env: {} });
     await pontive.me.get();
     expect(f.calls[0].url.href).toBe("https://login.acme.com/v1/me");
     expect(f.calls[0].headers.get("authorization")).toBe("Bearer me-token");
-    await expect(pontive.users.get("usr_1")).rejects.toThrow(/no region/);
+    await expect(pontive.users.get("user_1")).rejects.toThrow(/no region/);
     const { pontive: keyed } = client(() => json(200, {}));
     await expect(keyed.me.get()).rejects.toThrow(/issuer/);
   });
@@ -267,11 +267,11 @@ describe("client credentials", () => {
       }
       apiCalls++;
       if (req.headers.get("authorization") === "Bearer tok1" && apiCalls > 1) return json(401, { error: { code: "invalid_token" } });
-      return json(200, { id: "usr_1" });
+      return json(200, { id: "user_1" });
     });
-    const pontive = new Pontive({ clientId: "svc_1", clientSecret: "s", issuer, fetch: f.fn, env: {} });
-    await pontive.users.get("usr_1");
-    await pontive.users.get("usr_1");
+    const pontive = new Pontive({ clientId: "sa_1", clientSecret: "s", issuer, fetch: f.fn, env: {} });
+    await pontive.users.get("user_1");
+    await pontive.users.get("user_1");
     expect(issued).toBe(2);
     expect(forms[0].get("grant_type")).toBe("client_credentials");
     expect(forms[0].get("resource")).toBe("https://api.us.pontive.com");

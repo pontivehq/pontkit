@@ -101,7 +101,7 @@ function inBrowser(): boolean {
  *
  * ```ts
  * const pontive = new Pontive({ secretKey: process.env.PONTIVE_SECRET_KEY });
- * const user = await pontive.users.get("usr_…");
+ * const user = await pontive.users.get("user_…");
  * for await (const org of pontive.organizations.list()) console.log(org.name);
  * ```
  *
