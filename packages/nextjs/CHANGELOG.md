@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.31.0](https://github.com/revotech-group/pontkit/compare/nextjs-v1.30.0...nextjs-v1.31.0) (2026-12-05)
+
+
+### Features
+
+* **server:** a token's subject is user_, sa_ or agt_, and ids take the pontive-spec 50 prefixes ([8fdfc99](https://github.com/revotech-group/pontkit/commit/8fdfc9913d306cb44e447205ab4d2e9c5b4966df))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.30.0 to ^1.31.0
+    * @pontive/react bumped from ^1.30.0 to ^1.31.0
+    * @pontive/server bumped from ^1.30.0 to ^1.31.0
+
 ## [1.30.0](https://github.com/revotech-group/pontkit/compare/nextjs-v1.29.4...nextjs-v1.30.0) (2026-12-04)
 
 

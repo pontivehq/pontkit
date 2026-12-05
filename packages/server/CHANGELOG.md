@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.31.0](https://github.com/revotech-group/pontkit/compare/server-v1.30.0...server-v1.31.0) (2026-12-05)
+
+
+### Features
+
+* **server:** a token's subject is user_, sa_ or agt_, and ids take the pontive-spec 50 prefixes ([8fdfc99](https://github.com/revotech-group/pontkit/commit/8fdfc9913d306cb44e447205ab4d2e9c5b4966df))
+
+
+### Bug Fixes
+
+* **management:** an invoice's test flag reads true in a sandbox instance ([8651003](https://github.com/revotech-group/pontkit/commit/8651003a364d00113fe23f35273e524f36e1b622))
+
 ## [1.30.0](https://github.com/revotech-group/pontkit/compare/server-v1.29.4...server-v1.30.0) (2026-12-04)
 
 
