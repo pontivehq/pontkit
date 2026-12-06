@@ -118,6 +118,8 @@ event can be cancelled with `event.preventDefault()`.
 | | `pont-billing-topped-up` | `onBillingToppedUp` | |
 | | `pont-billing-auto-top-up-changed` | `onBillingAutoTopUpChanged` | |
 | | `pont-billing-add-on-changed` | `onBillingAddOnChanged` | |
+| | `pont-billing-budget-set` | `onBillingBudgetSet` | |
+| | `pont-billing-budget-removed` | `onBillingBudgetRemoved` | |
 | pricing table | `pont-pricing-table-select` | `onPricingTableSelect` | stop the plan's link and start checkout yourself |
 
 Note the switcher's prop is `onOrganizationSwitchFailed` (the event's name), called with the
