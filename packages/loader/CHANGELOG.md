@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v2.0.0...pontkit-loader-v3.0.0) (2026-12-06)
+
+
+### Features
+
+* **react:** onBillingAddOnChanged, the billing portal's add-on event, with pontkit-core 1.102.0 ([3f9165d](https://github.com/revotech-group/pontkit/commit/3f9165d57f130a4b9b1ee86c34dcf4076b5ddaed))
+
 ## [2.0.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.32.0...pontkit-loader-v2.0.0) (2026-12-06)
 
 

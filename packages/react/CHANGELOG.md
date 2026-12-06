@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.0.0](https://github.com/revotech-group/pontkit/compare/react-v2.0.0...react-v3.0.0) (2026-12-06)
+
+
+### Features
+
+* **react:** onBillingAddOnChanged, the billing portal's add-on event, with pontkit-core 1.102.0 ([3f9165d](https://github.com/revotech-group/pontkit/commit/3f9165d57f130a4b9b1ee86c34dcf4076b5ddaed))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^2.0.0 to ^3.0.0
+
 ## [2.0.0](https://github.com/revotech-group/pontkit/compare/react-v1.32.0...react-v2.0.0) (2026-12-06)
 
 
