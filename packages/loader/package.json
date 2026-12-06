@@ -42,6 +42,6 @@
     "access": "public"
   },
   "devDependencies": {
-    "@pontive/pontkit-core": "1.99.0"
+    "@pontive/pontkit-core": "1.101.0"
   }
 }
