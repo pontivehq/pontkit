@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.1.0](https://github.com/revotech-group/pontkit/compare/react-v3.0.0...react-v3.1.0) (2026-12-06)
+
+
+### Features
+
+* **react:** onBillingBudgetSet and onBillingBudgetRemoved, the billing portal's budget events, with pontkit-core 1.103.0 ([79d05e1](https://github.com/revotech-group/pontkit/commit/79d05e17a986832172a499533fe68f4964d9a035))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.0.0 to ^3.1.0
+
 ## [3.0.0](https://github.com/revotech-group/pontkit/compare/react-v2.0.0...react-v3.0.0) (2026-12-06)
 
 
