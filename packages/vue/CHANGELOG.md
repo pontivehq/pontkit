@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.32.0](https://github.com/revotech-group/pontkit/compare/vue-v1.31.0...vue-v1.32.0) (2026-12-06)
+
+
+### Features
+
+* **react:** PricingTable binding for &lt;pont-pricing-table&gt;, its select event as onPricingTableSelect (billing-svc P130) ([aea837c](https://github.com/revotech-group/pontkit/commit/aea837c673252614c156e0f042477ba6eb28fe51))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.31.0 to ^1.32.0
+
 ## [1.31.0](https://github.com/revotech-group/pontkit/compare/vue-v1.30.0...vue-v1.31.0) (2026-12-05)
 
 

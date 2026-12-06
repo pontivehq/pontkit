@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.31.0...pontkit-loader-v1.32.0) (2026-12-06)
+
+
+### Features
+
+* **react:** PricingTable binding for &lt;pont-pricing-table&gt;, its select event as onPricingTableSelect (billing-svc P130) ([aea837c](https://github.com/revotech-group/pontkit/commit/aea837c673252614c156e0f042477ba6eb28fe51))
+
 ## [1.31.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.30.0...pontkit-loader-v1.31.0) (2026-12-05)
 
 
