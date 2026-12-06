@@ -6,6 +6,7 @@ import {
   Authenticated,
   BillingPortal,
   Checkout,
+  PricingTable,
   OrganizationSwitcher,
   Provider,
   Signin,
@@ -53,6 +54,7 @@ beforeAll(() => {
   customElements.define("pont-organization-switcher", class extends FakeElement {});
   customElements.define("pont-checkout", class extends FakeElement {});
   customElements.define("pont-billing-portal", class extends FakeElement {});
+  customElements.define("pont-pricing-table", class extends FakeElement {});
 });
 
 beforeEach(() => {
@@ -314,6 +316,24 @@ describe("the billing wrappers", () => {
 
     const notCancelled = fire(checkout, "pont-checkout-completed", { sessionId: "chks_1" }, true);
     expect(onCheckoutCompleted).toHaveBeenCalledTimes(1);
+    expect(notCancelled).toBe(false);
+  });
+
+  it("assign the pricing table's inputs as properties and hand on its select", async () => {
+    const onPricingTableSelect = vi.fn((event: Event) => event.preventDefault());
+    const href = (pkg: { key: string }, frequency: string) => `/signup/${pkg.key}/${frequency}`;
+    render(<PricingTable instanceId="ins_1" region="eu" frequency="annual" ctaHref={href} onPricingTableSelect={onPricingTableSelect} />);
+    await flush();
+
+    const table = el("pont-pricing-table") as HTMLElement & Record<string, unknown>;
+    expect(table.instanceId).toBe("ins_1");
+    expect(table.region).toBe("eu");
+    expect(table.frequency).toBe("annual");
+    expect(table.ctaHref).toBe(href);
+    expect(table.hasAttribute("instanceId")).toBe(false);
+
+    const notCancelled = fire(table, "pont-pricing-table-select", { packageKey: "pro", billingFrequency: "annual" }, true);
+    expect(onPricingTableSelect).toHaveBeenCalledTimes(1);
     expect(notCancelled).toBe(false);
   });
 

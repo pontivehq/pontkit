@@ -23,6 +23,7 @@ import type {
   CheckoutPackageRequest,
   MemberManagementMode,
   ProviderSdk,
+  PublicPackage,
   SessionChange,
   WidgetClient,
 } from "@pontive/pontkit-core";
@@ -36,6 +37,7 @@ export type {
   BillingSubject,
   CheckoutPackageRequest,
   ProviderSdk,
+  PublicPackage,
   SessionChange,
   WidgetClient,
 } from "@pontive/pontkit-core";
@@ -210,4 +212,28 @@ export interface BillingPortalProps extends AccountWidgetProps {
   subject?: string;
   heading?: string;
   description?: string;
+}
+
+/**
+ * `pont-pricing-table` (beta: needs the instance's `billing` capability;
+ * pontkit-core docs/kit/pricing-table.md). Public: it reads the instance's
+ * plans with no sign-in, so it needs no `Provider`; inside one it takes the
+ * provider's `apiBaseUrl`.
+ */
+export interface PricingTableProps {
+  /** Required: the instance whose plans to show (`ins_...`). */
+  instanceId: string;
+  /** The management API (default: the provider's, else `region`'s). */
+  apiBaseUrl?: string;
+  /** `us`, `eu` or `au`, when no API base is given. */
+  region?: string;
+  /** The billing frequency shown first (default: monthly when offered). */
+  frequency?: string;
+  /**
+   * Each plan's link: `{package}` (its key), `{package_id}` and `{frequency}`
+   * are filled in; or a function of the plan and the frequency. Without it the
+   * call to action is a button, and `onPricingTableSelect` handles it.
+   */
+  ctaHref?: string | ((pkg: PublicPackage, frequency: string) => string);
+  heading?: string;
 }

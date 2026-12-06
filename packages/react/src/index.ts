@@ -19,6 +19,7 @@ export {
   MemberManagement,
   Checkout,
   BillingPortal,
+  PricingTable,
 } from "./elements.generated";
 export type {
   ProviderElementEvents as ProviderEvents,
@@ -32,6 +33,7 @@ export type {
   MemberManagementEvents,
   CheckoutEvents,
   BillingPortalEvents,
+  PricingTableEvents,
   PontProviderElement,
   PontSigninElement,
   PontSignupElement,
@@ -43,6 +45,7 @@ export type {
   PontMemberManagementElement,
   PontCheckoutElement,
   PontBillingPortalElement,
+  PontPricingTableElement,
 } from "./elements.generated";
 
 export {
@@ -73,6 +76,7 @@ export type {
   MemberManagementProps,
   CheckoutProps,
   BillingPortalProps,
+  PricingTableProps,
   AccountClient,
   AccountMenuItem,
   AuthState,
@@ -81,6 +85,7 @@ export type {
   BillingSubject,
   CheckoutPackageRequest,
   ProviderSdk,
+  PublicPackage,
   SessionChange,
   WidgetClient,
 } from "./types";

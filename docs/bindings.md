@@ -70,10 +70,13 @@ those detach their children, which React must keep owning.
 ### Widgets and their events
 
 `Signin`, `Signup`, `Invitation`, `Consent`, `AccountMenu`, `OrganizationSwitcher`,
-`AccountSettings`, `MemberManagement`, `Checkout`, `BillingPortal`. The two billing widgets are
+`AccountSettings`, `MemberManagement`, `Checkout`, `BillingPortal`, `PricingTable`. The two billing widgets are
 beta: they need the instance's `billing` capability, the `pontive:billing:read` and
 `pontive:billing:pay` scopes and refresh tokens (pontkit-core `docs/kit/checkout.md` and
-`docs/kit/billing-portal.md`). Props are assigned as element properties once the
+`docs/kit/billing-portal.md`). `PricingTable` is beta too and needs the capability, but no
+sign-in, no scope and no `Provider`: it reads the instance's public plans with `instanceId` and
+`region` or `apiBaseUrl`, and inside a `Provider` takes its `apiBaseUrl`
+(pontkit-core `docs/kit/pricing-table.md`; billing-svc P130). Props are assigned as element properties once the
 element is defined. `fallback` (a placeholder until the first screen) is offered only by the
 flow widgets (`Signin`, `Signup`, `Invitation`), the elements that honour `[part="fallback"]`.
 
@@ -112,6 +115,7 @@ event can be cancelled with `event.preventDefault()`.
 | | `pont-billing-payment-method-added` | `onBillingPaymentMethodAdded` | |
 | | `pont-billing-payment-method-default-changed` | `onBillingPaymentMethodDefaultChanged` | |
 | | `pont-billing-payment-method-removed` | `onBillingPaymentMethodRemoved` | |
+| pricing table | `pont-pricing-table-select` | `onPricingTableSelect` | stop the plan's link and start checkout yourself |
 
 Note the switcher's prop is `onOrganizationSwitchFailed` (the event's name), called with the
 event. The element also has an `onSwitchFailed` / `onOrganizationChanged` *property* taking

@@ -41,4 +41,7 @@ export const WRAPPED = [
   // billing-svc docs/m17-design.md, Part 3, P69).
   { tag: "pont-checkout", name: "Checkout", props: "CheckoutProps" },
   { tag: "pont-billing-portal", name: "BillingPortal", props: "BillingPortalProps" },
+  // The public pricing table (beta: the instance's `billing` capability; no
+  // sign-in, so it needs no Provider; billing-svc docs/questions.md, P130).
+  { tag: "pont-pricing-table", name: "PricingTable", props: "PricingTableProps" },
 ];
