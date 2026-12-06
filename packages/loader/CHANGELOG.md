@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.32.0...pontkit-loader-v2.0.0) (2026-12-06)
+
+
+### Features
+
+* **react:** onBillingToppedUp and onBillingAutoTopUpChanged, the billing portal's wallet events, with pontkit-core 1.101.0 ([76d1e4a](https://github.com/revotech-group/pontkit/commit/76d1e4a0d3af833dc148496293faa4452e4e839e))
+
 ## [1.32.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.31.0...pontkit-loader-v1.32.0) (2026-12-06)
 
 

@@ -1,5 +1,52 @@
 # Changelog
 
+## [2.0.0](https://github.com/revotech-group/pontkit/compare/vue-v1.32.0...vue-v2.0.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* `NavUser` and `NavUserProps` are gone from @pontive/pontkit-react, @pontive/pontkit-nextjs and @pontive/pontkit-vue — import `AccountMenu` and `AccountMenuProps`. The `accountSettingsPath` prop is unchanged.
+
+### Features
+
+* AccountSettings onAuthorizedAppRevoked, on pontkit-core 1.58.0 ([ddddd0c](https://github.com/revotech-group/pontkit/commit/ddddd0cd0ffb64604a43b29e36087201af3ce18d))
+* Checkout and BillingPortal bindings, useAccountClient, core 1.46.0 ([b04ab32](https://github.com/revotech-group/pontkit/commit/b04ab32712c58f27213825ee82bca0c235786c0a))
+* **loader:** the build-time release is PONTKIT_CORE_VERSION and runtime-config's field is pontkit_version — core-elements was a leftover name for @pontive/pontkit-core (api-route-review D26) ([7d276ab](https://github.com/revotech-group/pontkit/commit/7d276ab6de80739ff87383f71450d9bd62570a81))
+* one kit — bindings for the rebuilt pont-* elements of pontkit-core 1.43.0 ([1c3238a](https://github.com/revotech-group/pontkit/commit/1c3238ac1670ccf41edcc83e01a63d17803f4687))
+* OrganizationSwitcher binding ([#104](https://github.com/revotech-group/pontkit/issues/104)) ([5859f33](https://github.com/revotech-group/pontkit/commit/5859f33846c3f84b27760d351e374fd9198ca867))
+* pont2 bindings under /pont2, beside the legacy ones ([b305fa0](https://github.com/revotech-group/pontkit/commit/b305fa062d100cd7213509d5069548612020511e))
+* **react:** onBillingToppedUp and onBillingAutoTopUpChanged, the billing portal's wallet events, with pontkit-core 1.101.0 ([76d1e4a](https://github.com/revotech-group/pontkit/commit/76d1e4a0d3af833dc148496293faa4452e4e839e))
+* **react:** PricingTable binding for &lt;pont-pricing-table&gt;, its select event as onPricingTableSelect (billing-svc P130) ([aea837c](https://github.com/revotech-group/pontkit/commit/aea837c673252614c156e0f042477ba6eb28fe51))
+* the TypeScript SDK packages are @pontive/server, @pontive/nextjs, @pontive/react and @pontive/vue ([730a257](https://github.com/revotech-group/pontkit/commit/730a257f92ec46baf22364b1109eec2f652c7183))
+
+
+### Bug Fixes
+
+* add vue ([ae570d9](https://github.com/revotech-group/pontkit/commit/ae570d93f867a3ad68b2731e18c3bee4891a8cc9))
+* build against @pontive/pontkit-core 1.41.0 ([c4d8783](https://github.com/revotech-group/pontkit/commit/c4d878338bd7600595c971abc9bd5b6a61f02a8f))
+* build error ([0b43c84](https://github.com/revotech-group/pontkit/commit/0b43c844032719ee760c4cd39ca213e2d536286d))
+* **deps:** @pontive/pontkit-core 1.65.0 in every package (root, loader, react, vue, gen-wrappers) ([ce21072](https://github.com/revotech-group/pontkit/commit/ce21072cc5fe69d373c6e136a842512d8463b061))
+* **deps:** @pontive/pontkit-core 1.67.0 in every package — the account client draws the me token for every /v1/me call ([2598450](https://github.com/revotech-group/pontkit/commit/25984509d32f78cc408a446ac399cb5634bb3a7b))
+* **deps:** @pontive/pontkit-core 1.75.0 in every package — checkout sends the chosen package as package, an id or a key ([7eedc49](https://github.com/revotech-group/pontkit/commit/7eedc49438ef8561d242a55930fa1f248504d764))
+* **deps:** @pontive/pontkit-core 1.89.0 in every package ([fbe58e5](https://github.com/revotech-group/pontkit/commit/fbe58e59db4bada11321820f35d3deaf970500e5))
+* **deps:** @pontive/pontkit-core 1.92.0 in every package ([0903048](https://github.com/revotech-group/pontkit/commit/0903048522aa67d4af90e68f2530f45879808792))
+* **deps:** bump @pontive/pontkit-core to 1.93.0 ([e6baf67](https://github.com/revotech-group/pontkit/commit/e6baf677cb45683a2341626833b8e4cfd3f53cc4))
+* **server:** read the region from the sandbox and production secret key shapes ([47c2edc](https://github.com/revotech-group/pontkit/commit/47c2edc550b99c3ae1f8e46d2cdb887bacebdfe7))
+* **types:** declarations resolve under moduleResolution node16 and nodenext, from ES modules and CommonJS ([3e6e636](https://github.com/revotech-group/pontkit/commit/3e6e636284b3a0001943b35078c8a098bb17342e))
+* **types:** the React and Vue element and prop types are core's, bundled, not any ([d99d92f](https://github.com/revotech-group/pontkit/commit/d99d92f1fae321437e346e6ffe23ac692ad2f142))
+
+
+### Code Refactoring
+
+* rename the NavUser binding to AccountMenu ([#79](https://github.com/revotech-group/pontkit/issues/79)) ([fd6af83](https://github.com/revotech-group/pontkit/commit/fd6af83e3dcaefa77ef79c761f79156f22114381))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.32.0 to ^2.0.0
+
 ## [1.32.0](https://github.com/revotech-group/pontkit/compare/vue-v1.31.0...vue-v1.32.0) (2026-12-06)
 
 
