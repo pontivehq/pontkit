@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.2.0](https://github.com/revotech-group/pontkit/compare/react-v3.1.0...react-v3.2.0) (2026-12-07)
+
+
+### Features
+
+* **react:** layout on Checkout and BillingPortal, the whole-page layout of the hosted checkout and portal, with pontkit-core 1.106.0 (35-contracts.md, Hosted pages; billing-svc P142) ([85a5894](https://github.com/revotech-group/pontkit/commit/85a5894b6a97a15d13f699f692bbc40c935f8a51))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.1.0 to ^3.2.0
+
 ## [3.1.0](https://github.com/revotech-group/pontkit/compare/react-v3.0.0...react-v3.1.0) (2026-12-06)
 
 
