@@ -180,6 +180,14 @@ export interface MemberManagementProps extends AccountWidgetProps {
 }
 
 /**
+ * How a billing widget is laid out: inside the app (`embedded`, the default),
+ * or as a whole page (`page`), as the hosted checkout and portal on the billing
+ * host lay it out (pontkit-core docs/kit/checkout.md and
+ * docs/kit/billing-portal.md; billing-svc P142).
+ */
+export type BillingLayout = "embedded" | "page";
+
+/**
  * `pont-checkout` (beta: needs the instance's `billing` capability; pontkit-core
  * docs/kit/checkout.md).
  */
@@ -198,6 +206,8 @@ export interface CheckoutProps extends AccountWidgetProps {
   /** The Customer's subject, `org_...` or `user_...` (default: as billing-svc resolves it). */
   subject?: string;
   heading?: string;
+  /** `page`: laid out as a whole page, the plans and summary beside the payment card (default `embedded`). */
+  layout?: BillingLayout;
 }
 
 /**
@@ -212,6 +222,8 @@ export interface BillingPortalProps extends AccountWidgetProps {
   subject?: string;
   heading?: string;
   description?: string;
+  /** `page`: laid out as a whole page, each section a card (default `embedded`). */
+  layout?: BillingLayout;
 }
 
 /**

@@ -303,6 +303,7 @@ describe("the billing wrappers", () => {
         successUrl="https://app.example/billing"
         cancelUrl="https://app.example/billing"
         subject="org_1"
+        layout="page"
         onCheckoutCompleted={onCheckoutCompleted}
       />,
     );
@@ -312,6 +313,7 @@ describe("the billing wrappers", () => {
     expect(checkout.packages).toBe("starter:monthly,annual");
     expect(checkout.successUrl).toBe("https://app.example/billing");
     expect(checkout.subject).toBe("org_1");
+    expect(checkout.layout).toBe("page");
     expect(checkout.hasAttribute("successUrl")).toBe(false);
 
     const notCancelled = fire(checkout, "pont-checkout-completed", { sessionId: "chks_1" }, true);
@@ -339,11 +341,12 @@ describe("the billing wrappers", () => {
 
   it("assign the portal's subject and hand on its events", async () => {
     const onBillingInvoicePaid = vi.fn();
-    render(<BillingPortal subject="org_2" onBillingInvoicePaid={onBillingInvoicePaid} />);
+    render(<BillingPortal subject="org_2" layout="page" onBillingInvoicePaid={onBillingInvoicePaid} />);
     await flush();
 
     const portal = el("pont-billing-portal") as HTMLElement & Record<string, unknown>;
     expect(portal.subject).toBe("org_2");
+    expect(portal.layout).toBe("page");
 
     fire(portal, "pont-billing-invoice-paid", { customerId: "cus_1", invoiceId: "inv_1" });
     expect(onBillingInvoicePaid).toHaveBeenCalledTimes(1);

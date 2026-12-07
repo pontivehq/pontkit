@@ -76,7 +76,9 @@ beta: they need the instance's `billing` capability, the `pontive:billing:read` 
 `docs/kit/billing-portal.md`). `PricingTable` is beta too and needs the capability, but no
 sign-in, no scope and no `Provider`: it reads the instance's public plans with `instanceId` and
 `region` or `apiBaseUrl`, and inside a `Provider` takes its `apiBaseUrl`
-(pontkit-core `docs/kit/pricing-table.md`; billing-svc P130). Props are assigned as element properties once the
+(pontkit-core `docs/kit/pricing-table.md`; billing-svc P130). `Checkout` and `BillingPortal` take
+`layout="page"` to lay the widget out as a whole page, as the hosted checkout and portal on the
+billing host do (`BillingLayout`, default `embedded`; billing-svc P142). Props are assigned as element properties once the
 element is defined. `fallback` (a placeholder until the first screen) is offered only by the
 flow widgets (`Signin`, `Signup`, `Invitation`), the elements that honour `[part="fallback"]`.
 

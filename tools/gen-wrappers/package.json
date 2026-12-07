@@ -12,6 +12,6 @@
     "gen:check": "node src/index.mjs --check"
   },
   "devDependencies": {
-    "@pontive/pontkit-core": "1.103.0"
+    "@pontive/pontkit-core": "1.106.0"
   }
 }

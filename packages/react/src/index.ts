@@ -82,6 +82,7 @@ export type {
   AuthState,
   BillingAccount,
   BillingContract,
+  BillingLayout,
   BillingSubject,
   CheckoutPackageRequest,
   ProviderSdk,
