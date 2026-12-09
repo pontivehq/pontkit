@@ -8,7 +8,7 @@ import {
 } from "jose";
 
 import { approvalDigest, ApprovalError, approvalToolError, ApprovalUnavailableError } from "./approval";
-import { createAuthorizationClient, type AuthorizationClient, type ResourceRef } from "./authorization";
+import { AuthorizationError, createAuthorizationClient, type AuthorizationClient, type ResourceRef } from "./authorization";
 import { managementBase, managementTokenSource, secretKeyRegion, type ManagementCredential } from "./management-credential";
 import { discover } from "./oidc";
 
@@ -854,6 +854,33 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
   const unavailable = (what: string) =>
     new ApprovalUnavailableError(`${what} needs a person's approval, and this server has no credential to ask Pontive with (approvals.credential)`);
 
+  // Asks Pontive for a gated call. Anything but an answer (the credential
+  // refused, the authz host down or failing) fails closed as
+  // approval_unavailable, as a missing credential does, logged once per kind:
+  // a gate that errors must neither let the call through nor crash the route.
+  const warnedAsk = new Set<string>();
+  const askPontive = async <T>(what: string, ask: () => Promise<T>): Promise<T> => {
+    try {
+      return await ask();
+    } catch (err) {
+      if (err instanceof ApprovalError) throw err;
+      // The caller's token, not this server's credential: the client must obtain a new one.
+      if (err instanceof AuthorizationError && err.code === "invalid_token") throw unauthorized([], err.message, true);
+      const kind =
+        err instanceof AuthorizationError
+          ? `${err.status}${err.code ? ` ${err.code}` : ""}`
+          : `${(err as Error)?.name ?? "error"}`;
+      if (!warnedAsk.has(kind)) {
+        warnedAsk.add(kind);
+        logger.warn(
+          `[pontive] approvals: the authz host could not answer (${kind}: ${(err as Error)?.message ?? String(err)}); ` +
+            "gated calls are refused as approval_unavailable until it does. Check approvals.credential: it needs sys:authz:check",
+        );
+      }
+      throw new ApprovalUnavailableError(`${what} needs a person's approval, and Pontive could not be asked (${kind})`);
+    }
+  };
+
   // The token's scope that gates the tool: one listing it, held, and in
   // approval_scopes. A tool reached through a sibling scope is still gated.
   const gatingScope = (principal: Principal, scopes: string[]): string | undefined =>
@@ -886,14 +913,17 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     const summary =
       (write ? await write({ name, arguments: argumentsObject, principal }) : undefined) ||
       `Call ${options?.title || entry?.title || name}`;
-    const allowed = await authz.check(principal, scope, { type: "sys_api", id: approvalApiId }, {
-      approval: {
-        summary,
-        detailsDigest: await approvalDigest(argumentsObject),
-        tool: name,
-        ...(options?.requestId ? { requestId: options.requestId } : {}),
-      },
-    });
+    const detailsDigest = await approvalDigest(argumentsObject);
+    const allowed = await askPontive(`the tool "${name}"`, () =>
+      authz.check(principal, scope, { type: "sys_api", id: approvalApiId }, {
+        approval: {
+          summary,
+          detailsDigest,
+          tool: name,
+          ...(options?.requestId ? { requestId: options.requestId } : {}),
+        },
+      }),
+    );
     // sys_api evaluates only the approval rules: a deny with no approval reason is still a refusal.
     if (!allowed) throw insufficientScope([scope], `Pontive refused the tool "${name}"`);
     return true;
@@ -989,13 +1019,16 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
         `the permission "${permission}" needs a person's approval, and the token names neither an organization nor an instance to ask on`,
       );
     }
-    const allowed = await authz.check(principal, permission, resource, {
-      approval: {
-        ...(approval?.summary ? { summary: approval.summary } : {}),
-        ...(approval?.details !== undefined ? { detailsDigest: await approvalDigest(approval.details) } : {}),
-        ...(approval?.requestId ? { requestId: approval.requestId } : {}),
-      },
-    });
+    const detailsDigest = approval?.details !== undefined ? await approvalDigest(approval.details) : undefined;
+    const allowed = await askPontive(`the permission "${permission}"`, () =>
+      authz.check(principal, permission, resource, {
+        approval: {
+          ...(approval?.summary ? { summary: approval.summary } : {}),
+          ...(detailsDigest ? { detailsDigest } : {}),
+          ...(approval?.requestId ? { requestId: approval.requestId } : {}),
+        },
+      }),
+    );
     if (!allowed) throw insufficientPermission(`Pontive refused the permission "${permission}"`);
   };
 

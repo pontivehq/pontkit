@@ -123,7 +123,10 @@ also held to the token's granted scopes. A refused request throws
 `AuthorizationError` with `status` and the authz host's `error.code`
 (`invalid_token` means the token must be obtained again; `actor_invalid`,
 `actor_refused` and `delegated_permission_required` are the delegated
-refusals); a denial resolves `false`. A token is never put in a URL: every
+refusals; `authz_unavailable` means the host could not be reached or the
+credential not exchanged); a denial resolves `false`. In the resource
+server's approval gates any of these but `invalid_token` fails closed as
+`approval_unavailable`, logged once. A token is never put in a URL: every
 call is a `POST`, and a delegated principal is the subject
 `{ "type": "token", "id": <token> }` in the body.
 

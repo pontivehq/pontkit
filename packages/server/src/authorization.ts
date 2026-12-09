@@ -157,15 +157,18 @@ export interface TokenPrincipal {
  * (`invalid_token`: the token expired, is another instance's, or does not
  * verify) from a configuration problem (`403`: the credential lacks
  * `sys:authz:check`) and from a bad request (`delegated_permission_required`).
- * A denied check is not an error: it resolves `false`.
+ * An authz host that cannot be reached, or a credential that cannot be
+ * exchanged, is `authz_unavailable`. A denied check is not an error: it
+ * resolves `false`; an error never allows anything.
  */
 export class AuthorizationError extends Error {
   constructor(
     readonly status: number,
     readonly code: string | undefined,
     message: string,
+    options?: { cause?: unknown },
   ) {
-    super(message);
+    super(message, options);
     this.name = "AuthorizationError";
   }
 }
@@ -388,11 +391,20 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
   // Every AuthZEN call is a POST with a JSON body, so a token never goes in a
   // URL, where proxies and access logs keep it.
   const request = async <T>(url: string, body: unknown): Promise<T> => {
-    const res = await fetchImpl(url, {
-      method: "POST",
-      headers: { authorization: `Bearer ${await credentialToken()}`, accept: "application/json", "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    let res: Response;
+    try {
+      res = await fetchImpl(url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${await credentialToken()}`, accept: "application/json", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (err) {
+      // No answer, or no management token to ask with: never mistaken for a decision.
+      const status = typeof (err as { status?: unknown }).status === "number" ? (err as { status: number }).status : 503;
+      throw new AuthorizationError(status, "authz_unavailable", `the authorization host could not be asked: ${(err as Error).message ?? String(err)}`, {
+        cause: err,
+      });
+    }
     if (!res.ok) {
       const { code, message } = await refusal(res);
       throw new AuthorizationError(res.status, code, message ?? `authorization request failed: ${res.status}`);

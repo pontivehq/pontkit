@@ -286,7 +286,7 @@ only one of them still enforces every rule:
 | Approval required, gated in the handler, and the client declared URL-mode elicitation | `elicitation/create` with `mode: "url"` and the approval page; once the client answers, the check is retried once with the request's id, and the tool runs if approved |
 | Approval required otherwise, or still pending after the retry | A tool error naming the approval URL; the next call goes ahead once approved |
 | Denied or expired | A tool error saying so; calling again asks again |
-| No `approvals` credential | A tool error, `approval_unavailable`: a rule is never skipped |
+| No `approvals` credential, or Pontive cannot be asked (the credential refused, the authz host failing or unreachable) | A tool error, `approval_unavailable` (a batch: `403`), logged once: a rule is never skipped, and the route never answers `500` |
 
 Outside the MCP SDK, answer an `ApprovalError` from `rs.authorizeToolCalls`
 with `approvalResponse(body, err)`.

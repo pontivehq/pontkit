@@ -210,6 +210,18 @@ describe("check", () => {
     await expect(client().check(delegated, "doc:write", doc)).rejects.toMatchObject({ status, code, message: `refused: ${code}` });
   });
 
+  it("throws an unreachable authz host as authz_unavailable, never a decision", async () => {
+    mgmt.answer = () => {
+      throw new TypeError("fetch failed");
+    };
+    const err = await client()
+      .check(user, "doc:read", doc)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AuthorizationError);
+    expect(err).toMatchObject({ status: 503, code: "authz_unavailable" });
+    await expect(client().checkBatch(user, [{ permission: "doc:read", resource: doc }])).rejects.toMatchObject({ code: "authz_unavailable" });
+  });
+
   it("keeps the status when the refusal has no JSON body", async () => {
     mgmt.answer = () => new Response("bad gateway", { status: 502 });
     await expect(client().check(user, "doc:write", doc)).rejects.toMatchObject({ status: 502, code: undefined });

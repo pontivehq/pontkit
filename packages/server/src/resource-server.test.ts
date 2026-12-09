@@ -81,8 +81,8 @@ class FakeNetwork {
   apiStatus = 200;
   /** Every AuthZEN evaluation the server asked, with its bearer. */
   evaluations: { auth: string | null; body: Record<string, unknown> }[] = [];
-  /** The answer to an evaluation; an allow by default. */
-  evaluate: (body: Record<string, unknown>) => Record<string, unknown> = () => ({ decision: true });
+  /** The answer to an evaluation, a decision or a whole response; an allow by default. It may throw, as an unreachable host does. */
+  evaluate: (body: Record<string, unknown>) => Record<string, unknown> | Response = () => ({ decision: true });
   tokenRequests: URLSearchParams[] = [];
   metadataAuth: (string | null)[] = [];
   apiAuth: (string | null)[] = [];
@@ -119,7 +119,8 @@ class FakeNetwork {
     if (url === `${AUTHZ}/access/v1/evaluation`) {
       const body = JSON.parse(init!.body as string) as Record<string, unknown>;
       this.evaluations.push({ auth: new Headers(init?.headers).get("authorization"), body });
-      return Response.json(this.evaluate(body));
+      const answer = this.evaluate(body);
+      return answer instanceof Response ? answer : Response.json(answer);
     }
 
     if (url === `${MGMT}/v1/apis/api_1`) {
@@ -1261,6 +1262,95 @@ describe("approvals (pontive-spec 51)", () => {
         // …but another call is, and so is the same id a second time.
         await rs.authorizeToolCall(req.principal!, "write_file", {}, { callId: 3 });
         expect(net.evaluations).toHaveLength(2);
+      });
+    });
+
+    describe("when Pontive cannot answer", () => {
+      const refusedCredential = () => Response.json({ error: { code: "unauthorized", message: "unknown secret key" } }, { status: 401 });
+      const toolCall = (id: number) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "write_file", arguments: {} } });
+      const run = async (body: unknown, rs = gated()) => {
+        const req: Parameters<ReturnType<typeof requireToolScopes>>[0] = {
+          method: "POST",
+          headers: { authorization: `Bearer ${await agentToken()}` },
+          body,
+        };
+        await new Promise<void>((resolve, reject) => expressRequireBearer(rs)(req, fakeRes(), (err) => (err ? reject(err) : resolve())));
+        const res = fakeRes();
+        const next = vi.fn();
+        requireToolScopes(rs)(req, res, next);
+        await Promise.race([res.ended.promise, vi.waitFor(() => expect(next).toHaveBeenCalled())]);
+        return { res, next };
+      };
+
+      it.each([
+        ["a refused credential", refusedCredential],
+        ["a forbidden credential", () => Response.json({ error: { code: "forbidden" } }, { status: 403 })],
+        ["a failing host", () => new Response("bad gateway", { status: 502 })],
+        [
+          "an unreachable host",
+          () => {
+            throw new TypeError("fetch failed");
+          },
+        ],
+      ])("fails closed at the HTTP layer as approval_unavailable on %s, never a 500", async (_, answer) => {
+        net.evaluate = answer;
+        const single = await run(toolCall(1));
+        expect(single.next).not.toHaveBeenCalled();
+        expect(single.res.statusCode).toBe(200);
+        const reply = JSON.parse(single.res.body!);
+        expect(reply).toMatchObject({ jsonrpc: "2.0", id: 1, result: { isError: true } });
+        expect(reply.result.content[0].text).toMatch(/unavailable/i);
+
+        const batch = await run([toolCall(1), toolCall(2)]);
+        expect(batch.next).not.toHaveBeenCalled();
+        expect(batch.res.statusCode).toBe(403);
+        expect(JSON.parse(batch.res.body!).error.code).toBe("approval_unavailable");
+      });
+
+      it("logs the refused credential once", async () => {
+        net.evaluate = refusedCredential;
+        const rs = gated();
+        await run(toolCall(1), rs);
+        await run(toolCall(2), rs);
+        const logged = warn.mock.calls.filter(([m]) => m.includes("approvals:"));
+        expect(logged).toHaveLength(1);
+        expect(logged[0]![0]).toContain("401 unauthorized");
+      });
+
+      it("fails closed in authorizeToolCall, requirePermission and withToolScopes", async () => {
+        net.evaluate = refusedCredential;
+        const rs = gated();
+        const p = await rs.verifyToken(await agentToken());
+        await expect(rs.authorizeToolCall(p, "write_file", {})).rejects.toMatchObject({ code: "approval_unavailable" });
+
+        const t = await token({ permissions: [], approval_permissions: ["invoice_pay"] });
+        const res = (await server({ approvals }).requirePermission("invoice_pay")(
+          new Request(RESOURCE, { method: "POST", headers: { authorization: `Bearer ${t}` } }),
+        )) as Response;
+        expect(res.status).toBe(403);
+        expect((await res.json()).error.code).toBe("approval_unavailable");
+
+        const mcp = withToolScopes(new McpServer({ name: "t", version: "1.0.0" }), rs);
+        const handler = vi.fn(async () => ({ content: [{ type: "text" as const, text: "written" }] }));
+        mcp.registerTool("write_file", { description: "Write" }, handler);
+        const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+        const info = authInfo(rs, p);
+        const send = clientSide.send.bind(clientSide);
+        clientSide.send = (message, options) => send(message, { ...options, authInfo: info });
+        await mcp.connect(serverSide);
+        const client = new Client({ name: "c", version: "1.0.0" });
+        await client.connect(clientSide);
+        const result = (await client.callTool({ name: "write_file", arguments: {} })) as { isError?: boolean; content: { text: string }[] };
+        expect(result.isError).toBe(true);
+        expect(result.content[0]!.text).toMatch(/unavailable/i);
+        expect(handler).not.toHaveBeenCalled();
+      });
+
+      it("answers the caller's own token refused by Pontive as a 401 invalid_token", async () => {
+        net.evaluate = () => Response.json({ error: { code: "invalid_token", message: "the token expired" } }, { status: 400 });
+        const { res } = await run(toolCall(1));
+        expect(res.statusCode).toBe(401);
+        expect(res.headers["www-authenticate"]).toContain('error="invalid_token"');
       });
     });
 
