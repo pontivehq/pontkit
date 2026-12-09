@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.1](https://github.com/revotech-group/pontkit/compare/server-v3.4.0...server-v3.4.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **server:** approval gates fail closed as approval_unavailable when Pontive cannot be asked ([b34e7de](https://github.com/revotech-group/pontkit/commit/b34e7deb0ff7cdb105e5d01d3af3e989ef824ba4))
+
 ## [3.4.0](https://github.com/revotech-group/pontkit/compare/server-v3.3.0...server-v3.4.0) (2026-12-09)
 
 
