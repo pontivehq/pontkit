@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.3.0](https://github.com/revotech-group/pontkit/compare/server-v3.2.0...server-v3.3.0) (2026-12-09)
+
+
+### Features
+
+* **server:** agent approvals, the approval-required answer, tool and permission gates, and CIBA requestApproval ([736c31c](https://github.com/revotech-group/pontkit/commit/736c31c9c4cbb99bd2daecdd1ebdc775494556cd))
+* **server:** approval gates at the HTTP layer by default, root permission checks and gated items left out ([530ed62](https://github.com/revotech-group/pontkit/commit/530ed622e4446c44ccd4b0b7e55c20837c23ff9b))
+
 ## [3.2.0](https://github.com/revotech-group/pontkit/compare/server-v3.1.0...server-v3.2.0) (2026-12-07)
 
 
