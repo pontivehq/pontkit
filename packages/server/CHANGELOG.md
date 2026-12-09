@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.0](https://github.com/revotech-group/pontkit/compare/server-v3.3.0...server-v3.4.0) (2026-12-09)
+
+
+### Features
+
+* management clients for approval rules and requests, make-default, and billing alerts, coupons and package migrations ([a53de1b](https://github.com/revotech-group/pontkit/commit/a53de1bffbe593d02b1a3488eeade75b5860e386))
+
 ## [3.3.0](https://github.com/revotech-group/pontkit/compare/server-v3.2.0...server-v3.3.0) (2026-12-09)
 
 
