@@ -11,6 +11,11 @@ export type ManagementCredential =
   | (() => string | Promise<string>)
   | { clientId: string; clientSecret: string };
 
+/** The region a secret key names: `pontive_sk_us_…` or `pontive_sk_sandbox_us_…` → `us`. */
+export function secretKeyRegion(key: string): string | undefined {
+  return /^pontive_sk_(?:sandbox_)?([a-z]{2})_/.exec(key.trim())?.[1];
+}
+
 /**
  * The management API's base for a configured `managementUrl`: its origin and
  * any gateway path, without a trailing slash and without a `/v1`, `/mgmt` or

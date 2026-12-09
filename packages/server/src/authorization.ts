@@ -1,3 +1,12 @@
+import {
+  approvalErrorOf,
+  approvalRequestOf,
+  approvalWireContext,
+  ApprovalRequiredError,
+  reasonOf,
+  type ApprovalContext,
+  type ApprovalRequiredItem,
+} from "./approval";
 import { managementBase, managementTokenSource, type ManagementCredential } from "./management-credential";
 import type { Principal } from "./resource-server";
 
@@ -15,7 +24,15 @@ import type { Principal } from "./resource-server";
  * the two. Checking by `principal.sub` would answer for the user alone, wider
  * than the agent may act; this client never does that.
  *
- * Any other principal is checked by subject, as itself.
+ * Any other principal is checked by subject, as itself, except in an action
+ * check (below), which always sends the token.
+ *
+ * **Approvals** (pontive-spec 51). For an agent or a third-party client, an
+ * action a customer's rule gates answers neither yes nor no: `check` throws an
+ * {@link ApprovalRequiredError} with the approval request's id and URL. Pass
+ * `options.approval` when you are about to act (an *action check*): only then
+ * does Pontive create a request, notify the approvers, and spend an approval
+ * once it is granted. A plain check, a batch and a listing never do.
  *
  * **Scopes.** Pontive does not interpret scopes in a check. Pass
  * `options.scopes` and the client applies your API's scope conjunct: the
@@ -57,6 +74,31 @@ export interface CheckOptions {
   scopes?: string[];
 }
 
+export interface ActionCheckOptions extends CheckOptions {
+  /**
+   * Makes this an *action check* (pontive-spec 51 §6.3): you are about to act.
+   * For a gated caller Pontive then spends an approved request with the same
+   * binding, or answers with the pending one, or creates one and notifies its
+   * approvers. `{}` will do; a `summary` is what the approver reads, and a
+   * `detailsDigest` (`approvalDigest(details)`) ties a one-call approval to
+   * this exact call. An action check always sends the token, so a third-party
+   * client is told apart from its user.
+   */
+  approval?: ApprovalContext;
+}
+
+/**
+ * What a batch or a filter does with an item that needs a person's approval:
+ * `"throw"` (the default) an {@link ApprovalRequiredError} listing every such
+ * item after the whole batch is answered, or `"deny"` it like a refusal.
+ */
+export type OnApprovalRequired = "throw" | "deny";
+
+export interface BatchCheckOptions extends CheckOptions {
+  /** Default `"throw"`. */
+  onApprovalRequired?: OnApprovalRequired;
+}
+
 export interface ListAccessibleParams {
   /** The resource type key (`org` for organizations). */
   resourceType: string;
@@ -85,6 +127,8 @@ export interface AccessibleResource {
   /** The role keys held there; for a delegated principal, the keys both the user and the agent hold. */
   roles: string[];
   via_descendant?: boolean;
+  /** The searched permission needs a person's approval here for this caller (pontive-spec 51 §7.1). */
+  approval_required?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -154,10 +198,23 @@ export interface AuthorizationClientConfig {
 }
 
 export interface AuthorizationClient {
-  /** Whether the principal holds `permission` on `resource`. */
-  check(principal: Principal, permission: string, resource: ResourceRef, options?: CheckOptions): Promise<boolean>;
-  /** One answer per item, in order. Sent 100 evaluations per request; each item counts as one check. */
-  checkBatch(principal: Principal, items: CheckItem[], options?: CheckOptions): Promise<boolean[]>;
+  /**
+   * Whether the principal holds `permission` on `resource`. Throws an
+   * {@link ApprovalRequiredError} when it does but a person must approve the
+   * action first; an {@link ApprovalDeniedError} when the approver denied it
+   * or the request expired (final: the next action check makes a new
+   * request); an `ApprovalError` with code `approval_queue_full` or
+   * `approval_rate_limited` when no request could be made.
+   */
+  check(principal: Principal, permission: string, resource: ResourceRef, options?: ActionCheckOptions): Promise<boolean>;
+  /**
+   * One answer per item, in order. Sent 100 evaluations per request; each item
+   * counts as one check. Items needing approval throw one
+   * {@link ApprovalRequiredError} after every item is answered, its `items`
+   * naming each (with the binding's request when one exists) and its
+   * `answers` the rest; `onApprovalRequired: "deny"` answers them `false`.
+   */
+  checkBatch(principal: Principal, items: CheckItem[], options?: BatchCheckOptions): Promise<boolean[]>;
   /**
    * The resources of one type the principal can reach, a page at a time. A
    * delegated principal's listing needs `permission`.
@@ -174,6 +231,10 @@ export interface AuthorizationClient {
    * the principal's reach is listed with `listAccessible` and the items
    * filtered locally. A delegated principal is evaluated as the pair, by
    * token, either way.
+   *
+   * An item whose permission needs a person's approval throws an
+   * {@link ApprovalRequiredError} naming every such resource, or is left out
+   * with `onApprovalRequired: "deny"`.
    */
   filterAccessible<T>(
     principal: Principal,
@@ -183,7 +244,7 @@ export interface AuthorizationClient {
   ): Promise<T[]>;
 }
 
-export interface FilterAccessibleOptions extends CheckOptions {
+export interface FilterAccessibleOptions extends BatchCheckOptions {
   /** The items' resource type key, e.g. `doc`. */
   resourceType: string;
   /** The permission an item needs to be kept, e.g. `doc:read`. */
@@ -249,8 +310,8 @@ const hasScopes = (granted: Iterable<string>, required: string[] | undefined): b
 // The scopes a check's answer is held to: for a check by token, those of the
 // principal Pontive verified and echoed (the verified token's own when the
 // answer echoes none); otherwise the verified token's.
-const grantedScopes = (principal: Principal, verified: TokenPrincipal | undefined): string[] =>
-  principal.isDelegated && verified ? (verified.scope ?? "").split(" ").filter(Boolean) : principal.scopes;
+const grantedScopes = (principal: Principal, byToken: boolean, verified: TokenPrincipal | undefined): string[] =>
+  byToken && verified ? (verified.scope ?? "").split(" ").filter(Boolean) : principal.scopes;
 
 /**
  * The authz host for a management API origin (api-route-review D11): the
@@ -338,20 +399,31 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
 
   // The AuthZEN subject: the token for a delegated principal, which Pontive
   // evaluates as the (user, agent) pair (subject type `token`, Pontive's
-  // extension); the principal by its kind and id otherwise.
-  const subject = (principal: Principal): { type: string; id: string } =>
-    principal.isDelegated ? { type: "token", id: principal.token } : { type: principal.kind, id: principal.sub };
+  // extension), and in an action check, where a bare user subject would hide
+  // a third-party client from the approval rules (pontive-spec 51 §5.1); the
+  // principal by its kind and id otherwise.
+  const byToken = (principal: Principal, action = false) => principal.isDelegated || action;
+  const subject = (principal: Principal, action = false): { type: string; id: string } =>
+    byToken(principal, action) ? { type: "token", id: principal.token } : { type: principal.kind, id: principal.sub };
 
   const check: AuthorizationClient["check"] = async (principal, permission, resource, options) => {
+    const action = options?.approval !== undefined;
     const res = await request<Decision>(`${base}/evaluation`, {
-      subject: subject(principal),
+      subject: subject(principal, action),
       ...evaluation({ permission, resource }),
+      ...(options?.approval ? { context: approvalWireContext(options.approval) } : {}),
     });
-    return res.decision === true && hasScopes(grantedScopes(principal, echoed(res.context)), options?.scopes);
+    // The token's scope conjunct first: without the scopes nothing is allowed, approved or not.
+    if (!hasScopes(grantedScopes(principal, byToken(principal, action), echoed(res.context)), options?.scopes)) return false;
+    if (res.decision === true) return true;
+    const refused = approvalErrorOf(res.context);
+    if (refused) throw refused;
+    return false;
   };
 
   const checkBatch: AuthorizationClient["checkBatch"] = async (principal, items, options) => {
     const out: boolean[] = [];
+    const gated: ApprovalRequiredItem[] = [];
     for (let i = 0; i < items.length; i += MAX_BATCH_ITEMS) {
       const chunk = items.slice(i, i + MAX_BATCH_ITEMS);
       const res = await request<{ evaluations?: Decision[] }>(`${base}/evaluations`, {
@@ -363,7 +435,22 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
       if (results.length !== chunk.length) {
         throw new AuthorizationError(502, undefined, `evaluations answered ${results.length} of ${chunk.length} items`);
       }
-      for (const r of results) out.push(r.decision === true && hasScopes(grantedScopes(principal, echoed(r.context)), options?.scopes));
+      results.forEach((r, j) => {
+        const scoped = hasScopes(grantedScopes(principal, byToken(principal), echoed(r.context)), options?.scopes);
+        out.push(r.decision === true && scoped);
+        if (scoped && r.decision !== true && reasonOf(r.context) === "approval_required") {
+          const item = chunk[j]!;
+          const request = approvalRequestOf(r.context);
+          gated.push({ index: i + j, permission: item.permission, resource: { ...item.resource }, ...(request ? { request } : {}) });
+        }
+      });
+    }
+    if (gated.length && (options?.onApprovalRequired ?? "throw") === "throw") {
+      throw new ApprovalRequiredError(gated[0]!.request, {
+        items: gated,
+        answers: out,
+        message: `approval required for ${gated.length} of ${items.length} items`,
+      });
     }
     return out;
   };
@@ -415,14 +502,17 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     if (!ids.length) return [];
 
     const allowed = new Set<string>();
+    const deny = options.onApprovalRequired === "deny";
     if (ids.length <= threshold) {
       const answers = await checkBatch(
         principal,
         ids.map((id) => ({ permission: options.permission, resource: { type: options.resourceType, id } })),
-        scoped,
+        { ...scoped, onApprovalRequired: options.onApprovalRequired ?? "throw" },
       );
       ids.forEach((id, i) => answers[i] && allowed.add(id));
     } else {
+      const gated: ApprovalRequiredItem[] = [];
+      const position = new Map(ids.map((id, i) => [id, i]));
       const params = { resourceType: options.resourceType, permission: options.permission, limit: LIST_PAGE_SIZE };
       let listed = 0;
       let pageToken: string | undefined;
@@ -431,10 +521,27 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
         if (res.total !== undefined && res.total > maxListed) throw new ListingTooLargeError(options.resourceType, maxListed);
         listed += res.data.length;
         if (listed > maxListed) throw new ListingTooLargeError(options.resourceType, maxListed);
-        // An ancestor listed only because something below it is reachable grants nothing.
-        for (const r of res.data) if (!r.via_descendant) allowed.add(r.id);
+        for (const r of res.data) {
+          // An ancestor listed only because something below it is reachable grants nothing.
+          if (r.via_descendant) continue;
+          // A row a rule gates is left out or reported; a listing never creates a request.
+          if (r.approval_required) {
+            const index = position.get(r.id);
+            if (index !== undefined) gated.push({ index, permission: options.permission, resource: { type: options.resourceType, id: r.id } });
+            continue;
+          }
+          allowed.add(r.id);
+        }
         pageToken = res.data.length ? res.nextPageToken : undefined;
       } while (pageToken);
+      // Only the candidates are reported: a gated resource none of the items names is not.
+      if (gated.length && !deny) {
+        gated.sort((a, b) => a.index - b.index);
+        throw new ApprovalRequiredError(undefined, {
+          items: gated,
+          message: `approval required for ${gated.length} of ${ids.length} ${options.resourceType} resources`,
+        });
+      }
     }
 
     return items.filter((item) => {
@@ -446,6 +553,18 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
   return { check, checkBatch, listAccessible, filterAccessible };
 }
 
+export {
+  approvalDigest,
+  ApprovalDeniedError,
+  ApprovalError,
+  ApprovalRequiredError,
+  ApprovalUnavailableError,
+  canonicalJson,
+  type ApprovalContext,
+  type ApprovalErrorCode,
+  type ApprovalRequest,
+  type ApprovalRequiredItem,
+} from "./approval";
 export { managementAudience } from "./management-credential";
 export type { ManagementCredential } from "./management-credential";
 export type { DelegatedPrincipal, Principal, PrincipalActor, UndelegatedPrincipal } from "./resource-server";

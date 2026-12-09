@@ -7,7 +7,13 @@ import {
   type JWTVerifyGetKey,
 } from "jose";
 
-import { managementBase, managementTokenSource, type ManagementCredential } from "./management-credential";
+import {
+  approvalDigest,
+  ApprovalError,
+  ApprovalUnavailableError,
+} from "./approval";
+import { createAuthorizationClient, type AuthorizationClient, type ResourceRef } from "./authorization";
+import { managementBase, managementTokenSource, secretKeyRegion, type ManagementCredential } from "./management-credential";
 import { discover } from "./oidc";
 
 /**
@@ -18,6 +24,11 @@ import { discover } from "./oidc";
  * keys, answers a missing or failing token with the `WWW-Authenticate`
  * challenge an MCP client follows, and serves the API's protected resource
  * metadata (RFC 9728). Per request it calls nothing but the cached JWKS.
+ *
+ * Approval gates (pontive-spec 51 §10) are the exception: a permission the
+ * token lists in `approval_permissions` (`requirePermission`) and a tool whose
+ * scope is in `approval_scopes` (`authorizeToolCall`) are checked with Pontive,
+ * one call each, with the credential in `approvals`.
  *
  * This entry speaks Web `Request`/`Response` (Next route handlers, Hono,
  * Workers, Bun, Deno). `@pontive/server/resource-server/express` and
@@ -50,10 +61,27 @@ interface PrincipalBase {
   orgId?: string;
   /** The token's roles. For a delegated token, already intersected by Pontive (the delegator's roles the agent also holds). */
   roles: string[];
-  /** The token's permissions. For a delegated token, already intersected by Pontive. */
+  /**
+   * The token's permissions. For a delegated token, already intersected by
+   * Pontive. A permission that needs a person's approval for this caller is
+   * not here but in `approvalPermissions`.
+   */
   permissions: string[];
+  /**
+   * The permissions the caller holds but may use only with a person's
+   * approval (the `approval_permissions` claim, pontive-spec 51 §10.1):
+   * `permissionStatus` answers `"approval_required"` for them, and
+   * `requirePermission` asks Pontive.
+   */
+  approvalPermissions: string[];
   /** The token's granted scopes. */
   scopes: string[];
+  /**
+   * The token's scopes whose tools need a person's approval for this caller
+   * (the `approval_scopes` claim, pontive-spec 51 §10.2), read by
+   * `authorizeToolCall`.
+   */
+  approvalScopes: string[];
   /** The agent instance, when the subject itself is an agent. */
   agentInstance?: string;
   /** The raw token, e.g. to check permissions by token. */
@@ -103,6 +131,29 @@ export interface UndelegatedPrincipal extends PrincipalBase {
  */
 export type Principal = DelegatedPrincipal | UndelegatedPrincipal;
 
+/**
+ * How the token holds a permission (pontive-spec 51 §10.1): `"granted"` in
+ * its `permissions`; `"approval_required"` in its `approval_permissions`, so
+ * the action needs a person's approval first (make the action check, or use
+ * `requirePermission`); `"missing"` in neither.
+ */
+export type PermissionStatus = "granted" | "approval_required" | "missing";
+
+/** How `principal`'s token holds `permission`. Only `"granted"` lets the action go ahead without asking Pontive. */
+export function permissionStatus(
+  principal: Pick<Principal, "permissions" | "approvalPermissions">,
+  permission: string,
+): PermissionStatus {
+  if (principal.permissions.includes(permission)) return "granted";
+  if (principal.approvalPermissions.includes(permission)) return "approval_required";
+  return "missing";
+}
+
+/** Whether the token was granted every one of `permissions`. A permission that needs approval is not granted. */
+export function hasPermissions(principal: Pick<Principal, "permissions">, ...permissions: string[]): boolean {
+  return permissions.every((p) => principal.permissions.includes(p));
+}
+
 /** The protected resource metadata document (RFC 9728; pontive-spec 44 §9). */
 export interface ProtectedResourceMetadata {
   resource: string;
@@ -121,12 +172,24 @@ export interface ProtectedResourceMetadata {
  * management-audience token, and reused until it is about to expire).
  */
 export type MetadataCredential = ManagementCredential;
-export type { ManagementCredential };
+export type { ManagementCredential, ResourceRef };
+export {
+  approvalDigest,
+  ApprovalDeniedError,
+  ApprovalError,
+  ApprovalRequiredError,
+  ApprovalUnavailableError,
+  canonicalJson,
+  type ApprovalContext,
+  type ApprovalErrorCode,
+  type ApprovalRequest,
+} from "./approval";
 
-/** An MCP tool a scope covers (pontive-spec 44 §5, §12). Only `name` is read here. */
+/** An MCP tool a scope covers (pontive-spec 44 §5, §12). Only `name` and `title` are read here. */
 export interface ApiScopeTool {
   /** The MCP tool name, as `tools/call` sends it. */
   name: string;
+  /** Names the tool in an approval's default summary, "Call {title}". */
   title?: string;
   read_only?: boolean;
   destructive?: boolean;
@@ -208,6 +271,12 @@ export interface ResourceServerConfig {
    * for it. Default false.
    */
   authorizationServerMetadataProxy?: boolean;
+  /**
+   * How approval gates ask Pontive (pontive-spec 51 §10). Without it, a
+   * gated tool call or permission route is refused with
+   * `approval_unavailable`: failing open would make the rule optional.
+   */
+  approvals?: ApprovalsConfig;
   /** Clock skew allowed on `exp` and `nbf`. Default 60. */
   leewaySeconds?: number;
   /** Defaults to the global `fetch`. Used for discovery, JWKS and metadata. */
@@ -216,10 +285,81 @@ export interface ResourceServerConfig {
   logger?: Pick<Console, "warn">;
 }
 
+/** What a tool's approval summary is written from. */
+export interface ToolCallInfo {
+  /** The tool's name. */
+  name: string;
+  /** Its arguments, as the client sent them. */
+  arguments: Record<string, unknown>;
+  principal: Principal;
+}
+
+/** Configures approval gates (pontive-spec 51 §10). */
+export interface ApprovalsConfig {
+  /**
+   * A credential holding `sys:authz:check` in the instance: its secret key
+   * (`pontive_sk_…`), a token or a function returning one, or a service
+   * account's client credentials (exchanged at the first issuer).
+   */
+  credential: ManagementCredential;
+  /**
+   * The management API's origin in the instance's region, e.g.
+   * `https://api.us.pontive.com`; the authz host is derived from it. Default:
+   * the region a secret key names.
+   */
+  managementUrl?: string;
+  /** The authz host, when it is not beside `managementUrl`. */
+  authzUrl?: string;
+  /**
+   * The API's id (`api_…`): a tool gate is checked on the resource
+   * `{ type: "sys_api", id }`. Default: `metadata.fetch.apiId`.
+   */
+  apiId?: string;
+  /**
+   * Per tool, the summary the approver reads (1 to 200 characters, plain
+   * text): "Write src/app.ts (2.1 KB)". Default: "Call {tool title}".
+   */
+  summary?: Record<string, (call: ToolCallInfo) => string | undefined | Promise<string | undefined>>;
+}
+
 /** What a route needs of the token beyond its being valid. */
 export interface BearerOptions {
   /** Every one of these must be granted. */
   scopes?: string[];
+}
+
+/** What `authorizePermission` asks Pontive with, for a permission that needs approval. */
+export interface PermissionApproval {
+  /**
+   * The resource the action is on. Default: the token's organization,
+   * `{ type: "org", id: orgId }`. A token with no organization needs it (the
+   * root is `{ type: "root", id: <instance id> }`).
+   */
+  resource?: ResourceRef;
+  /** What the approver reads, 1 to 200 characters: "Pay invoice INV-0042, $2,500.00 to Globex". */
+  summary?: string;
+  /** The call's details, digested to bind a one-call approval to this exact call ({@link approvalDigest}). */
+  details?: unknown;
+  /** Pins the request a retry is for. */
+  requestId?: string;
+}
+
+/** A permission route's options: the bearer options, and how its approval is asked for. */
+export interface PermissionRouteOptions<R = Request> extends BearerOptions {
+  /** The resource the action is on; default the token's organization. */
+  resource?: (request: R, principal: Principal) => ResourceRef | Promise<ResourceRef>;
+  /** What the approver reads. */
+  summary?: (request: R, principal: Principal) => string | undefined | Promise<string | undefined>;
+  /** The call's details, digested to bind a one-call approval (read a Web request's body from `request.clone()`). */
+  details?: (request: R, principal: Principal) => unknown;
+}
+
+/** What `authorizeToolCall` knows of the call beyond its name. */
+export interface ToolCallOptions {
+  /** The tool's title, for the default summary; default the title its scope lists, then its name. */
+  title?: string;
+  /** Pins the approval request a retry is for. */
+  requestId?: string;
 }
 
 /** Anything with request headers: a Web `Request`, `Headers`, or a Node/Express request. */
@@ -242,7 +382,7 @@ export class BearerError extends Error {
   constructor(
     readonly status: 401 | 403,
     /** Absent when no token was sent (RFC 6750 §3.1). */
-    readonly code: "invalid_token" | "insufficient_scope" | undefined,
+    readonly code: "invalid_token" | "insufficient_scope" | "insufficient_permission" | undefined,
     /** The `WWW-Authenticate` header value. */
     readonly wwwAuthenticate: string,
     description: string,
@@ -300,14 +440,52 @@ export interface ResourceServer {
    * `authorizeTool` for every `tools/call` in a JSON-RPC message or batch, as
    * an MCP client posts it; any other message passes. Throws the first refusal.
    * Run it on the parsed body before the MCP transport sees it, so the refusal
-   * is an HTTP `403` the client can step up from.
+   * is an HTTP `403` the client can step up from. Scopes only: a tool that
+   * needs approval passes here, and `authorizeToolCall` (in `withToolScopes`'s
+   * handlers) gates it.
    */
   authorizeToolCalls(principal: Principal, message: unknown): Promise<void>;
   /**
-   * A guard for a Web-standard handler that serves one tool: the principal,
-   * or the `401`/`403` response to return as it is.
+   * The approval gate of one tool call (pontive-spec 51 §10.2), after
+   * `authorizeTool`'s scope test: when a scope the token holds that lists the
+   * tool is in its `approval_scopes`, Pontive is asked, by token, on
+   * `{ type: "sys_api", id: approvals.apiId }` with the scope as the action,
+   * the arguments' digest and the tool's summary. Resolves when the call may
+   * go ahead; throws an {@link ApprovalRequiredError} (retry with its
+   * `requestId` once approved), an `ApprovalDeniedError`, or an
+   * {@link ApprovalUnavailableError} when no credential is configured. A tool
+   * not gated makes no network call.
    */
-  requireTool(name: string, options?: BearerOptions): (request: Request) => Promise<Principal | Response>;
+  authorizeToolCall(principal: Principal, name: string, args: unknown, options?: ToolCallOptions): Promise<void>;
+  /**
+   * A guard for a Web-standard handler that serves one tool: the principal,
+   * or the `401`/`403` response to return as it is. A gated tool asks for
+   * approval (`authorizeToolCall`) with the arguments of the body's
+   * `tools/call`, or the JSON body itself when it is not JSON-RPC; the refusal
+   * is the `403` `approval_required` answer (pontive-spec 51 §7.2).
+   */
+  requireTool(
+    name: string,
+    options?: BearerOptions & { arguments?: (request: Request) => unknown },
+  ): (request: Request) => Promise<Principal | Response>;
+
+  /**
+   * Holds the principal to `permission`: granted by the token, it resolves
+   * with no network call; listed in its `approval_permissions`, it makes the
+   * action check (pontive-spec 51 §7.1) and resolves when Pontive allows it.
+   * Throws a `403` {@link BearerError} `insufficient_permission` when the
+   * token holds neither or Pontive denies it, an {@link ApprovalRequiredError}
+   * while a person must approve, an `ApprovalDeniedError`, or an
+   * {@link ApprovalUnavailableError} without `approvals`.
+   */
+  authorizePermission(principal: Principal, permission: string, approval?: PermissionApproval): Promise<void>;
+  /**
+   * A guard for a Web-standard handler that needs `permission`: the
+   * principal, or the response to return as it is (`401`, `403`
+   * `insufficient_scope` or `insufficient_permission`, or the `403`
+   * `approval_required` answer with the approval URL).
+   */
+  requirePermission(permission: string, options?: PermissionRouteOptions): (request: Request) => Promise<Principal | Response>;
 
   /** `GET` and `OPTIONS` for the protected resource metadata route. */
   readonly metadataRoute: RouteHandlers;
@@ -426,6 +604,27 @@ function cachedLoader<T>(load: () => Promise<T>, what: string, logger: Pick<Cons
   };
 }
 
+/**
+ * What a permission route asks approval with, from its options; only computed
+ * when the token lists the permission in `approval_permissions`.
+ */
+export async function permissionApproval<R>(
+  request: R,
+  principal: Principal,
+  permission: string,
+  options: PermissionRouteOptions<R> | undefined,
+): Promise<PermissionApproval | undefined> {
+  if (permissionStatus(principal, permission) !== "approval_required" || !options) return undefined;
+  const resource = options.resource ? await options.resource(request, principal) : undefined;
+  const summary = options.summary ? await options.summary(request, principal) : undefined;
+  const details = options.details ? await options.details(request, principal) : undefined;
+  return {
+    ...(resource ? { resource } : {}),
+    ...(summary ? { summary } : {}),
+    ...(details !== undefined ? { details } : {}),
+  };
+}
+
 export function createResourceServer(config: ResourceServerConfig): ResourceServer {
   const issuers = (Array.isArray(config.issuer) ? config.issuer : [config.issuer]).map(trimSlash);
   if (issuers.length === 0 || issuers.some((i) => !i)) throw new Error("resource server: issuer is required");
@@ -521,16 +720,18 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
 
   // --- tool scopes (44 §12) -----------------------------------------------------
 
-  // A tool's scopes: every scope whose `tools` lists it.
-  const toolMapOf = (scopes: readonly (string | ApiScope)[]): Map<string, string[]> => {
-    const map = new Map<string, string[]>();
+  // A tool's scopes, every scope whose `tools` lists it, and the first title one gives it.
+  type ToolEntry = { scopes: string[]; title?: string };
+  const toolMapOf = (scopes: readonly (string | ApiScope)[]): Map<string, ToolEntry> => {
+    const map = new Map<string, ToolEntry>();
     for (const scope of scopes) {
       if (typeof scope === "string" || !Array.isArray(scope.tools)) continue;
       for (const tool of scope.tools) {
         if (typeof tool?.name !== "string") continue;
-        const keys = map.get(tool.name) ?? [];
-        if (!keys.includes(scope.key)) keys.push(scope.key);
-        map.set(tool.name, keys);
+        const entry = map.get(tool.name) ?? { scopes: [] };
+        if (!entry.scopes.includes(scope.key)) entry.scopes.push(scope.key);
+        if (!entry.title && typeof tool.title === "string" && tool.title) entry.title = tool.title;
+        map.set(tool.name, entry);
       }
     }
     return map;
@@ -538,7 +739,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
 
   const configuredToolMap = toolMapOf(config.scopes ?? []);
 
-  const fetchToolMap = async (): Promise<Map<string, string[]>> => {
+  const fetchToolMap = async (): Promise<Map<string, ToolEntry>> => {
     const { apiId, managementUrl } = config.metadata!.fetch;
     const url = `${managementBase(managementUrl)}/v1/apis/${encodeURIComponent(apiId)}`;
     const res = await fetchImpl(url, { headers: { authorization: `Bearer ${await credentialToken()}` } });
@@ -555,10 +756,10 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
   const fetchedToolMap =
     configuredToolMap.size === 0 && config.metadata?.fetch ? cachedLoader(fetchToolMap, "api scopes", logger) : undefined;
 
-  const scopesForTool = async (name: string): Promise<string[]> => {
-    const map = fetchedToolMap ? await fetchedToolMap.get() : configuredToolMap;
-    return [...(map.get(name) ?? [])];
-  };
+  const toolEntry = async (name: string): Promise<ToolEntry | undefined> =>
+    (fetchedToolMap ? await fetchedToolMap.get() : configuredToolMap).get(name);
+
+  const scopesForTool = async (name: string): Promise<string[]> => [...((await toolEntry(name))?.scopes ?? [])];
 
   const warnedTools = new Set<string>();
   const authorizeTool = async (principal: Principal, name: string): Promise<void> => {
@@ -589,13 +790,134 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     }
   };
 
-  const requireTool = (name: string, options?: BearerOptions) => async (request: Request) => {
+  // --- approval gates (51 §10) ------------------------------------------------
+
+  const approvals = config.approvals;
+  const approvalsManagementUrl = (() => {
+    if (!approvals) return undefined;
+    if (approvals.managementUrl) return approvals.managementUrl;
+    const region = typeof approvals.credential === "string" ? secretKeyRegion(approvals.credential) : undefined;
+    if (region) return `https://api.${region}.pontive.com`;
+    return config.metadata?.fetch.managementUrl;
+  })();
+  if (approvals && !approvalsManagementUrl && !approvals.authzUrl) {
+    throw new Error("resource server: approvals needs managementUrl (or a secret key, which names its region)");
+  }
+  const authz: AuthorizationClient | undefined = approvals
+    ? createAuthorizationClient({
+        // Without a management URL the authz host was given; the client derives nothing from this one then.
+        managementUrl: approvalsManagementUrl ?? approvals.authzUrl!,
+        ...(approvals.authzUrl ? { authzUrl: approvals.authzUrl } : {}),
+        credential: approvals.credential,
+        issuer: issuers[0]!,
+        fetch: fetchImpl,
+      })
+    : undefined;
+  const approvalApiId = approvals?.apiId ?? config.metadata?.fetch.apiId;
+
+  const unavailable = (what: string) =>
+    new ApprovalUnavailableError(`${what} needs a person's approval, and this server has no credential to ask Pontive with (approvals.credential)`);
+
+  // The token's scope that gates the tool: one listing it, held, and in
+  // approval_scopes. A tool reached through a sibling scope is still gated.
+  const gatingScope = (principal: Principal, scopes: string[]): string | undefined =>
+    scopes.find((scope) => principal.scopes.includes(scope) && principal.approvalScopes.includes(scope));
+
+  const toolArguments = (args: unknown): Record<string, unknown> =>
+    args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+
+  const authorizeToolCall = async (principal: Principal, name: string, args: unknown, options?: ToolCallOptions) => {
+    await authorizeTool(principal, name);
+    const entry = await toolEntry(name);
+    const scope = gatingScope(principal, entry?.scopes ?? []);
+    if (!scope) return;
+    if (!authz) throw unavailable(`the tool "${name}"`);
+    if (!approvalApiId) {
+      throw new ApprovalUnavailableError(`the tool "${name}" needs a person's approval, and approvals.apiId is not configured`);
+    }
+
+    const argumentsObject = toolArguments(args);
+    const write = approvals?.summary?.[name];
+    const summary =
+      (write ? await write({ name, arguments: argumentsObject, principal }) : undefined) ||
+      `Call ${options?.title || entry?.title || name}`;
+    const allowed = await authz.check(principal, scope, { type: "sys_api", id: approvalApiId }, {
+      approval: {
+        summary,
+        detailsDigest: await approvalDigest(argumentsObject),
+        tool: name,
+        ...(options?.requestId ? { requestId: options.requestId } : {}),
+      },
+    });
+    // sys_api evaluates only the approval rules: a deny with no approval reason is still a refusal.
+    if (!allowed) throw insufficientScope([scope], `Pontive refused the tool "${name}"`);
+  };
+
+  // A one-tool route's arguments: the body's tools/call arguments, or the JSON body when it is not JSON-RPC.
+  const bodyArguments = async (request: Request): Promise<{ gated: boolean; args: unknown }> => {
+    let body: unknown;
+    try {
+      body = await request.clone().json();
+    } catch {
+      return { gated: true, args: {} };
+    }
+    if (body && typeof body === "object" && !Array.isArray(body) && "jsonrpc" in body) {
+      const { method, params } = body as { method?: unknown; params?: { arguments?: unknown } };
+      // Only a call runs the tool; initialize, tools/list and the rest ask nothing.
+      return method === "tools/call" ? { gated: true, args: params?.arguments ?? {} } : { gated: false, args: {} };
+    }
+    return { gated: true, args: body };
+  };
+
+  const requireTool =
+    (name: string, options?: BearerOptions & { arguments?: (request: Request) => unknown }) => async (request: Request) => {
+      try {
+        const principal = await verify(request, options);
+        const call = options?.arguments ? { gated: true, args: await options.arguments(request) } : await bodyArguments(request);
+        if (call.gated) await authorizeToolCall(principal, name, call.args);
+        else await authorizeTool(principal, name);
+        return principal;
+      } catch (err) {
+        if (err instanceof BearerError || err instanceof ApprovalError) return err.toResponse();
+        throw err;
+      }
+    };
+
+  const insufficientPermission = (description: string) =>
+    new BearerError(
+      403,
+      "insufficient_permission",
+      `Bearer error="insufficient_permission"${location ? `, resource_metadata=${quote(location.url)}` : ""}`,
+      description,
+    );
+
+  const authorizePermission = async (principal: Principal, permission: string, approval?: PermissionApproval) => {
+    const status = permissionStatus(principal, permission);
+    if (status === "granted") return;
+    if (status === "missing") throw insufficientPermission(`the token lacks the permission "${permission}" this route needs`);
+    if (!authz) throw unavailable(`the permission "${permission}"`);
+
+    const resource = approval?.resource ?? (principal.orgId ? { type: "org", id: principal.orgId } : undefined);
+    if (!resource) {
+      throw new Error(`pontive: "${permission}" needs approval, and the token names no organization: pass the resource the action is on`);
+    }
+    const allowed = await authz.check(principal, permission, resource, {
+      approval: {
+        ...(approval?.summary ? { summary: approval.summary } : {}),
+        ...(approval?.details !== undefined ? { detailsDigest: await approvalDigest(approval.details) } : {}),
+        ...(approval?.requestId ? { requestId: approval.requestId } : {}),
+      },
+    });
+    if (!allowed) throw insufficientPermission(`Pontive refused the permission "${permission}"`);
+  };
+
+  const requirePermission = (permission: string, options?: PermissionRouteOptions) => async (request: Request) => {
     try {
       const principal = await verify(request, options);
-      await authorizeTool(principal, name);
+      await authorizePermission(principal, permission, await permissionApproval(request, principal, permission, options));
       return principal;
     } catch (err) {
-      if (err instanceof BearerError) return err.toResponse();
+      if (err instanceof BearerError || err instanceof ApprovalError) return err.toResponse();
       throw err;
     }
   };
@@ -660,7 +982,9 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
       ...(typeof payload.org_id === "string" && payload.org_id ? { orgId: payload.org_id } : {}),
       roles: stringArray(payload.roles),
       permissions: stringArray(payload.permissions),
+      approvalPermissions: stringArray(payload.approval_permissions),
       scopes: typeof payload.scope === "string" ? payload.scope.split(" ").filter(Boolean) : [],
+      approvalScopes: stringArray(payload.approval_scopes),
       ...(kind === "agent" && typeof payload.agent_instance === "string"
         ? { agentInstance: payload.agent_instance }
         : {}),
@@ -793,7 +1117,10 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     scopesForTool,
     authorizeTool,
     authorizeToolCalls,
+    authorizeToolCall,
     requireTool,
+    authorizePermission,
+    requirePermission,
     metadataRoute,
     authorizationServerMetadataRoute,
     handleWellKnown,

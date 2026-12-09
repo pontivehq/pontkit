@@ -12,11 +12,11 @@
  * which an app never installs: core is loaded from the CDN at runtime. They are
  * asserted to be real elements and types, `pont-*` event details included.
  */
-import { createServerAuth, type Session } from "@pontive/server";
-import { createResourceServer, type Principal } from "@pontive/server/resource-server";
-import { requireBearer } from "@pontive/server/resource-server/express";
-import { principalOf } from "@pontive/server/resource-server/mcp";
-import { createAuthorizationClient } from "@pontive/server/authorization";
+import { createServerAuth, requestApproval, type Session } from "@pontive/server";
+import { createResourceServer, permissionStatus, type Principal } from "@pontive/server/resource-server";
+import { requireBearer, requirePermission } from "@pontive/server/resource-server/express";
+import { approvalToolError, principalOf } from "@pontive/server/resource-server/mcp";
+import { ApprovalRequiredError, createAuthorizationClient } from "@pontive/server/authorization";
 import { envVarsFor } from "@pontive/server/keyless";
 import { Pontive as RootPontive } from "@pontive/server";
 import { Pontive, type User } from "@pontive/server/management";
@@ -100,7 +100,15 @@ export const typed: [
   NotAny<typeof RootPontive>,
   NotAny<User>,
   NotAny<Awaited<ReturnType<Pontive["users"]["get"]>>>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true];
+  NotAny<typeof requestApproval>,
+  NotAny<typeof permissionStatus>,
+  NotAny<typeof requirePermission>,
+  NotAny<typeof approvalToolError>,
+  NotAny<ApprovalRequiredError>,
+] = [
+  true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
+  true, true, true, true, true,
+];
 
 export const elements: [
   IsElement<PontProviderElement>,

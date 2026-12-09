@@ -74,6 +74,7 @@ const rs = createResourceServer({ issuer, resource, scopes: api.scopes }); // th
 app.post("/mcp", requireBearer(rs), requireToolScopes(rs), handler); // 403 insufficient_scope before the transport
 const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs); // and in every handler
 // Web-standard: rs.authorizeToolCalls(principal, body), or rs.requireTool(name) for a one-tool route
+// Approval gates on tools (pontive-spec 51 §10.2): createResourceServer({ …, approvals: { credential, apiId } })
 ```
 
 The full guide: [Protect an MCP server with Pontive](https://www.pontive.com/docs/sdk/mcp-server).
@@ -125,6 +126,68 @@ also held to the token's granted scopes. A refused request throws
 refusals); a denial resolves `false`. A token is never put in a URL: every
 call is a `POST`, and a delegated principal is the subject
 `{ "type": "token", "id": <token> }` in the body.
+
+## Agent approvals
+
+A customer can require a person's approval before an agent or a third-party
+client does an action: paying an invoice, a destructive MCP tool. Pontive's
+check then answers neither yes nor no but **approval required**, with a page
+for the approver; the caller retries once approved.
+
+```ts
+import { approvalDigest, ApprovalRequiredError } from "@pontive/server/authorization";
+
+try {
+  // An action check: you are about to act. Only this creates (or spends) an approval request.
+  const ok = await authz.check(principal, "invoice_pay", { type: "invoice", id }, {
+    approval: { summary: "Pay invoice INV-0042, $2,500.00 to Globex", detailsDigest: await approvalDigest(body) },
+  });
+  if (!ok) return new Response("forbidden", { status: 403 });
+} catch (err) {
+  // 403 { error: { code: "approval_required", approval_request_id, approval_url, retry_after } }
+  if (err instanceof ApprovalRequiredError) return err.toResponse();
+  throw err;
+}
+```
+
+- **Checks.** `check` throws `ApprovalRequiredError` (`requestId`,
+  `approvalUrl`, `expiresAt`, `retryAfter`), and `ApprovalDeniedError` after a
+  denial or an expiry. `checkBatch` and `filterAccessible` throw one
+  `ApprovalRequiredError` naming every gated item (`items`, and `answers` for
+  a batch), or answer them `false` with `onApprovalRequired: "deny"`; they
+  never create a request. An action check always sends the token, so a
+  third-party client is gated like an agent.
+- **Permissions from the token.** For a gated caller a gated permission leaves
+  the token's `permissions` for `approval_permissions`.
+  `permissionStatus(principal, key)` answers `"granted"`,
+  `"approval_required"` or `"missing"`; `hasPermissions` is true only for
+  granted ones. `rs.requirePermission(key, { resource, summary, details })`
+  (or Express's `requirePermission(rs, key, …)`) passes a granted permission
+  with no network call and makes the action check for one that needs approval.
+- **MCP tools.** A tool whose scope is in the token's `approval_scopes` is
+  checked with Pontive (`rs.authorizeToolCall`, run by `withToolScopes`): the
+  arguments' SHA-256 digest of their canonical JSON (RFC 8785), a per-tool
+  summary (`approvals.summary`, default "Call {tool title}"). A client that
+  declared URL-mode elicitation is sent the approval page and the call retried
+  once; otherwise the tool error names the URL.
+- **Configure** `approvals: { credential: process.env.PONTIVE_SECRET_KEY, apiId: "api_…" }`
+  on the resource server. Without it a gated call is refused with
+  `approval_unavailable` rather than let through.
+- **Asking first (CIBA).** An agent that knows it needs approval calls
+  `requestApproval()` (from `@pontive/server`): `/oauth2/bc-authorize`, then
+  the token endpoint polled until the person decides.
+
+```ts
+import { requestApproval } from "@pontive/server";
+
+const { access_token } = await requestApproval({
+  issuer, clientId: "agt_…", clientSecret, loginHint: "user_…",
+  action: { type: "permission", resourceType: "invoice", permission: "invoice_pay" },
+  resource: { type: "invoice", id: "res_inv42" },
+  summary: "Pay invoice INV-0042, $2,500.00 to Globex",
+  tokenResource: "https://api.acme.com",
+});
+```
 
 ## Manage your instance
 

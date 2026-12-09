@@ -8,7 +8,8 @@
  * directly in anything else that speaks Request and Response.
  *
  * `Pontive` is the management API client (all of it is in
- * `@pontive/server/management`).
+ * `@pontive/server/management`). `requestApproval` is CIBA for agents: a
+ * person's approval asked for before acting (pontive-spec 51 §9).
  *
  * Config falls back to the `PONTIVE_*` environment variables, and development
  * with no issuer runs in keyless mode (see `./keyless`, exported as
@@ -28,3 +29,22 @@ export {
 export type { ServerAuthConfig } from "./config";
 export { Pontive, PontiveAPIError, PontiveConnectionError, type PontiveOptions } from "./management";
 export { PLATFORM_URL, PontivePlatform, type PontivePlatformOptions, type PlatformTypes } from "./platform";
+export {
+  CibaError,
+  requestApproval,
+  type ApprovalAction,
+  type ApprovedToken,
+  type RequestApprovalOptions,
+} from "./ciba";
+export {
+  approvalDigest,
+  ApprovalDeniedError,
+  ApprovalError,
+  ApprovalRequiredError,
+  ApprovalUnavailableError,
+  canonicalJson,
+  type ApprovalContext,
+  type ApprovalErrorCode,
+  type ApprovalRequest,
+  type ApprovalRequiredItem,
+} from "./approval";

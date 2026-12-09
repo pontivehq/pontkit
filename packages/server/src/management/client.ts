@@ -1,7 +1,9 @@
-import { managementAudience, managementBase } from "../management-credential";
+import { managementAudience, managementBase, secretKeyRegion } from "../management-credential";
 import { processEnv, type Env } from "../env";
 import { Core, tokenSource, type Host } from "./core";
 import { PontiveNamespaces } from "./generated/namespaces";
+
+export { secretKeyRegion };
 
 /**
  * How a {@link Pontive} client authenticates and where it sends its calls.
@@ -48,11 +50,6 @@ export interface PontiveOptions {
   fetch?: typeof fetch;
   /** The environment to fall back to. Default: `process.env`. */
   env?: Env;
-}
-
-/** The region a secret key names: `pontive_sk_us_…` or `pontive_sk_sandbox_us_…` → `us`. */
-export function secretKeyRegion(key: string): string | undefined {
-  return /^pontive_sk_(?:sandbox_)?([a-z]{2})_/.exec(key.trim())?.[1];
 }
 
 function issuerRegion(issuer: string | undefined): string | undefined {

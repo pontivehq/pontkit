@@ -1,5 +1,13 @@
+import { ApprovalError } from "./approval";
 import { PRINCIPAL_KEY, toMcpAuthInfo, type McpAuthInfo } from "./mcp-auth-info";
-import { BearerError, type BearerOptions, type Principal, type ResourceServer } from "./resource-server";
+import {
+  BearerError,
+  permissionApproval,
+  type BearerOptions,
+  type PermissionRouteOptions,
+  type Principal,
+  type ResourceServer,
+} from "./resource-server";
 
 /**
  * Express (and plain Node `http`) adapters for a resource server from
@@ -22,7 +30,8 @@ import { BearerError, type BearerOptions, type Principal, type ResourceServer } 
  * ```
  *
  * `requireToolScopes` after it holds each `tools/call` to the scopes that list
- * the tool.
+ * the tool. `requirePermission` holds a route to a permission, asking Pontive
+ * when the token lists it in `approval_permissions` (pontive-spec 51 §10.1).
  */
 
 /** The part of an Express or Node request the adapters read. `requireBearer` sets `principal` and `auth`. */
@@ -74,12 +83,56 @@ export function requireBearer(rs: ResourceServer, options?: BearerOptions) {
 }
 
 /**
+ * Requires a valid bearer token (as `requireBearer`, whose `req.principal` and
+ * `req.auth` it sets) that holds `permission`. A permission in the token's
+ * `permissions` passes with no network call. One in its
+ * `approval_permissions` needs a person's approval for this caller
+ * (pontive-spec 51 §10.1): the action check is made with Pontive (`rs.authorizePermission`,
+ * with `approvals` configured), and while approval is pending the answer is
+ * `403` `{ "error": { "code": "approval_required", "approval_request_id", "approval_url", "retry_after" } }`
+ * for the caller to show and retry. Neither is `403` `insufficient_permission`.
+ *
+ * ```ts
+ * app.post("/invoices/:id/pay", express.json(), requirePermission(rs, "invoice_pay", {
+ *   resource: (req) => ({ type: "invoice", id: req.params.id }),
+ *   summary: (req) => `Pay invoice ${req.params.id}`,
+ *   details: (req) => req.body,
+ * }), handler);
+ * ```
+ */
+export function requirePermission<R extends NodeRequestLike>(
+  rs: ResourceServer,
+  permission: string,
+  options?: PermissionRouteOptions<R>,
+) {
+  return (req: R, res: NodeResponseLike, next: NextFunction): void => {
+    (async () => {
+      const principal = await rs.verify(req, options);
+      req.principal = principal;
+      req.auth = toMcpAuthInfo(rs, principal);
+      await rs.authorizePermission(principal, permission, await permissionApproval(req, principal, permission, options));
+    })().then(
+      () => next(),
+      (err: unknown) => {
+        if (err instanceof BearerError || err instanceof ApprovalError) send(err.toResponse(), res).catch(next);
+        else next(err);
+      },
+    );
+  };
+}
+
+/**
  * Requires the token to hold a scope that lists each MCP tool the request
  * calls (pontive-spec 44 §12): every `tools/call` in the parsed JSON-RPC body
  * (`express.json()`), checked with `rs.authorizeToolCalls`. A refusal is a
  * `403` with `WWW-Authenticate: Bearer error="insufficient_scope",
  * scope="<the scopes listing the tool>"`, which an MCP client steps up from
  * before the transport sees the call. Any other message passes.
+ *
+ * It tests scopes only. A tool whose scope needs a person's approval
+ * (pontive-spec 51 §10.2) passes here and is gated in the tool handler by
+ * `withToolScopes` (`@pontive/server/resource-server/mcp`), where the call's
+ * arguments are and the client can be asked to open the approval page.
  *
  * Mount it after `requireBearer` (or the MCP SDK's `requireBearerAuth` with
  * Pontive's verifier), whose principal it reads:

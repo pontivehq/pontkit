@@ -208,6 +208,15 @@ A denial is not an error: the item is dropped. A refused request throws
   obtain a new one. For an agent, its delegation may have ended.
 - `403`: the credential lacks `sys:authz:check`; a configuration problem.
 
+**Approval.** When a customer requires a person's approval before an agent or
+a third-party client reads a resource (pontive-spec 51), the candidate is
+neither kept nor silently dropped: `filterAccessible` throws an
+`ApprovalRequiredError` whose `items` name every such resource (by batch,
+with the pending request when one exists). A retrieval step that would rather
+leave them out passes `onApprovalRequired: "deny"`. A filter never creates an
+approval request; ask with an action check (`authz.check(…, { approval: {} })`)
+for the one resource you are about to act on.
+
 ## Reference
 
 ```ts
@@ -221,6 +230,7 @@ authz.filterAccessible<T>(
     scopes?: string[];     // scopes the token must have been granted as well
     threshold?: number;    // most distinct ids checked by batch; default 100
     maxListed?: number;    // most resources a listing may reach; default 10,000
+    onApprovalRequired?: "throw" | "deny"; // an item needing approval; default "throw"
   },
 ): Promise<T[]>;
 ```

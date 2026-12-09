@@ -4,13 +4,24 @@ import { exportJWK, generateKeyPair, SignJWT, type JWK, type JWTPayload } from "
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetOidcCaches } from "./oidc";
-import { BearerError, createResourceServer, type ResourceServerConfig } from "./resource-server";
+import {
+  approvalDigest,
+  ApprovalRequiredError,
+  BearerError,
+  createResourceServer,
+  hasPermissions,
+  permissionStatus,
+  type ResourceServerConfig,
+} from "./resource-server";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
 
 import {
   requireBearer as expressRequireBearer,
+  requirePermission as expressRequirePermission,
   requireToolScopes,
   wellKnown,
   type NodeResponseLike,
@@ -22,6 +33,7 @@ const ISSUER_B = "https://login.acme.com";
 const RESOURCE = "https://mcp.acme.com/mcp";
 const METADATA_URL = "https://mcp.acme.com/.well-known/oauth-protected-resource/mcp";
 const MGMT = "https://api.us.pontive.com";
+const AUTHZ = "https://authz.us.pontive.com";
 
 type Key = { privateKey: CryptoKey; jwk: JWK };
 const keys: Record<string, Key> = {};
@@ -67,6 +79,10 @@ class FakeNetwork {
     ],
   };
   apiStatus = 200;
+  /** Every AuthZEN evaluation the server asked, with its bearer. */
+  evaluations: { auth: string | null; body: Record<string, unknown> }[] = [];
+  /** The answer to an evaluation; an allow by default. */
+  evaluate: (body: Record<string, unknown>) => Record<string, unknown> = () => ({ decision: true });
   tokenRequests: URLSearchParams[] = [];
   metadataAuth: (string | null)[] = [];
   apiAuth: (string | null)[] = [];
@@ -98,6 +114,12 @@ class FakeNetwork {
     if (url === `${MGMT}/v1/apis/api_1/resource-metadata`) {
       this.metadataAuth.push(new Headers(init?.headers).get("authorization"));
       return Response.json(this.metadataDoc);
+    }
+
+    if (url === `${AUTHZ}/access/v1/evaluation`) {
+      const body = JSON.parse(init!.body as string) as Record<string, unknown>;
+      this.evaluations.push({ auth: new Headers(init?.headers).get("authorization"), body });
+      return Response.json(this.evaluate(body));
     }
 
     if (url === `${MGMT}/v1/apis/api_1`) {
@@ -181,7 +203,9 @@ describe("verify", () => {
       orgId: "org_1",
       roles: ["admin"],
       permissions: ["files:read"],
+      approvalPermissions: [],
       scopes: ["openid", "files:read"],
+      approvalScopes: [],
       isDelegated: false,
       token: t,
       claims: expect.objectContaining({ sub: "user_1", org_id: "org_1", client_id: "app_1" }),
@@ -932,6 +956,311 @@ describe("tool scopes", () => {
       expect((await call("list_files", "tool:list_files")).isError).toBeFalsy();
       expect(second).toHaveBeenCalledOnce();
       expect(first).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe("approvals (pontive-spec 51)", () => {
+  const APPROVAL_URL = "https://acme.auth.us.pontive.app/approve?approval_request=apr_1";
+  const required = (id = "apr_1") => ({
+    decision: false,
+    context: {
+      reason: "approval_required",
+      approval_request: { id, status: "pending", url: APPROVAL_URL, expires_at: "2026-12-09T05:10:00Z", retry_after: 5 },
+    },
+  });
+  const SECRET = "pontive_sk_us_test";
+  const approvals = { credential: SECRET, apiId: "api_1" };
+  const gated = (overrides: Partial<ResourceServerConfig> = {}) => server({ scopes: TOOL_SCOPES, approvals, ...overrides });
+  const agentToken = (claims: JWTPayload = {}) =>
+    token({ sub: "user_1", act: { sub: "agt_9" }, scope: "files:write", approval_scopes: ["files:write"], ...claims });
+
+  describe("the principal", () => {
+    it("reads approval_permissions and approval_scopes", async () => {
+      const p = await server().verifyToken(
+        await token({ permissions: ["invoice_read"], approval_permissions: ["invoice_pay"], approval_scopes: ["files:write"] }),
+      );
+      expect(p.approvalPermissions).toEqual(["invoice_pay"]);
+      expect(p.approvalScopes).toEqual(["files:write"]);
+      expect(permissionStatus(p, "invoice_read")).toBe("granted");
+      expect(permissionStatus(p, "invoice_pay")).toBe("approval_required");
+      expect(permissionStatus(p, "invoice_void")).toBe("missing");
+      expect(hasPermissions(p, "invoice_read")).toBe(true);
+      // Fails closed: a permission that needs approval is not held.
+      expect(hasPermissions(p, "invoice_read", "invoice_pay")).toBe(false);
+    });
+  });
+
+  describe("requirePermission", () => {
+    const pay = (t: string) => new Request("https://api.acme.com/invoices/res_inv42/pay", { method: "POST", headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ amount: 2500.0 }) });
+    const route = (rs = server({ approvals })) =>
+      rs.requirePermission("invoice_pay", {
+        resource: (req) => ({ type: "invoice", id: new URL(req.url).pathname.split("/")[2]! }),
+        summary: () => "Pay invoice INV-0042",
+        details: async (req) => req.clone().json(),
+      });
+
+    it("lets a granted permission through with no network call", async () => {
+      const p = await route()(pay(await token({ permissions: ["invoice_pay"] })));
+      expect(p).not.toBeInstanceOf(Response);
+      expect(net.evaluations).toEqual([]);
+    });
+
+    it("refuses a permission the token holds neither way with 403 insufficient_permission", async () => {
+      const res = (await route()(pay(await token({ permissions: [] })))) as Response;
+      expect(res.status).toBe(403);
+      expect(res.headers.get("www-authenticate")).toBe(`Bearer error="insufficient_permission", resource_metadata="${METADATA_URL}"`);
+      expect(net.evaluations).toEqual([]);
+    });
+
+    it("makes the action check by token for a permission in approval_permissions, and answers §7.2's 403 while approval is pending", async () => {
+      net.evaluate = () => required();
+      const t = await token({ permissions: [], approval_permissions: ["invoice_pay"], act: { sub: "agt_9" } });
+      const res = (await route()(pay(t))) as Response;
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: expect.objectContaining({ code: "approval_required", approval_request_id: "apr_1", approval_url: APPROVAL_URL, retry_after: 5 }),
+      });
+      expect(net.evaluations).toEqual([
+        {
+          auth: `Bearer ${SECRET}`,
+          body: {
+            subject: { type: "token", id: t },
+            action: { name: "invoice_pay" },
+            resource: { type: "invoice", id: "res_inv42" },
+            context: {
+              approval: {
+                summary: "Pay invoice INV-0042",
+                details_digest: await approvalDigest({ amount: 2500 }),
+              },
+            },
+          },
+        },
+      ]);
+    });
+
+    it("lets the call through once Pontive allows it, the token's organization as the default resource", async () => {
+      const t = await token({ permissions: [], approval_permissions: ["invoice_pay"], act: { sub: "agt_9" } });
+      const p = await server({ approvals }).requirePermission("invoice_pay")(pay(t));
+      expect(p).not.toBeInstanceOf(Response);
+      expect(net.evaluations[0]!.body).toMatchObject({ resource: { type: "org", id: "org_1" }, context: { approval: {} } });
+    });
+
+    it("refuses with approval_unavailable when no credential is configured", async () => {
+      const t = await token({ permissions: [], approval_permissions: ["invoice_pay"] });
+      const res = (await server().requirePermission("invoice_pay")(pay(t))) as Response;
+      expect(res.status).toBe(403);
+      expect((await res.json()).error.code).toBe("approval_unavailable");
+    });
+
+    it("refuses when Pontive denies the action", async () => {
+      net.evaluate = () => ({ decision: false });
+      const t = await token({ permissions: [], approval_permissions: ["invoice_pay"] });
+      const res = (await route()(pay(t))) as Response;
+      expect(res.status).toBe(403);
+      expect(res.headers.get("www-authenticate")).toContain("insufficient_permission");
+    });
+
+    it("guards an Express route the same way", async () => {
+      net.evaluate = () => required();
+      const req: Parameters<ReturnType<typeof expressRequirePermission>>[0] = {
+        headers: { authorization: `Bearer ${await token({ permissions: [], approval_permissions: ["invoice_pay"] })}` },
+      };
+      const res = fakeRes();
+      const next = vi.fn();
+      expressRequirePermission(server({ approvals }), "invoice_pay", { summary: () => "Pay" })(req, res, next);
+      await res.ended.promise;
+      expect(next).not.toHaveBeenCalled();
+      expect(res.statusCode).toBe(403);
+      expect(JSON.parse(res.body!).error).toMatchObject({ code: "approval_required", approval_url: APPROVAL_URL });
+      expect(req.principal?.approvalPermissions).toEqual(["invoice_pay"]);
+      expect(net.evaluations[0]!.body.context).toEqual({ approval: { summary: "Pay" } });
+    });
+  });
+
+  describe("tool gates", () => {
+    it("asks nothing for a tool whose scopes are not in approval_scopes", async () => {
+      const rs = gated();
+      await rs.authorizeToolCall(await rs.verifyToken(await agentToken({ approval_scopes: [] })), "write_file", { path: "a" });
+      expect(net.evaluations).toEqual([]);
+    });
+
+    it("checks a gated tool by token on sys_api, the scope as the action, the arguments' digest and the default summary", async () => {
+      const rs = gated();
+      const t = await agentToken();
+      await rs.authorizeToolCall(await rs.verifyToken(t), "write_file", { path: "src/app.ts", content: "hi" });
+      expect(net.evaluations).toEqual([
+        {
+          auth: `Bearer ${SECRET}`,
+          body: {
+            subject: { type: "token", id: t },
+            action: { name: "files:write" },
+            resource: { type: "sys_api", id: "api_1" },
+            context: {
+              approval: {
+                summary: "Call write_file",
+                // pontive-spec 51 §6.2's second vector.
+                details_digest: "sha256:9ce8541564051a5ff6ff293af87d70b179ba97462110a2d338ebf08aa6610ef1",
+              },
+              tool: "write_file",
+            },
+          },
+        },
+      ]);
+    });
+
+    it("is gated when any held scope listing the tool is, and writes the configured summary", async () => {
+      const rs = gated({
+        approvals: { ...approvals, summary: { move_file: ({ arguments: a }) => `Move ${String(a.from)} to ${String(a.to)}` } },
+      });
+      const p = await rs.verifyToken(await agentToken({ scope: "files:write files:admin", approval_scopes: ["files:admin"] }));
+      await rs.authorizeToolCall(p, "move_file", { from: "a", to: "b" });
+      expect(net.evaluations[0]!.body).toMatchObject({ action: { name: "files:admin" }, context: { approval: { summary: "Move a to b" } } });
+    });
+
+    it("titles the default summary from the scope's tool, and pins a retry's request", async () => {
+      const rs = gated({ scopes: [...TOOL_SCOPES, { key: "tool:read_file", tools: [{ name: "read_file", title: "Read file" }] }] });
+      const p = await rs.verifyToken(await agentToken({ scope: "tool:read_file", approval_scopes: ["tool:read_file"] }));
+      await rs.authorizeToolCall(p, "read_file", {}, { requestId: "apr_1" });
+      expect(net.evaluations[0]!.body.context).toEqual({
+        approval: { summary: "Call Read file", details_digest: expect.any(String) },
+        tool: "read_file",
+        approval_request_id: "apr_1",
+      });
+    });
+
+    it("throws ApprovalRequiredError while a person must approve", async () => {
+      net.evaluate = () => required();
+      const rs = gated();
+      const err = await rs.authorizeToolCall(await rs.verifyToken(await agentToken()), "write_file", {}).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApprovalRequiredError);
+      expect(err).toMatchObject({ requestId: "apr_1", approvalUrl: APPROVAL_URL });
+    });
+
+    it("refuses a gated tool with approval_unavailable without a credential or an API id, asking nothing", async () => {
+      const p = await server({ scopes: TOOL_SCOPES }).verifyToken(await agentToken());
+      await expect(server({ scopes: TOOL_SCOPES }).authorizeToolCall(p, "write_file", {})).rejects.toMatchObject({ code: "approval_unavailable" });
+      await expect(gated({ approvals: { credential: SECRET } }).authorizeToolCall(p, "write_file", {})).rejects.toMatchObject({
+        code: "approval_unavailable",
+      });
+      expect(net.evaluations).toEqual([]);
+    });
+
+    it("takes the API id from metadata.fetch, the authz host from the key's region or managementUrl", async () => {
+      const rs = gated({
+        approvals: { credential: "sk_plain", managementUrl: `${MGMT}/v1` },
+        metadata: { fetch: { apiId: "api_1", credential: "mgmt", managementUrl: MGMT } },
+      });
+      await rs.authorizeToolCall(await rs.verifyToken(await agentToken()), "write_file", {});
+      expect(net.evaluations[0]!.body.resource).toEqual({ type: "sys_api", id: "api_1" });
+      expect(() => server({ approvals: { credential: "sk_plain" } })).toThrow(/managementUrl/);
+    });
+
+    it("guards a one-tool Web route with the body's tools/call arguments, answering §7.2's 403", async () => {
+      net.evaluate = () => required();
+      const rs = gated();
+      const call = (t: string, body: unknown) =>
+        new Request(RESOURCE, { method: "POST", headers: { authorization: `Bearer ${t}` }, body: JSON.stringify(body) });
+      const t = await agentToken();
+      const res = (await rs.requireTool("write_file")(
+        call(t, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "write_file", arguments: { path: "src/app.ts", content: "hi" } } }),
+      )) as Response;
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toMatchObject({ code: "approval_required", approval_request_id: "apr_1" });
+      expect((net.evaluations[0]!.body.context as { approval: { details_digest: string } }).approval.details_digest).toBe(
+        "sha256:9ce8541564051a5ff6ff293af87d70b179ba97462110a2d338ebf08aa6610ef1",
+      );
+
+      // Any other JSON-RPC message runs no tool and asks nothing.
+      const listed = await rs.requireTool("write_file")(call(t, { jsonrpc: "2.0", id: 2, method: "tools/list" }));
+      expect(listed).not.toBeInstanceOf(Response);
+      expect(net.evaluations).toHaveLength(1);
+    });
+
+    describe("withToolScopes", () => {
+      /** An SDK client, declaring URL-mode elicitation or not, whose every message carries the token's AuthInfo. */
+      async function connected(rs: ReturnType<typeof gated>, opts: { elicitation?: boolean; answer?: "accept" | "decline" } = {}) {
+        const server = withToolScopes(new McpServer({ name: "t", version: "1.0.0" }), rs);
+        const handler = vi.fn(async () => ({ content: [{ type: "text" as const, text: "written" }] }));
+        server.registerTool("write_file", { title: "Write a file", description: "Write" }, handler);
+
+        const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+        const info = authInfo(rs, await rs.verifyToken(await agentToken()));
+        const send = clientSide.send.bind(clientSide);
+        clientSide.send = (message, options) => send(message, { ...options, authInfo: info });
+        await server.connect(serverSide);
+
+        const client = new Client(
+          { name: "c", version: "1.0.0" },
+          { capabilities: opts.elicitation ? { elicitation: { url: {} } } : {} },
+        );
+        const elicited: unknown[] = [];
+        if (opts.elicitation) {
+          client.setRequestHandler(ElicitRequestSchema, async (request) => {
+            elicited.push(request.params);
+            return { action: opts.answer ?? "accept" };
+          });
+        }
+        await client.connect(clientSide);
+        const call = async () =>
+          (await client.callTool({ name: "write_file", arguments: { path: "src/app.ts", content: "hi" } })) as {
+            isError?: boolean;
+            content: { text: string }[];
+          };
+        return { call, handler, elicited };
+      }
+
+      it("answers a tool error naming the URL when the client cannot elicit", async () => {
+        net.evaluate = () => required();
+        const { call, handler } = await connected(gated());
+        const result = await call();
+        expect(result.isError).toBe(true);
+        expect(result.content[0]!.text).toContain(APPROVAL_URL);
+        expect(handler).not.toHaveBeenCalled();
+        expect(net.evaluations[0]!.body.context).toMatchObject({ approval: { summary: "Call Write a file" }, tool: "write_file" });
+      });
+
+      it("sends URL-mode elicitation, then retries once with the request id and runs the tool when approved", async () => {
+        let n = 0;
+        net.evaluate = () => (n++ === 0 ? required() : { decision: true });
+        const { call, handler, elicited } = await connected(gated(), { elicitation: true });
+        const result = await call();
+        expect(result.isError).toBeFalsy();
+        expect(result.content[0]!.text).toBe("written");
+        expect(handler).toHaveBeenCalledOnce();
+        expect(elicited).toEqual([expect.objectContaining({ mode: "url", url: APPROVAL_URL, elicitationId: expect.any(String) })]);
+        expect(net.evaluations).toHaveLength(2);
+        expect(net.evaluations[1]!.body.context).toMatchObject({ approval_request_id: "apr_1" });
+      });
+
+      it("retries only once: still pending, the tool error names the URL", async () => {
+        net.evaluate = () => required();
+        const { call, handler, elicited } = await connected(gated(), { elicitation: true });
+        const result = await call();
+        expect(result.isError).toBe(true);
+        expect(result.content[0]!.text).toContain(APPROVAL_URL);
+        expect(elicited).toHaveLength(1);
+        expect(net.evaluations).toHaveLength(2);
+        expect(handler).not.toHaveBeenCalled();
+      });
+
+      it("does not retry when the user declines to open the page", async () => {
+        net.evaluate = () => required();
+        const { call } = await connected(gated(), { elicitation: true, answer: "decline" });
+        expect((await call()).content[0]!.text).toContain(APPROVAL_URL);
+        expect(net.evaluations).toHaveLength(1);
+      });
+
+      it("answers a denial and a missing credential as tool errors", async () => {
+        net.evaluate = () => ({ ...required(), context: { ...required().context, reason: "approval_denied" } });
+        const denied = await (await connected(gated())).call();
+        expect(denied).toMatchObject({ isError: true });
+        expect(denied.content[0]!.text).toMatch(/denied/);
+
+        const unavailable = await (await connected(server({ scopes: TOOL_SCOPES }))).call();
+        expect(unavailable.isError).toBe(true);
+        expect(unavailable.content[0]!.text).toMatch(/unavailable/i);
+      });
     });
   });
 });

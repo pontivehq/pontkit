@@ -41,6 +41,7 @@ export const rs = createResourceServer({
 | `unlistedTools` | `"deny"` (default) or `"allow"`: what `requireTool` does with a tool no scope lists ([per tool](#per-tool-scopes)). |
 | `resourceName`, `resourceDocumentation`, `logoUri` | The metadata's display fields. |
 | `metadata.fetch` | `{ apiId, credential, managementUrl }`: read the metadata from Pontive instead (below). |
+| `approvals` | `{ credential, apiId?, managementUrl?, authzUrl?, summary? }`: how [approval gates](#approval-gates) ask Pontive. |
 | `authorizationServerMetadataProxy` | Also serve `/.well-known/oauth-authorization-server`, proxying the issuer's document, for older MCP clients that ask the resource server for it. Off by default. |
 | `leewaySeconds` | Clock skew allowed on `exp` and `nbf`. Default 60. |
 
@@ -234,6 +235,57 @@ to the server after the last import stays uncallable until the import lists
 it, rather than open to every token. `unlistedTools: "allow"` lets any valid
 token call it.
 
+## Approval gates
+
+A customer can require a person's approval before an agent or a third-party
+client calls a tool (pontive-spec 51): a destructive one, say. Pontive then
+puts the tool's scope in the token's `approval_scopes`, and the call asks
+Pontive first. Tools not gated stay local and fast.
+
+```ts
+export const rs = createResourceServer({
+  issuer: process.env.PONTIVE_ISSUER!,
+  resource: "https://mcp.acme.com/mcp",
+  scopes: api.scopes,
+  approvals: {
+    credential: process.env.PONTIVE_SECRET_KEY!,  // holds sys:authz:check; a pontive_sk_ key names its region
+    apiId: "api_…",                               // the API in Pontive; default metadata.fetch.apiId
+    summary: {                                    // per tool, what the approver reads; default "Call {tool title}"
+      write_file: ({ arguments: a }) => `Write ${String(a.path)}`,
+    },
+  },
+});
+const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs);
+```
+
+The gate runs in the tool handler, in `withToolScopes`, where the arguments
+and the client are; `requireToolScopes` and `authorizeToolCalls` at the HTTP
+layer test scopes only, so mount `withToolScopes` on any server whose tools
+can be gated. For a gated call it checks by token, on
+`{ type: "sys_api", id: apiId }`, with the scope as the action, the tool's
+summary, and the arguments' digest: `sha256:` and the hex SHA-256 of their
+canonical JSON (RFC 8785, `approvalDigest`), which ties a one-call approval to
+the exact call the approver saw.
+
+| Answer | What the client sees |
+| --- | --- |
+| Allowed (approved, or no rule matched) | The tool runs |
+| Approval required, and the client declared URL-mode elicitation | `elicitation/create` with `mode: "url"` and the approval page; once the client answers, the check is retried once with the request's id, and the tool runs if approved |
+| Approval required otherwise, or still pending after the retry | A tool error naming the approval URL; the next call goes ahead once approved |
+| Denied or expired | A tool error saying so; calling again asks again |
+| No `approvals` credential | A tool error, `approval_unavailable`: a rule is never skipped |
+
+`rs.authorizeToolCall(principal, name, args)` is the gate itself, for a server
+that does not use the MCP SDK; it throws `ApprovalRequiredError`
+(`requestId`, `approvalUrl`, `toResponse()` for §7.2's `403`).
+`rs.requireTool(name)` applies it to a one-tool Web route.
+
+**Permissions** work the same way for an HTTP API: a gated permission is in
+the token's `approval_permissions`, not its `permissions`, and
+`rs.requirePermission("invoice_pay", { resource, summary, details })` makes
+the action check for it, answering `403` `approval_required` with the URL
+while a person decides.
+
 ## The principal
 
 ```ts
@@ -244,7 +296,9 @@ type Principal = {
   orgId?: string;
   roles: string[];
   permissions: string[];
+  approvalPermissions: string[]; // held, but only with a person's approval (approval_permissions)
   scopes: string[];
+  approvalScopes: string[];      // scopes whose tools need approval (approval_scopes)
   isDelegated: boolean;          // an agent acting for the user in sub
   actor?: {                      // who acts for the subject (the act claim)
     sub: string;                 // agt_… (delegated) or sa_… (an API calling downstream)

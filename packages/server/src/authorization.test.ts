@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  ApprovalDeniedError,
+  ApprovalError,
+  ApprovalRequiredError,
   AuthorizationError,
   authzUrlFor,
   createAuthorizationClient,
@@ -25,7 +28,9 @@ const user: Principal = {
   orgId: "org_a",
   roles: ["editor"],
   permissions: [],
+  approvalPermissions: [],
   scopes: ["files:read", "files:write"],
+  approvalScopes: [],
   isDelegated: false,
   token: "user-token",
   claims: {},
@@ -38,7 +43,9 @@ const delegated: Principal = {
   orgId: "org_a",
   roles: [],
   permissions: [],
+  approvalPermissions: [],
   scopes: ["files:read", "files:write"],
+  approvalScopes: [],
   isDelegated: true,
   actor: { sub: "agt_g", kind: "agent", agentInstance: "run-1" },
   token: "delegated-token",
@@ -496,6 +503,133 @@ describe("filterAccessible", () => {
     await expect(client().filterAccessible(user, [chunk("res_1")], byDoc, { resourceType: "doc", permission: "" })).rejects.toThrow(
       /permission/,
     );
+  });
+});
+
+describe("approvals (pontive-spec 51)", () => {
+  const URL_1 = "https://auth.acme.com/approve?approval_request=apr_1";
+  const required = (id = "apr_1", url = URL_1) => ({
+    reason: "approval_required",
+    approval_request: { id, status: "pending", url, expires_at: "2026-12-09T05:10:00Z", retry_after: 5 },
+  });
+  const agent: Principal = { ...user, sub: "agt_a", kind: "agent", orgId: undefined };
+
+  describe("check", () => {
+    it("throws ApprovalRequiredError, carrying the request, for an allow a rule gates", async () => {
+      mgmt.answer = () => Response.json({ decision: false, context: { principal: mgmt.echo, ...required() } });
+      const err = await client()
+        .check(delegated, "invoice_pay", { type: "invoice", id: "res_inv42" })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApprovalRequiredError);
+      expect(err).toMatchObject({ requestId: "apr_1", approvalUrl: URL_1, expiresAt: "2026-12-09T05:10:00Z", retryAfter: 5 });
+      // A plain check: no context.approval, so nothing is created or spent.
+      expect(mgmt.calls[0]!.body!.context).toBeUndefined();
+    });
+
+    it("makes an action check by token, with the summary, digest and a pinned request in context", async () => {
+      await client().check(agent, "invoice_pay", { type: "invoice", id: "res_inv42" }, {
+        approval: { summary: "Pay invoice INV-0042", detailsDigest: "sha256:ab", requestId: "apr_1" },
+      });
+      expect(mgmt.calls[0]!.body).toEqual({
+        subject: { type: "token", id: "user-token" },
+        action: { name: "invoice_pay" },
+        resource: { type: "invoice", id: "res_inv42" },
+        context: { approval: { summary: "Pay invoice INV-0042", details_digest: "sha256:ab" }, approval_request_id: "apr_1" },
+      });
+    });
+
+    it("sends an empty approval for an action check with nothing to say, by token even for a user, so a third-party client is gated", async () => {
+      expect(await client().check(user, "doc:write", doc, { approval: {} })).toBe(true);
+      expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "token", id: "user-token" }, context: { approval: {} } });
+    });
+
+    it("throws ApprovalDeniedError after a denial or an expiry, and an ApprovalError at a limit", async () => {
+      mgmt.answer = () => Response.json({ decision: false, context: { ...required(), reason: "approval_denied" } });
+      await expect(client().check(delegated, "doc:write", doc, { approval: {} })).rejects.toBeInstanceOf(ApprovalDeniedError);
+      mgmt.answer = () => Response.json({ decision: false, context: { ...required(), reason: "approval_expired" } });
+      await expect(client().check(delegated, "doc:write", doc, { approval: {} })).rejects.toMatchObject({ code: "approval_expired" });
+      mgmt.answer = () => Response.json({ decision: false, context: { reason: "approval_queue_full" } });
+      const err = await client()
+        .check(delegated, "doc:write", doc, { approval: {} })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApprovalError);
+      expect(err).not.toBeInstanceOf(ApprovalRequiredError);
+      expect(err).toMatchObject({ code: "approval_queue_full" });
+    });
+
+    it("answers false, not approval required, when the token lacks a required scope", async () => {
+      mgmt.answer = () => Response.json({ decision: false, context: { principal: mgmt.echo, ...required() } });
+      expect(await client().check(delegated, "doc:write", doc, { scopes: ["files:write"] })).toBe(false);
+    });
+  });
+
+  describe("checkBatch", () => {
+    const items = ["res_1", "res_2", "res_3"].map((id) => ({ permission: "doc:read", resource: { type: "doc", id } }));
+    beforeEach(() => {
+      mgmt.answer = () =>
+        Response.json({
+          evaluations: [
+            { decision: true },
+            { decision: false, context: required("apr_2") },
+            { decision: false, context: { reason: "approval_required" } },
+          ],
+        });
+    });
+
+    it("throws once every item is answered, naming each gated item with its request when one exists", async () => {
+      const err = (await client()
+        .checkBatch(user, items)
+        .catch((e: unknown) => e)) as ApprovalRequiredError;
+      expect(err).toBeInstanceOf(ApprovalRequiredError);
+      expect(err.answers).toEqual([true, false, false]);
+      expect(err.items).toEqual([
+        { index: 1, permission: "doc:read", resource: { type: "doc", id: "res_2" }, request: expect.objectContaining({ id: "apr_2" }) },
+        { index: 2, permission: "doc:read", resource: { type: "doc", id: "res_3" } },
+      ]);
+      expect(err.requestId).toBe("apr_2");
+      // A batch never makes an action check.
+      expect(mgmt.calls[0]!.body!.evaluations).toEqual(items.map((i) => ({ action: { name: i.permission }, resource: i.resource })));
+    });
+
+    it("answers gated items false with onApprovalRequired: deny", async () => {
+      expect(await client().checkBatch(user, items, { onApprovalRequired: "deny" })).toEqual([true, false, false]);
+    });
+  });
+
+  describe("filterAccessible", () => {
+    const chunks = ["res_1", "res_2", "res_3"].map((docId) => ({ docId }));
+
+    it("throws by batch for an item that needs approval, or leaves it out with deny", async () => {
+      mgmt.answer = () =>
+        Response.json({ evaluations: [{ decision: true }, { decision: false, context: required() }, { decision: false }] });
+      const opts = { resourceType: "doc", permission: "doc:read" };
+      await expect(client().filterAccessible(user, chunks, (c) => c.docId, opts)).rejects.toBeInstanceOf(ApprovalRequiredError);
+      expect(await client().filterAccessible(user, chunks, (c) => c.docId, { ...opts, onApprovalRequired: "deny" })).toEqual([
+        { docId: "res_1" },
+      ]);
+    });
+
+    it("reads a listed row's approval_required: reported for a candidate, never kept", async () => {
+      mgmt.answer = () =>
+        Response.json({
+          results: [
+            { type: "doc", id: "res_1", properties: { name: "1", roles: [] } },
+            { type: "doc", id: "res_3", properties: { name: "3", roles: [], approval_required: true } },
+            { type: "doc", id: "res_9", properties: { name: "9", roles: [], approval_required: true } },
+          ],
+        });
+      const opts = { resourceType: "doc", permission: "doc:read", threshold: 0 };
+      const err = (await client()
+        .filterAccessible(user, chunks, (c) => c.docId, opts)
+        .catch((e: unknown) => e)) as ApprovalRequiredError;
+      expect(err).toBeInstanceOf(ApprovalRequiredError);
+      expect(err.items).toEqual([{ index: 2, permission: "doc:read", resource: { type: "doc", id: "res_3" } }]);
+      expect(err.request).toBeUndefined();
+
+      expect(await client().filterAccessible(user, chunks, (c) => c.docId, { ...opts, onApprovalRequired: "deny" })).toEqual([
+        { docId: "res_1" },
+      ]);
+    });
   });
 });
 
