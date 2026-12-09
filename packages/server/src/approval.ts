@@ -52,7 +52,8 @@ export type ApprovalErrorCode =
 /**
  * A call that did not go ahead because of an approval rule. `toResponse()` is
  * the `403` an HTTP API sends its caller (pontive-spec 51 §7.2):
- * `{ "error": { "code", "message", "approval_request_id", "approval_url", "retry_after" } }`.
+ * `{ "error": { "code", "message", "approval_request_id", "approval_url", "expires_at", "retry_after" } }`,
+ * with a `Retry-After` header when there is a wait.
  */
 export class ApprovalError extends Error {
   constructor(
@@ -99,10 +100,14 @@ export class ApprovalError extends Error {
           message: this.message,
           ...(r?.id ? { approval_request_id: r.id } : {}),
           ...(r?.url ? { approval_url: r.url } : {}),
+          ...(r?.expiresAt ? { expires_at: r.expiresAt } : {}),
           ...(retryAfter !== undefined ? { retry_after: retryAfter } : {}),
         },
       },
-      { status: 403, headers: { "cache-control": "no-store" } },
+      {
+        status: 403,
+        headers: { "cache-control": "no-store", ...(retryAfter !== undefined ? { "retry-after": String(retryAfter) } : {}) },
+      },
     );
   }
 }
@@ -220,6 +225,43 @@ export function approvalErrorOf(context: unknown): ApprovalError | undefined {
   if (reason === "approval_denied" || reason === "approval_expired") return new ApprovalDeniedError(reason, request);
   const retryAfter = num((context as { retry_after?: unknown }).retry_after);
   return new ApprovalError(reason, request, `no approval request could be made: ${reason}`, retryAfter);
+}
+
+/** An MCP tool result, structurally: what a refused tool call is answered with. */
+export interface ApprovalToolResult {
+  content: { type: "text"; text: string }[];
+  isError: true;
+}
+
+/**
+ * The tool error an approval refusal is answered with (pontive-spec 51 §7.2):
+ * text naming the approval URL, for the model to show its user.
+ */
+export function approvalToolError(tool: string, err: ApprovalError): ApprovalToolResult {
+  const url = err.approvalUrl;
+  let text: string;
+  switch (err.code) {
+    case "approval_required":
+      text = url
+        ? `Approval required: calling "${tool}" needs a person's approval. Open ${url} to review it, then call the tool again.`
+        : `Approval required: calling "${tool}" needs a person's approval.`;
+      break;
+    case "approval_denied":
+      text = `Approval denied: the approver denied calling "${tool}". Do not retry it unless the user asks.`;
+      break;
+    case "approval_expired":
+      text = `Approval expired: the request to call "${tool}" was not decided or used in time. Calling it again asks again.`;
+      break;
+    case "approval_unavailable":
+      text = `Approval unavailable for "${tool}": ${err.message}`;
+      break;
+    default:
+      // A limit (pontive-spec 51 §13): no request was made.
+      text =
+        `No approval could be requested for "${tool}" now (${err.code}).` +
+        (err.retryAfter !== undefined ? ` Try again in ${err.retryAfter} seconds.` : "");
+  }
+  return { content: [{ type: "text", text }], isError: true };
 }
 
 /** The longest summary Pontive accepts. */

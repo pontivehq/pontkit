@@ -89,13 +89,14 @@ export interface ActionCheckOptions extends CheckOptions {
 
 /**
  * What a batch or a filter does with an item that needs a person's approval:
- * `"throw"` (the default) an {@link ApprovalRequiredError} listing every such
- * item after the whole batch is answered, or `"deny"` it like a refusal.
+ * `"deny"` (the default) answers it like a refusal, failing closed; `"throw"`
+ * raises an {@link ApprovalRequiredError} listing every such item, with the
+ * binding's request when one exists, after the whole batch is answered.
  */
 export type OnApprovalRequired = "throw" | "deny";
 
 export interface BatchCheckOptions extends CheckOptions {
-  /** Default `"throw"`. */
+  /** Default `"deny"`. */
   onApprovalRequired?: OnApprovalRequired;
 }
 
@@ -209,10 +210,10 @@ export interface AuthorizationClient {
   check(principal: Principal, permission: string, resource: ResourceRef, options?: ActionCheckOptions): Promise<boolean>;
   /**
    * One answer per item, in order. Sent 100 evaluations per request; each item
-   * counts as one check. Items needing approval throw one
-   * {@link ApprovalRequiredError} after every item is answered, its `items`
-   * naming each (with the binding's request when one exists) and its
-   * `answers` the rest; `onApprovalRequired: "deny"` answers them `false`.
+   * counts as one check. An item needing approval answers `false`; with
+   * `onApprovalRequired: "throw"`, one {@link ApprovalRequiredError} is thrown
+   * after every item is answered, its `items` naming each (with the binding's
+   * request when one exists) and its `answers` the rest.
    */
   checkBatch(principal: Principal, items: CheckItem[], options?: BatchCheckOptions): Promise<boolean[]>;
   /**
@@ -232,9 +233,9 @@ export interface AuthorizationClient {
    * filtered locally. A delegated principal is evaluated as the pair, by
    * token, either way.
    *
-   * An item whose permission needs a person's approval throws an
-   * {@link ApprovalRequiredError} naming every such resource, or is left out
-   * with `onApprovalRequired: "deny"`.
+   * An item whose permission needs a person's approval is left out; with
+   * `onApprovalRequired: "throw"` an {@link ApprovalRequiredError} names every
+   * such resource instead.
    */
   filterAccessible<T>(
     principal: Principal,
@@ -244,7 +245,9 @@ export interface AuthorizationClient {
   ): Promise<T[]>;
 }
 
-export interface FilterAccessibleOptions extends BatchCheckOptions {
+export interface FilterAccessibleOptions extends CheckOptions {
+  /** What to do with an item needing approval: `"deny"` (the default) leaves it out, `"throw"` reports them all. */
+  onApprovalRequired?: OnApprovalRequired;
   /** The items' resource type key, e.g. `doc`. */
   resourceType: string;
   /** The permission an item needs to be kept, e.g. `doc:read`. */
@@ -445,7 +448,7 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
         }
       });
     }
-    if (gated.length && (options?.onApprovalRequired ?? "throw") === "throw") {
+    if (gated.length && options?.onApprovalRequired === "throw") {
       throw new ApprovalRequiredError(gated[0]!.request, {
         items: gated,
         answers: out,
@@ -470,7 +473,7 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
       ...(params.limit !== undefined ? { limit: params.limit } : {}),
     };
     const res = await request<{
-      results?: { type?: string; id?: string; properties?: Record<string, unknown> }[];
+      results?: { type?: string; id?: string; properties?: Record<string, unknown>; approval_required?: unknown }[];
       page?: { next_token?: string; total?: number };
     }>(`${base}/search/resource`, {
       subject: subject(principal),
@@ -482,7 +485,18 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
 
     const data = (res.results ?? [])
       .filter((r) => typeof r.id === "string" && r.id)
-      .map((r) => ({ roles: [], name: "", ...r.properties, id: r.id!, resource_type: r.type ?? params.resourceType }) as AccessibleResource);
+      .map(
+        (r) =>
+          ({
+            roles: [],
+            name: "",
+            ...r.properties,
+            // A gated row says so on the row or in its properties.
+            ...(r.approval_required === true ? { approval_required: true } : {}),
+            id: r.id!,
+            resource_type: r.type ?? params.resourceType,
+          }) as AccessibleResource,
+      );
     return {
       data,
       ...(res.page?.next_token ? { nextPageToken: res.page.next_token } : {}),
@@ -502,12 +516,13 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     if (!ids.length) return [];
 
     const allowed = new Set<string>();
-    const deny = options.onApprovalRequired === "deny";
+    // A retrieval step leaves gated items out unless it asked to hear of them.
+    const deny = (options.onApprovalRequired ?? "deny") === "deny";
     if (ids.length <= threshold) {
       const answers = await checkBatch(
         principal,
         ids.map((id) => ({ permission: options.permission, resource: { type: options.resourceType, id } })),
-        { ...scoped, onApprovalRequired: options.onApprovalRequired ?? "throw" },
+        { ...scoped, onApprovalRequired: deny ? "deny" : "throw" },
       );
       ids.forEach((id, i) => answers[i] && allowed.add(id));
     } else {

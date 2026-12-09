@@ -1,9 +1,11 @@
 import { ApprovalError } from "./approval";
 import { PRINCIPAL_KEY, toMcpAuthInfo, type McpAuthInfo } from "./mcp-auth-info";
 import {
+  approvalResponse,
   BearerError,
   permissionApproval,
   type BearerOptions,
+  type ToolCallsOptions,
   type PermissionRouteOptions,
   type Principal,
   type ResourceServer,
@@ -129,10 +131,17 @@ export function requirePermission<R extends NodeRequestLike>(
  * scope="<the scopes listing the tool>"`, which an MCP client steps up from
  * before the transport sees the call. Any other message passes.
  *
- * It tests scopes only. A tool whose scope needs a person's approval
- * (pontive-spec 51 §10.2) passes here and is gated in the tool handler by
- * `withToolScopes` (`@pontive/server/resource-server/mcp`), where the call's
- * arguments are and the client can be asked to open the approval page.
+ * It also runs the approval gate (pontive-spec 51 §10.2): a call to a tool
+ * whose scope the token lists in `approval_scopes` is checked with Pontive
+ * (`approvals` in the resource server's configuration). A refused single call
+ * is answered with a JSON-RPC tool error naming the approval URL (HTTP `200`,
+ * `isError: true`), a refused batch with the `403` approval answer. A call it
+ * let through is not asked about again by `withToolScopes`.
+ *
+ * `requireToolScopes(rs, { approvals: "handler" })` tests scopes only and
+ * leaves the gate to `withToolScopes`, which can send a client that declared
+ * URL-mode elicitation the approval page and retry; use it only with
+ * `withToolScopes`, or approval rules go unenforced.
  *
  * Mount it after `requireBearer` (or the MCP SDK's `requireBearerAuth` with
  * Pontive's verifier), whose principal it reads:
@@ -141,7 +150,7 @@ export function requirePermission<R extends NodeRequestLike>(
  * app.post("/mcp", requireBearer(rs), requireToolScopes(rs), handler);
  * ```
  */
-export function requireToolScopes(rs: ResourceServer) {
+export function requireToolScopes(rs: ResourceServer, options?: ToolCallsOptions) {
   return (req: NodeRequestLike & { body?: unknown }, res: NodeResponseLike, next: NextFunction): void => {
     const principal = req.principal ?? (req.auth?.extra?.[PRINCIPAL_KEY] as Principal | undefined);
     if (!principal) {
@@ -152,10 +161,11 @@ export function requireToolScopes(rs: ResourceServer) {
       next(new Error("pontive: requireToolScopes needs the parsed JSON body (express.json() before it)"));
       return;
     }
-    rs.authorizeToolCalls(principal, req.body).then(
+    rs.authorizeToolCalls(principal, req.body, options).then(
       () => next(),
       (err: unknown) => {
         if (err instanceof BearerError) send(err.toResponse(), res).catch(next);
+        else if (err instanceof ApprovalError) send(approvalResponse(req.body, err), res).catch(next);
         else next(err);
       },
     );

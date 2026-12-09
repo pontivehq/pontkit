@@ -7,11 +7,7 @@ import {
   type JWTVerifyGetKey,
 } from "jose";
 
-import {
-  approvalDigest,
-  ApprovalError,
-  ApprovalUnavailableError,
-} from "./approval";
+import { approvalDigest, ApprovalError, approvalToolError, ApprovalUnavailableError } from "./approval";
 import { createAuthorizationClient, type AuthorizationClient, type ResourceRef } from "./authorization";
 import { managementBase, managementTokenSource, secretKeyRegion, type ManagementCredential } from "./management-credential";
 import { discover } from "./oidc";
@@ -179,10 +175,12 @@ export {
   ApprovalError,
   ApprovalRequiredError,
   ApprovalUnavailableError,
+  approvalToolError,
   canonicalJson,
   type ApprovalContext,
   type ApprovalErrorCode,
   type ApprovalRequest,
+  type ApprovalToolResult,
 } from "./approval";
 
 /** An MCP tool a scope covers (pontive-spec 44 §5, §12). Only `name` and `title` are read here. */
@@ -332,8 +330,9 @@ export interface BearerOptions {
 export interface PermissionApproval {
   /**
    * The resource the action is on. Default: the token's organization,
-   * `{ type: "org", id: orgId }`. A token with no organization needs it (the
-   * root is `{ type: "root", id: <instance id> }`).
+   * `{ type: "org", id: orgId }`, else the root, `{ type: "root", id }` with
+   * the token's `instance` claim; with neither the call is refused as
+   * `approval_unavailable`.
    */
   resource?: ResourceRef;
   /** What the approver reads, 1 to 200 characters: "Pay invoice INV-0042, $2,500.00 to Globex". */
@@ -360,6 +359,28 @@ export interface ToolCallOptions {
   title?: string;
   /** Pins the approval request a retry is for. */
   requestId?: string;
+  /**
+   * The call's JSON-RPC id. A call `authorizeToolCalls` already let through
+   * at the HTTP layer, approval and all, is not asked about again for the
+   * same principal, so a one-call approval is never spent twice.
+   */
+  callId?: string | number;
+}
+
+/**
+ * Where the approval gate of a tool call runs (pontive-spec 51 §10.2).
+ * `"http"` (the default): `authorizeToolCalls` and `requireToolScopes` gate it
+ * before the transport, answering a refused single call with a JSON-RPC tool
+ * error naming the approval URL. `"handler"`: they test scopes only and leave
+ * the gate to `withToolScopes`, which can send the client the approval page
+ * by URL-mode elicitation; the server must then use `withToolScopes`.
+ */
+export type ToolApprovalLayer = "http" | "handler";
+
+/** Options of the HTTP-layer tool check. */
+export interface ToolCallsOptions {
+  /** Default `"http"`. */
+  approvals?: ToolApprovalLayer;
 }
 
 /** Anything with request headers: a Web `Request`, `Headers`, or a Node/Express request. */
@@ -437,14 +458,15 @@ export interface ResourceServer {
    */
   authorizeTool(principal: Principal, name: string): Promise<void>;
   /**
-   * `authorizeTool` for every `tools/call` in a JSON-RPC message or batch, as
-   * an MCP client posts it; any other message passes. Throws the first refusal.
-   * Run it on the parsed body before the MCP transport sees it, so the refusal
-   * is an HTTP `403` the client can step up from. Scopes only: a tool that
-   * needs approval passes here, and `authorizeToolCall` (in `withToolScopes`'s
-   * handlers) gates it.
+   * `authorizeToolCall` for every `tools/call` in a JSON-RPC message or batch,
+   * as an MCP client posts it; any other message passes. Throws the first
+   * refusal: a scope refusal as the `403` `BearerError` the client can step
+   * up from, an approval refusal as an `ApprovalError` (answer it with
+   * {@link approvalResponse}). Run it on the parsed body before the MCP
+   * transport sees it. With `approvals: "handler"` it tests scopes only and
+   * leaves approval to `withToolScopes`.
    */
-  authorizeToolCalls(principal: Principal, message: unknown): Promise<void>;
+  authorizeToolCalls(principal: Principal, message: unknown, options?: ToolCallsOptions): Promise<void>;
   /**
    * The approval gate of one tool call (pontive-spec 51 §10.2), after
    * `authorizeTool`'s scope test: when a scope the token holds that lists the
@@ -459,10 +481,11 @@ export interface ResourceServer {
   authorizeToolCall(principal: Principal, name: string, args: unknown, options?: ToolCallOptions): Promise<void>;
   /**
    * A guard for a Web-standard handler that serves one tool: the principal,
-   * or the `401`/`403` response to return as it is. A gated tool asks for
-   * approval (`authorizeToolCall`) with the arguments of the body's
-   * `tools/call`, or the JSON body itself when it is not JSON-RPC; the refusal
-   * is the `403` `approval_required` answer (pontive-spec 51 §7.2).
+   * or the response to return as it is. A gated tool asks for approval
+   * (`authorizeToolCall`) with the arguments of the body's `tools/call`, or
+   * the JSON body itself when it is not JSON-RPC; a refused `tools/call` is
+   * answered with a JSON-RPC tool error naming the approval URL, any other
+   * request with the `403` approval answer ({@link approvalResponse}).
    */
   requireTool(
     name: string,
@@ -602,6 +625,27 @@ function cachedLoader<T>(load: () => Promise<T>, what: string, logger: Pick<Cons
       return fetching;
     },
   };
+}
+
+/**
+ * The answer to a JSON-RPC message whose tool call an approval refused
+ * (pontive-spec 51 §7.2): for a single `tools/call`, the call's own result, a
+ * tool error naming the approval URL (HTTP `200`, `isError: true`), which a
+ * model reads and shows its user; for anything else (a batch, or no JSON-RPC
+ * id), the `403` approval answer.
+ */
+export function approvalResponse(message: unknown, err: ApprovalError): Response {
+  if (message && typeof message === "object" && !Array.isArray(message)) {
+    const { method, id, params } = message as { method?: unknown; id?: unknown; params?: { name?: unknown } };
+    if (method === "tools/call" && (typeof id === "string" || typeof id === "number")) {
+      const tool = typeof params?.name === "string" ? params.name : "the tool";
+      return Response.json(
+        { jsonrpc: "2.0", id, result: approvalToolError(tool, err) },
+        { headers: { "cache-control": "no-store" } },
+      );
+    }
+  }
+  return err.toResponse();
 }
 
 /**
@@ -781,14 +825,6 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     throw insufficientScope(scopes, `the token holds none of the scopes that list the tool "${name}": ${scopes.join(", ")}`);
   };
 
-  const authorizeToolCalls = async (principal: Principal, message: unknown): Promise<void> => {
-    for (const m of Array.isArray(message) ? message : [message]) {
-      if (!m || typeof m !== "object") continue;
-      const { method, params } = m as { method?: unknown; params?: { name?: unknown } };
-      // A call without a name is the SDK's to refuse, as invalid params.
-      if (method === "tools/call" && typeof params?.name === "string") await authorizeTool(principal, params.name);
-    }
-  };
 
   // --- approval gates (51 §10) ------------------------------------------------
 
@@ -826,11 +862,20 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
   const toolArguments = (args: unknown): Record<string, unknown> =>
     args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
 
-  const authorizeToolCall = async (principal: Principal, name: string, args: unknown, options?: ToolCallOptions) => {
+  // Calls let through at the HTTP layer after an approval check, per principal
+  // object (the one the transport hands the handler): the handler's gate does
+  // not check them again, which would ask for a second approval.
+  const passed = new WeakMap<Principal, Set<string>>();
+  const callKey = (id: string | number, name: string) => `${typeof id}:${String(id)}\u0000${name}`;
+
+  // The gate; true when it asked Pontive and was allowed.
+  const gateToolCall = async (principal: Principal, name: string, args: unknown, options?: ToolCallOptions): Promise<boolean> => {
     await authorizeTool(principal, name);
     const entry = await toolEntry(name);
+    // The first gated scope in the API's scope order: Pontive evaluates the rules of the scope the check names.
     const scope = gatingScope(principal, entry?.scopes ?? []);
-    if (!scope) return;
+    if (!scope) return false;
+    if (options?.callId !== undefined && passed.get(principal)?.delete(callKey(options.callId, name))) return false;
     if (!authz) throw unavailable(`the tool "${name}"`);
     if (!approvalApiId) {
       throw new ApprovalUnavailableError(`the tool "${name}" needs a person's approval, and approvals.apiId is not configured`);
@@ -851,10 +896,35 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     });
     // sys_api evaluates only the approval rules: a deny with no approval reason is still a refusal.
     if (!allowed) throw insufficientScope([scope], `Pontive refused the tool "${name}"`);
+    return true;
+  };
+
+  const authorizeToolCall = async (principal: Principal, name: string, args: unknown, options?: ToolCallOptions) => {
+    await gateToolCall(principal, name, args, options);
+  };
+
+  const authorizeToolCalls = async (principal: Principal, message: unknown, options?: ToolCallsOptions): Promise<void> => {
+    const layer = options?.approvals ?? "http";
+    for (const m of Array.isArray(message) ? message : [message]) {
+      if (!m || typeof m !== "object") continue;
+      const { method, params, id } = m as { method?: unknown; params?: { name?: unknown; arguments?: unknown }; id?: unknown };
+      // A call without a name is the SDK's to refuse, as invalid params.
+      if (method !== "tools/call" || typeof params?.name !== "string") continue;
+      if (layer === "handler") {
+        await authorizeTool(principal, params.name);
+        continue;
+      }
+      const callId = typeof id === "string" || typeof id === "number" ? id : undefined;
+      if ((await gateToolCall(principal, params.name, params.arguments ?? {})) && callId !== undefined) {
+        let set = passed.get(principal);
+        if (!set) passed.set(principal, (set = new Set()));
+        set.add(callKey(callId, params.name));
+      }
+    }
   };
 
   // A one-tool route's arguments: the body's tools/call arguments, or the JSON body when it is not JSON-RPC.
-  const bodyArguments = async (request: Request): Promise<{ gated: boolean; args: unknown }> => {
+  const bodyArguments = async (request: Request): Promise<{ gated: boolean; args: unknown; body?: unknown }> => {
     let body: unknown;
     try {
       body = await request.clone().json();
@@ -864,21 +934,33 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     if (body && typeof body === "object" && !Array.isArray(body) && "jsonrpc" in body) {
       const { method, params } = body as { method?: unknown; params?: { arguments?: unknown } };
       // Only a call runs the tool; initialize, tools/list and the rest ask nothing.
-      return method === "tools/call" ? { gated: true, args: params?.arguments ?? {} } : { gated: false, args: {} };
+      return method === "tools/call" ? { gated: true, args: params?.arguments ?? {}, body } : { gated: false, args: {}, body };
     }
     return { gated: true, args: body };
   };
 
   const requireTool =
     (name: string, options?: BearerOptions & { arguments?: (request: Request) => unknown }) => async (request: Request) => {
+      let body: unknown;
       try {
         const principal = await verify(request, options);
         const call = options?.arguments ? { gated: true, args: await options.arguments(request) } : await bodyArguments(request);
-        if (call.gated) await authorizeToolCall(principal, name, call.args);
-        else await authorizeTool(principal, name);
+        body = "body" in call ? call.body : undefined;
+        if (!call.gated) {
+          await authorizeTool(principal, name);
+          return principal;
+        }
+        const callId = (body as { id?: unknown } | undefined)?.id;
+        const approved = await gateToolCall(principal, name, call.args);
+        if (approved && (typeof callId === "string" || typeof callId === "number")) {
+          let set = passed.get(principal);
+          if (!set) passed.set(principal, (set = new Set()));
+          set.add(callKey(callId, name));
+        }
         return principal;
       } catch (err) {
-        if (err instanceof BearerError || err instanceof ApprovalError) return err.toResponse();
+        if (err instanceof ApprovalError) return approvalResponse(body, err);
+        if (err instanceof BearerError) return err.toResponse();
         throw err;
       }
     };
@@ -897,9 +979,15 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     if (status === "missing") throw insufficientPermission(`the token lacks the permission "${permission}" this route needs`);
     if (!authz) throw unavailable(`the permission "${permission}"`);
 
-    const resource = approval?.resource ?? (principal.orgId ? { type: "org", id: principal.orgId } : undefined);
+    // The token's permissions are its organization's, or the root's without one.
+    const instance = typeof principal.claims.instance === "string" && principal.claims.instance ? principal.claims.instance : undefined;
+    const resource =
+      approval?.resource ??
+      (principal.orgId ? { type: "org", id: principal.orgId } : instance ? { type: "root", id: instance } : undefined);
     if (!resource) {
-      throw new Error(`pontive: "${permission}" needs approval, and the token names no organization: pass the resource the action is on`);
+      throw new ApprovalUnavailableError(
+        `the permission "${permission}" needs a person's approval, and the token names neither an organization nor an instance to ask on`,
+      );
     }
     const allowed = await authz.check(principal, permission, resource, {
       approval: {

@@ -152,24 +152,27 @@ try {
 
 - **Checks.** `check` throws `ApprovalRequiredError` (`requestId`,
   `approvalUrl`, `expiresAt`, `retryAfter`), and `ApprovalDeniedError` after a
-  denial or an expiry. `checkBatch` and `filterAccessible` throw one
+  denial or an expiry. `checkBatch` and `filterAccessible` answer gated items
+  `false` (left out); with `onApprovalRequired: "throw"` they throw one
   `ApprovalRequiredError` naming every gated item (`items`, and `answers` for
-  a batch), or answer them `false` with `onApprovalRequired: "deny"`; they
-  never create a request. An action check always sends the token, so a
-  third-party client is gated like an agent.
+  a batch). They never create a request. An action check always sends the
+  token, so a third-party client is gated like an agent.
 - **Permissions from the token.** For a gated caller a gated permission leaves
   the token's `permissions` for `approval_permissions`.
   `permissionStatus(principal, key)` answers `"granted"`,
   `"approval_required"` or `"missing"`; `hasPermissions` is true only for
   granted ones. `rs.requirePermission(key, { resource, summary, details })`
   (or Express's `requirePermission(rs, key, …)`) passes a granted permission
-  with no network call and makes the action check for one that needs approval.
+  with no network call and makes the action check for one that needs approval,
+  on the token's organization, else the root named by its `instance` claim.
 - **MCP tools.** A tool whose scope is in the token's `approval_scopes` is
-  checked with Pontive (`rs.authorizeToolCall`, run by `withToolScopes`): the
-  arguments' SHA-256 digest of their canonical JSON (RFC 8785), a per-tool
-  summary (`approvals.summary`, default "Call {tool title}"). A client that
-  declared URL-mode elicitation is sent the approval page and the call retried
-  once; otherwise the tool error names the URL.
+  checked with Pontive (`rs.authorizeToolCall`): the arguments' SHA-256 digest
+  of their canonical JSON (RFC 8785), a per-tool summary (`approvals.summary`,
+  default "Call {tool title}"). `requireToolScopes` gates at the HTTP layer by
+  default, answering a JSON-RPC tool error naming the URL; with
+  `{ approvals: "handler" }` it leaves the gate to `withToolScopes`, which
+  sends a client that declared URL-mode elicitation the approval page and
+  retries once.
 - **Configure** `approvals: { credential: process.env.PONTIVE_SECRET_KEY, apiId: "api_…" }`
   on the resource server. Without it a gated call is refused with
   `approval_unavailable` rather than let through.

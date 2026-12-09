@@ -1046,6 +1046,20 @@ describe("approvals (pontive-spec 51)", () => {
       expect(net.evaluations[0]!.body).toMatchObject({ resource: { type: "org", id: "org_1" }, context: { approval: {} } });
     });
 
+    it("asks on the root, the token's instance claim its id, when the token names no organization", async () => {
+      const t = await token({ org_id: undefined, instance: "inst_1", permissions: [], approval_permissions: ["invoice_pay"] });
+      expect(await server({ approvals }).requirePermission("invoice_pay")(pay(t))).not.toBeInstanceOf(Response);
+      expect(net.evaluations[0]!.body.resource).toEqual({ type: "root", id: "inst_1" });
+    });
+
+    it("fails closed as approval_unavailable when the token names neither an organization nor an instance", async () => {
+      const t = await token({ org_id: undefined, permissions: [], approval_permissions: ["invoice_pay"] });
+      const res = (await server({ approvals }).requirePermission("invoice_pay")(pay(t))) as Response;
+      expect(res.status).toBe(403);
+      expect((await res.json()).error.code).toBe("approval_unavailable");
+      expect(net.evaluations).toEqual([]);
+    });
+
     it("refuses with approval_unavailable when no credential is configured", async () => {
       const t = await token({ permissions: [], approval_permissions: ["invoice_pay"] });
       const res = (await server().requirePermission("invoice_pay")(pay(t))) as Response;
@@ -1156,7 +1170,7 @@ describe("approvals (pontive-spec 51)", () => {
       expect(() => server({ approvals: { credential: "sk_plain" } })).toThrow(/managementUrl/);
     });
 
-    it("guards a one-tool Web route with the body's tools/call arguments, answering §7.2's 403", async () => {
+    it("guards a one-tool Web route with the body's tools/call arguments, answering a JSON-RPC tool error naming the URL", async () => {
       net.evaluate = () => required();
       const rs = gated();
       const call = (t: string, body: unknown) =>
@@ -1165,8 +1179,15 @@ describe("approvals (pontive-spec 51)", () => {
       const res = (await rs.requireTool("write_file")(
         call(t, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "write_file", arguments: { path: "src/app.ts", content: "hi" } } }),
       )) as Response;
-      expect(res.status).toBe(403);
-      expect((await res.json()).error).toMatchObject({ code: "approval_required", approval_request_id: "apr_1" });
+      expect(res.status).toBe(200);
+      const reply = await res.json();
+      expect(reply).toMatchObject({ jsonrpc: "2.0", id: 1, result: { isError: true } });
+      expect(reply.result.content[0].text).toContain(APPROVAL_URL);
+
+      // Not JSON-RPC: the 403 approval answer.
+      const rest = (await rs.requireTool("write_file")(call(t, { path: "src/app.ts" }))) as Response;
+      expect(rest.status).toBe(403);
+      expect((await rest.json()).error).toMatchObject({ code: "approval_required", approval_request_id: "apr_1" });
       expect((net.evaluations[0]!.body.context as { approval: { details_digest: string } }).approval.details_digest).toBe(
         "sha256:9ce8541564051a5ff6ff293af87d70b179ba97462110a2d338ebf08aa6610ef1",
       );
@@ -1174,7 +1195,73 @@ describe("approvals (pontive-spec 51)", () => {
       // Any other JSON-RPC message runs no tool and asks nothing.
       const listed = await rs.requireTool("write_file")(call(t, { jsonrpc: "2.0", id: 2, method: "tools/list" }));
       expect(listed).not.toBeInstanceOf(Response);
-      expect(net.evaluations).toHaveLength(1);
+      expect(net.evaluations).toHaveLength(2);
+    });
+
+    describe("at the HTTP layer", () => {
+      const toolCall = (id: number, name = "write_file") => ({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name, arguments: { path: "src/app.ts", content: "hi" } },
+      });
+      const run = async (body: unknown, rs = gated(), options?: Parameters<typeof requireToolScopes>[1]) => {
+        const req: Parameters<ReturnType<typeof requireToolScopes>>[0] = {
+          method: "POST",
+          headers: { authorization: `Bearer ${await agentToken()}` },
+          body,
+        };
+        await new Promise<void>((resolve, reject) => expressRequireBearer(rs)(req, fakeRes(), (err) => (err ? reject(err) : resolve())));
+        const res = fakeRes();
+        const next = vi.fn();
+        requireToolScopes(rs, options)(req, res, next);
+        await Promise.race([res.ended.promise, vi.waitFor(() => expect(next).toHaveBeenCalled())]);
+        return { res, next, req };
+      };
+
+      it("gates by default: a refused single call is a JSON-RPC tool error naming the URL, inside a 200", async () => {
+        net.evaluate = () => required();
+        const { res, next } = await run(toolCall(7));
+        expect(next).not.toHaveBeenCalled();
+        expect(res.statusCode).toBe(200);
+        const reply = JSON.parse(res.body!);
+        expect(reply).toMatchObject({ jsonrpc: "2.0", id: 7, result: { isError: true } });
+        expect(reply.result.content[0].text).toContain(APPROVAL_URL);
+      });
+
+      it("answers a refused batch with the 403 approval answer and a Retry-After", async () => {
+        net.evaluate = () => required();
+        const { res } = await run([toolCall(1), toolCall(2)]);
+        expect(res.statusCode).toBe(403);
+        expect(res.headers["retry-after"]).toBe("5");
+        expect(JSON.parse(res.body!).error).toMatchObject({ code: "approval_required", approval_url: APPROVAL_URL });
+      });
+
+      it("refuses a gated call without a credential, rather than let it through", async () => {
+        const { res, next } = await run(toolCall(1), server({ scopes: TOOL_SCOPES }));
+        expect(next).not.toHaveBeenCalled();
+        expect(JSON.parse(res.body!).result.content[0].text).toMatch(/unavailable/i);
+      });
+
+      it("tests scopes only with approvals: handler", async () => {
+        const { next } = await run(toolCall(1), gated(), { approvals: "handler" });
+        expect(next).toHaveBeenCalledWith();
+        expect(net.evaluations).toEqual([]);
+      });
+
+      it("lets an allowed call through, and the handler's gate does not ask again for it", async () => {
+        const rs = gated();
+        const { next, req } = await run(toolCall(3), rs);
+        expect(next).toHaveBeenCalledWith();
+        expect(net.evaluations).toHaveLength(1);
+
+        // The same principal, as the transport hands it to withToolScopes: that call is not asked about again…
+        await rs.authorizeToolCall(req.principal!, "write_file", {}, { callId: 3 });
+        expect(net.evaluations).toHaveLength(1);
+        // …but another call is, and so is the same id a second time.
+        await rs.authorizeToolCall(req.principal!, "write_file", {}, { callId: 3 });
+        expect(net.evaluations).toHaveLength(2);
+      });
     });
 
     describe("withToolScopes", () => {

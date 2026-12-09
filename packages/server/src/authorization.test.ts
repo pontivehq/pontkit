@@ -576,9 +576,13 @@ describe("approvals (pontive-spec 51)", () => {
         });
     });
 
-    it("throws once every item is answered, naming each gated item with its request when one exists", async () => {
+    it("answers gated items false by default, failing closed", async () => {
+      expect(await client().checkBatch(user, items)).toEqual([true, false, false]);
+    });
+
+    it("throws with onApprovalRequired: throw once every item is answered, naming each gated item with its request when one exists", async () => {
       const err = (await client()
-        .checkBatch(user, items)
+        .checkBatch(user, items, { onApprovalRequired: "throw" })
         .catch((e: unknown) => e)) as ApprovalRequiredError;
       expect(err).toBeInstanceOf(ApprovalRequiredError);
       expect(err.answers).toEqual([true, false, false]);
@@ -591,44 +595,44 @@ describe("approvals (pontive-spec 51)", () => {
       expect(mgmt.calls[0]!.body!.evaluations).toEqual(items.map((i) => ({ action: { name: i.permission }, resource: i.resource })));
     });
 
-    it("answers gated items false with onApprovalRequired: deny", async () => {
-      expect(await client().checkBatch(user, items, { onApprovalRequired: "deny" })).toEqual([true, false, false]);
-    });
+
   });
 
   describe("filterAccessible", () => {
     const chunks = ["res_1", "res_2", "res_3"].map((docId) => ({ docId }));
 
-    it("throws by batch for an item that needs approval, or leaves it out with deny", async () => {
+    it("leaves an item that needs approval out by batch, or throws when asked to", async () => {
       mgmt.answer = () =>
         Response.json({ evaluations: [{ decision: true }, { decision: false, context: required() }, { decision: false }] });
       const opts = { resourceType: "doc", permission: "doc:read" };
-      await expect(client().filterAccessible(user, chunks, (c) => c.docId, opts)).rejects.toBeInstanceOf(ApprovalRequiredError);
-      expect(await client().filterAccessible(user, chunks, (c) => c.docId, { ...opts, onApprovalRequired: "deny" })).toEqual([
-        { docId: "res_1" },
-      ]);
+      expect(await client().filterAccessible(user, chunks, (c) => c.docId, opts)).toEqual([{ docId: "res_1" }]);
+      await expect(
+        client().filterAccessible(user, chunks, (c) => c.docId, { ...opts, onApprovalRequired: "throw" }),
+      ).rejects.toBeInstanceOf(ApprovalRequiredError);
     });
 
-    it("reads a listed row's approval_required: reported for a candidate, never kept", async () => {
+    it("reads a listed row's approval_required, on the row or in its properties: never kept, reported for a candidate when asked", async () => {
       mgmt.answer = () =>
         Response.json({
           results: [
             { type: "doc", id: "res_1", properties: { name: "1", roles: [] } },
+            { type: "doc", id: "res_2", approval_required: true, properties: { name: "2", roles: [] } },
             { type: "doc", id: "res_3", properties: { name: "3", roles: [], approval_required: true } },
             { type: "doc", id: "res_9", properties: { name: "9", roles: [], approval_required: true } },
           ],
         });
       const opts = { resourceType: "doc", permission: "doc:read", threshold: 0 };
+      expect(await client().filterAccessible(user, chunks, (c) => c.docId, opts)).toEqual([{ docId: "res_1" }]);
+
       const err = (await client()
-        .filterAccessible(user, chunks, (c) => c.docId, opts)
+        .filterAccessible(user, chunks, (c) => c.docId, { ...opts, onApprovalRequired: "throw" })
         .catch((e: unknown) => e)) as ApprovalRequiredError;
       expect(err).toBeInstanceOf(ApprovalRequiredError);
-      expect(err.items).toEqual([{ index: 2, permission: "doc:read", resource: { type: "doc", id: "res_3" } }]);
-      expect(err.request).toBeUndefined();
-
-      expect(await client().filterAccessible(user, chunks, (c) => c.docId, { ...opts, onApprovalRequired: "deny" })).toEqual([
-        { docId: "res_1" },
+      expect(err.items).toEqual([
+        { index: 1, permission: "doc:read", resource: { type: "doc", id: "res_2" } },
+        { index: 2, permission: "doc:read", resource: { type: "doc", id: "res_3" } },
       ]);
+      expect(err.request).toBeUndefined();
     });
   });
 });

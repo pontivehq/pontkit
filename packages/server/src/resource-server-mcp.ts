@@ -3,9 +3,7 @@ import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/p
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-
-import { ApprovalError, ApprovalRequiredError } from "./approval";
+import { ApprovalError, ApprovalRequiredError, approvalToolError } from "./approval";
 import { PRINCIPAL_KEY, toMcpAuthInfo } from "./mcp-auth-info";
 import { BearerError, type BearerOptions, type Principal, type ResourceServer } from "./resource-server";
 
@@ -163,6 +161,8 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
         rs.authorizeToolCall(principal, name, toolArgs, {
           ...(ref.title ? { title: ref.title } : {}),
           ...(requestId ? { requestId } : {}),
+          // A call the HTTP layer already let through is not asked about again.
+          ...(extra?.requestId !== undefined && !requestId ? { callId: extra.requestId } : {}),
         });
       try {
         await authorize();
@@ -208,33 +208,4 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
   return server;
 }
 
-/**
- * The tool error an approval refusal is answered with (pontive-spec 51 §7.2):
- * text naming the approval URL, for the model to show its user.
- */
-export function approvalToolError(tool: string, err: ApprovalError): CallToolResult {
-  const url = err.approvalUrl;
-  let text: string;
-  switch (err.code) {
-    case "approval_required":
-      text = url
-        ? `Approval required: calling "${tool}" needs a person's approval. Open ${url} to review it, then call the tool again.`
-        : `Approval required: calling "${tool}" needs a person's approval.`;
-      break;
-    case "approval_denied":
-      text = `Approval denied: the approver denied calling "${tool}". Do not retry it unless the user asks.`;
-      break;
-    case "approval_expired":
-      text = `Approval expired: the request to call "${tool}" was not decided or used in time. Calling it again asks again.`;
-      break;
-    case "approval_unavailable":
-      text = `Approval unavailable for "${tool}": ${err.message}`;
-      break;
-    default:
-      // A limit (pontive-spec 51 §13): no request was made.
-      text =
-        `No approval could be requested for "${tool}" now (${err.code}).` +
-        (err.retryAfter !== undefined ? ` Try again in ${err.retryAfter} seconds.` : "");
-  }
-  return { content: [{ type: "text", text }], isError: true };
-}
+export { approvalToolError } from "./approval";

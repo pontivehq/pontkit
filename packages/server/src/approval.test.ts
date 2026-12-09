@@ -94,12 +94,14 @@ describe("the approval answer", () => {
     const res = approvalErrorOf(context)!.toResponse();
     expect(res.status).toBe(403);
     expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("retry-after")).toBe("5");
     expect(await res.json()).toEqual({
       error: {
         code: "approval_required",
         message: "approval required: an approver decides at https://auth.acme.com/approve?approval_request=apr_1",
         approval_request_id: "apr_1",
         approval_url: "https://auth.acme.com/approve?approval_request=apr_1",
+        expires_at: "2026-12-09T05:10:00Z",
         retry_after: 5,
       },
     });
@@ -118,7 +120,9 @@ describe("the approval answer", () => {
   it("tells an unavailable gate apart", async () => {
     const err = new ApprovalUnavailableError("no credential");
     expect(err.code).toBe("approval_unavailable");
-    expect(await err.toResponse().json()).toEqual({ error: { code: "approval_unavailable", message: "no credential" } });
+    const res = err.toResponse();
+    expect(res.headers.get("retry-after")).toBeNull();
+    expect(await res.json()).toEqual({ error: { code: "approval_unavailable", message: "no credential" } });
   });
 
   it("puts the approval in context, the tool and a pinned request beside it, the summary cut to 200 characters", () => {

@@ -227,7 +227,7 @@ server.registerTool("write_file", { description: "Write a file" }, handler);
 | --- | --- |
 | `rs.scopesForTool(name)` | The scopes listing the tool; empty when none does |
 | `rs.authorizeTool(principal, name)` | Throws the `403` `BearerError` unless the principal holds one of them |
-| `rs.authorizeToolCalls(principal, body)` | `authorizeTool` for every `tools/call` in a JSON-RPC message or batch; anything else passes |
+| `rs.authorizeToolCalls(principal, body, { approvals }?)` | `authorizeTool` and the [approval gate](#approval-gates) for every `tools/call` in a JSON-RPC message or batch; anything else passes |
 | `rs.requireTool(name, { scopes }?)` | A guard for a Web-standard handler serving one tool: the principal, or the `401`/`403` response |
 
 **A tool no scope lists** is refused by default, and logged once: a tool added
@@ -258,33 +258,51 @@ export const rs = createResourceServer({
 const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs);
 ```
 
-The gate runs in the tool handler, in `withToolScopes`, where the arguments
-and the client are; `requireToolScopes` and `authorizeToolCalls` at the HTTP
-layer test scopes only, so mount `withToolScopes` on any server whose tools
-can be gated. For a gated call it checks by token, on
-`{ type: "sys_api", id: apiId }`, with the scope as the action, the tool's
-summary, and the arguments' digest: `sha256:` and the hex SHA-256 of their
-canonical JSON (RFC 8785, `approvalDigest`), which ties a one-call approval to
-the exact call the approver saw.
+For a gated call the middleware checks by token, on
+`{ type: "sys_api", id: apiId }`, with the first gated scope (in the API's
+scope order) as the action, the tool's summary, and the arguments' digest:
+`sha256:` and the hex SHA-256 of their canonical JSON (RFC 8785,
+`approvalDigest`), which ties a one-call approval to the exact call the
+approver saw.
+
+**Where the gate runs.** Both layers gate by default, so a server that mounts
+only one of them still enforces every rule:
+
+- At the HTTP layer, `requireToolScopes(rs)` (or `rs.authorizeToolCalls`)
+  answers a refused single `tools/call` with the call's own JSON-RPC result,
+  a tool error naming the approval URL (HTTP `200`, `isError: true`), and a
+  refused batch with the `403` approval answer. A call it lets through is not
+  asked about again in the handler, so a one-call approval is spent once.
+- In the handler, `withToolScopes` can also ask the client: a client that
+  declared URL-mode elicitation is sent the approval page. For that, leave the
+  gate to the handler with `requireToolScopes(rs, { approvals: "handler" })`
+  (or `rs.authorizeToolCalls(principal, body, { approvals: "handler" })`),
+  which then tests scopes only. Only do so with `withToolScopes` mounted, or
+  rules go unenforced.
 
 | Answer | What the client sees |
 | --- | --- |
 | Allowed (approved, or no rule matched) | The tool runs |
-| Approval required, and the client declared URL-mode elicitation | `elicitation/create` with `mode: "url"` and the approval page; once the client answers, the check is retried once with the request's id, and the tool runs if approved |
+| Approval required, gated in the handler, and the client declared URL-mode elicitation | `elicitation/create` with `mode: "url"` and the approval page; once the client answers, the check is retried once with the request's id, and the tool runs if approved |
 | Approval required otherwise, or still pending after the retry | A tool error naming the approval URL; the next call goes ahead once approved |
 | Denied or expired | A tool error saying so; calling again asks again |
 | No `approvals` credential | A tool error, `approval_unavailable`: a rule is never skipped |
 
-`rs.authorizeToolCall(principal, name, args)` is the gate itself, for a server
-that does not use the MCP SDK; it throws `ApprovalRequiredError`
-(`requestId`, `approvalUrl`, `toResponse()` for §7.2's `403`).
-`rs.requireTool(name)` applies it to a one-tool Web route.
+Outside the MCP SDK, answer an `ApprovalError` from `rs.authorizeToolCalls`
+with `approvalResponse(body, err)`.
+
+`rs.authorizeToolCall(principal, name, args)` is the gate itself; it throws
+`ApprovalRequiredError` (`requestId`, `approvalUrl`, `toResponse()` for §7.2's
+`403` with `Retry-After`). `rs.requireTool(name)` applies it to a one-tool
+Web route.
 
 **Permissions** work the same way for an HTTP API: a gated permission is in
 the token's `approval_permissions`, not its `permissions`, and
 `rs.requirePermission("invoice_pay", { resource, summary, details })` makes
 the action check for it, answering `403` `approval_required` with the URL
-while a person decides.
+while a person decides. The resource defaults to the token's organization,
+else the root (`{ type: "root", id }`, the token's `instance` claim); a token
+with neither is refused as `approval_unavailable`.
 
 ## The principal
 
