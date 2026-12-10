@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.7.0](https://github.com/revotech-group/pontkit/compare/server-v3.6.0...server-v3.7.0) (2026-12-10)
+
+
+### Features
+
+* **server:** a confidential app's widgets sign in on its pages with nothing to set up ([ac2a05d](https://github.com/revotech-group/pontkit/commit/ac2a05d3f11facfadeac507310e92f34605b8eaf))
+* **server:** embedded sign-in for confidential apps ([e3b34bc](https://github.com/revotech-group/pontkit/commit/e3b34bce5ca7f3a0567b8e51c2951c597ef3d83c))
+
 ## [3.6.0](https://github.com/revotech-group/pontkit/compare/server-v3.5.0...server-v3.6.0) (2026-12-10)
 
 
