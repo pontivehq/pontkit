@@ -132,10 +132,13 @@ export function wrap<T extends HTMLElement, P = {}>(
 
     // The provider is the one component every app mounts, which makes it the
     // honest place to start the CDN fetch. Importing the root entry also kicks
-    // it off, but the React entry can be imported on its own.
+    // it off, but the React entry can be imported on its own. Its `domain`
+    // says where the frontend API is: a confidential app's is its SDK route
+    // (`/api/auth`), where the release the platform names is read.
+    const domain = isProvider && typeof rest.domain === "string" ? rest.domain : undefined;
     useEffect(() => {
       if (!isProvider) return;
-      loadWebComponents().catch(console.error);
+      loadWebComponents({ domain }).catch(console.error);
     }, []);
 
     /**

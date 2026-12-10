@@ -9,10 +9,12 @@
  * nothing else, and must not pull in React to get it.
  */
 export { loadWebComponents } from "./load-web-components";
+export type { LoadWebComponentsOptions } from "./load-web-components";
 export {
   fetchRuntimeConfig,
   isExactVersion,
   isSriHash,
+  runtimeConfigUrls,
   RUNTIME_CONFIG_PATHS,
   RUNTIME_CONFIG_TIMEOUT_MS,
 } from "./runtime-config";

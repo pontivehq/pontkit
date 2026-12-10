@@ -91,7 +91,17 @@ function loadVerifiedModule(url: string, integrity: string): Promise<any> {
   );
 }
 
-export async function loadWebComponents(): Promise<any> {
+/** What the caller knows that decides which release loads. */
+export interface LoadWebComponentsOptions {
+  /**
+   * The provider's `domain`. A path on this origin (`/api/auth`, `/__pontive`)
+   * is where the platform's runtime config is read first. Only the first call
+   * on a page decides: later ones share its load.
+   */
+  domain?: string;
+}
+
+export async function loadWebComponents(options: LoadWebComponentsOptions = {}): Promise<any> {
   // No DOM means no custom elements to define and no CDN to fetch from.
   //
   // Returning rather than throwing matters because src/index.ts calls this at
@@ -113,7 +123,7 @@ export async function loadWebComponents(): Promise<any> {
   }
 
   if (!loadPromise) {
-    loadPromise = loadFromCdn().catch((err) => {
+    loadPromise = loadFromCdn(options.domain).catch((err) => {
       loadPromise = null;
       window.__pontLoading = undefined;
       throw err;
@@ -125,8 +135,8 @@ export async function loadWebComponents(): Promise<any> {
   return loadPromise;
 }
 
-async function loadFromCdn(): Promise<any> {
-  const runtime = await fetchRuntimeConfig();
+async function loadFromCdn(domain: string | undefined): Promise<any> {
+  const runtime = await fetchRuntimeConfig({ domain });
   const resolvedVersion = runtime?.pontkit_version ?? FALLBACK_VERSION;
 
   const CDN_SOURCES = CDN_TEMPLATES.map((fn) => fn(resolvedVersion));

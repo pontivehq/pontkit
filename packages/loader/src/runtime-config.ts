@@ -8,10 +8,13 @@
 // with the same release the hosted login pages do. The build-time stamp
 // (PONTKIT_CORE_VERSION) is the fallback when the answer cannot be read.
 //
-// The endpoint is reached through the app's own origin when the SDK's proxy is
-// mounted (`/__pontive/v1/frontend/...`), and directly on `/v1/frontend/...` when the app
-// itself runs on the auth domain. Both are tried; a host page can name a URL
-// outright with `window.__pontRuntimeConfigUrl`.
+// The endpoint is reached under the provider's `domain` when that is a path on
+// the app's own origin: a confidential app's SDK route (`/api/auth`, which
+// forwards the frontend API, pontive-spec 52) or the auth proxy (`/__pontive`).
+// Then through the auth proxy's default path (`/__pontive/v1/frontend/...`),
+// and directly on `/v1/frontend/...` when the app itself runs on the auth
+// domain. A host page can name a URL outright with
+// `window.__pontRuntimeConfigUrl`.
 
 /** The shape of GET /v1/frontend/runtime-config. */
 export interface RuntimeConfig {
@@ -42,6 +45,8 @@ export interface FetchRuntimeConfigOptions {
   fetchImpl?: typeof fetch;
   urls?: readonly string[];
   timeoutMs?: number;
+  /** The provider's `domain`: a path on this origin is tried first (see `runtimeConfigUrls`). */
+  domain?: string;
 }
 
 /** Whether `value` names one release rather than a range or garbage. */
@@ -69,7 +74,7 @@ export async function fetchRuntimeConfig(
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetchImpl !== "function") return null;
 
-  const urls = options.urls ?? candidateUrls();
+  const urls = options.urls ?? runtimeConfigUrls(options.domain);
   const timeoutMs = options.timeoutMs ?? RUNTIME_CONFIG_TIMEOUT_MS;
 
   for (const url of urls) {
@@ -80,12 +85,33 @@ export async function fetchRuntimeConfig(
   return null;
 }
 
-function candidateUrls(): readonly string[] {
+/**
+ * The URLs to read the runtime config from, in order: the host page's own
+ * (`window.__pontRuntimeConfigUrl`) alone, else the frontend API under the
+ * provider's `domain` when that is a path on this origin, then the defaults.
+ *
+ * A confidential app's widgets reach the frontend API through its SDK route
+ * (`domain` `/api/auth`), not an auth proxy, so without this the defaults miss
+ * and the stamped release loads instead of the one the platform names.
+ */
+export function runtimeConfigUrls(domain?: string): readonly string[] {
   if (typeof window !== "undefined" && typeof window.__pontRuntimeConfigUrl === "string") {
     return [window.__pontRuntimeConfigUrl];
   }
 
-  return RUNTIME_CONFIG_PATHS;
+  const base = pathOnThisOrigin(domain);
+  if (!base) return RUNTIME_CONFIG_PATHS;
+
+  return [...new Set([`${base}/v1/frontend/runtime-config`, ...RUNTIME_CONFIG_PATHS])];
+}
+
+/** `domain` without its trailing slashes when it is a path ("/api/auth"); undefined for a hostname or URL. */
+function pathOnThisOrigin(domain: string | undefined): string | undefined {
+  if (!domain || !domain.startsWith("/") || domain.startsWith("//") || domain.startsWith("/\\")) {
+    return undefined;
+  }
+
+  return domain.replace(/\/+$/, "") || undefined;
 }
 
 async function readOne(

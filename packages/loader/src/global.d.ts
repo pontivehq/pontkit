@@ -10,8 +10,9 @@ declare global {
     __pontCore?: any;
     /**
      * Where to read the platform's runtime config from, when the defaults
-     * (`/__pontive/v1/frontend/runtime-config`, then `/v1/frontend/runtime-config`) do not
-     * reach the project's auth server from this page.
+     * (under the provider's `domain` when it is a path on this origin, then
+     * `/__pontive/v1/frontend/runtime-config`, then `/v1/frontend/runtime-config`)
+     * do not reach the project's auth server from this page.
      */
     __pontRuntimeConfigUrl?: string;
   }

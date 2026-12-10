@@ -4,6 +4,7 @@ import {
   RUNTIME_CONFIG_PATHS,
   fetchRuntimeConfig,
   isExactVersion,
+  runtimeConfigUrls,
 } from "./runtime-config";
 
 type Answer = { ok: boolean; body?: unknown; throws?: boolean; hang?: boolean };
@@ -144,6 +145,24 @@ describe("fetchRuntimeConfig", () => {
     expect(await pending).toBeNull();
   });
 
+  it("reads it under the provider's domain first when that is a path on this origin", async () => {
+    const { fetchImpl, calls } = fetchAnswering({
+      "/api/auth/v1/frontend/runtime-config": { ok: true, body: { pontkit_version: "1.119.0", source: "override" } },
+    });
+
+    const config = await fetchRuntimeConfig({ fetchImpl, domain: "/api/auth" });
+
+    expect(config).toEqual({ pontkit_version: "1.119.0", source: "override", catalog_revision: undefined });
+    expect(calls).toEqual(["/api/auth/v1/frontend/runtime-config"]);
+  });
+
+  it("falls back to the defaults when the domain's path does not answer", async () => {
+    const { fetchImpl, calls } = fetchAnswering({});
+
+    expect(await fetchRuntimeConfig({ fetchImpl, domain: "/api/auth/" })).toBeNull();
+    expect(calls).toEqual(["/api/auth/v1/frontend/runtime-config", ...RUNTIME_CONFIG_PATHS]);
+  });
+
   it("uses a URL the host page names outright", async () => {
     globals.window = {
       __pontRuntimeConfigUrl: "https://auth.example.com/v1/frontend/runtime-config",
@@ -158,5 +177,18 @@ describe("fetchRuntimeConfig", () => {
     await fetchRuntimeConfig({ fetchImpl });
 
     expect(calls).toEqual(["https://auth.example.com/v1/frontend/runtime-config"]);
+  });
+});
+
+describe("runtimeConfigUrls", () => {
+  it("puts a path domain first, once", () => {
+    expect(runtimeConfigUrls("/api/auth")).toEqual(["/api/auth/v1/frontend/runtime-config", ...RUNTIME_CONFIG_PATHS]);
+    expect(runtimeConfigUrls("/__pontive")).toEqual(RUNTIME_CONFIG_PATHS);
+  });
+
+  it("keeps the defaults for a hostname, a URL or no domain", () => {
+    for (const domain of [undefined, "", "auth.example.com", "https://auth.example.com", "//evil.example", "/\\evil.example", "/"]) {
+      expect(runtimeConfigUrls(domain)).toEqual(RUNTIME_CONFIG_PATHS);
+    }
   });
 });
