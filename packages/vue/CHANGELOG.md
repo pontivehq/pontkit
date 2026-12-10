@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.5.0](https://github.com/revotech-group/pontkit/compare/vue-v3.4.1...vue-v3.5.0) (2026-12-10)
+
+
+### Features
+
+* React and Vue wrappers for the approvals inbox and an approval request ([3520107](https://github.com/revotech-group/pontkit/commit/3520107d39930219087c0f77c02f642f45147768))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.4.1 to ^3.5.0
+
 ## [3.4.1](https://github.com/revotech-group/pontkit/compare/vue-v3.4.0...vue-v3.4.1) (2026-12-09)
 
 
