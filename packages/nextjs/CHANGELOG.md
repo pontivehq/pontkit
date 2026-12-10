@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.7.0](https://github.com/revotech-group/pontkit/compare/nextjs-v3.6.0...nextjs-v3.7.0) (2026-12-10)
+
+
+### Features
+
+* **server:** a confidential app's widgets sign in on its pages with nothing to set up ([ac2a05d](https://github.com/revotech-group/pontkit/commit/ac2a05d3f11facfadeac507310e92f34605b8eaf))
+* **server:** embedded sign-in for confidential apps ([e3b34bc](https://github.com/revotech-group/pontkit/commit/e3b34bce5ca7f3a0567b8e51c2951c597ef3d83c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.6.0 to ^3.7.0
+    * @pontive/react bumped from ^3.6.0 to ^3.7.0
+    * @pontive/server bumped from ^3.6.0 to ^3.7.0
+
 ## [3.6.0](https://github.com/revotech-group/pontkit/compare/nextjs-v3.5.0...nextjs-v3.6.0) (2026-12-10)
 
 
