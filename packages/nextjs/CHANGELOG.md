@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.8.0](https://github.com/revotech-group/pontkit/compare/nextjs-v3.7.3...nextjs-v3.8.0) (2026-12-10)
+
+
+### Features
+
+* **nextjs:** the Provider passes the App Router, so the sign-in and sign-up pages switch without a page load ([2137a98](https://github.com/revotech-group/pontkit/commit/2137a98661f96219e26d66476c9b51bb95c8265d))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.7.3 to ^3.8.0
+    * @pontive/react bumped from ^3.7.3 to ^3.8.0
+    * @pontive/server bumped from ^3.7.3 to ^3.8.0
+
 ## [3.7.3](https://github.com/revotech-group/pontkit/compare/nextjs-v3.7.2...nextjs-v3.7.3) (2026-12-10)
 
 

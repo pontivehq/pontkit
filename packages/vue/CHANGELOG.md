@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.8.0](https://github.com/revotech-group/pontkit/compare/vue-v3.7.3...vue-v3.8.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** pontkit-core 1.121.0, whose billing elements take user_ subjects ([b93314f](https://github.com/revotech-group/pontkit/commit/b93314fdeafcfac8bc01ed77549f3a9a3e978d70))
+* **deps:** pontkit-core 1.122.0 and @pontive/oidc-client 1.13.0, which take the app's router ([fa666ab](https://github.com/revotech-group/pontkit/commit/fa666abd0babc30d4a57d203c6189cda30a3431c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.7.3 to ^3.8.0
+
 ## [3.7.3](https://github.com/revotech-group/pontkit/compare/vue-v3.7.2...vue-v3.7.3) (2026-12-10)
 
 
