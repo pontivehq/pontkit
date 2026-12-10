@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.5.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v3.4.1...pontkit-loader-v3.5.0) (2026-12-10)
+
+
+### Features
+
+* React and Vue wrappers for the approvals inbox and an approval request ([3520107](https://github.com/revotech-group/pontkit/commit/3520107d39930219087c0f77c02f642f45147768))
+
 ## [3.4.1](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v3.4.0...pontkit-loader-v3.4.1) (2026-12-09)
 
 
