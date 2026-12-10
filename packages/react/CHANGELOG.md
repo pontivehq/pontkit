@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.7.1](https://github.com/revotech-group/pontkit/compare/react-v3.7.0...react-v3.7.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/react requires @pontive/oidc-client 1.12.0 ([ab0ab3f](https://github.com/revotech-group/pontkit/commit/ab0ab3fd7b6d6b569f791ee9182b990998a24129))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.7.0 to ^3.7.1
+
 ## [3.7.0](https://github.com/revotech-group/pontkit/compare/react-v3.6.0...react-v3.7.0) (2026-12-10)
 
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.7.1](https://github.com/revotech-group/pontkit/compare/vue-v3.7.0...vue-v3.7.1) (2026-12-10)
+
+
+### Miscellaneous Chores
+
+* **vue:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.7.0 to ^3.7.1
+
 ## [3.7.0](https://github.com/revotech-group/pontkit/compare/vue-v3.6.0...vue-v3.7.0) (2026-12-10)
 
 
