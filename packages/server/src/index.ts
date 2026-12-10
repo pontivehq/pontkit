@@ -19,6 +19,7 @@ export { CLAIM_ROUTE, createServerAuth, PONTIVE_SERVER_VERSION } from "./auth";
 export type { ServerAuthOptions } from "./auth";
 export { PONTIVE_ENV } from "./env";
 export { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";
+export { AUTHORIZATION_REQUEST_ROUTE } from "./server-auth";
 export type { ProviderProps, RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
 export {
   ORGANIZATION_ERROR_PARAM,

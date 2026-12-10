@@ -55,6 +55,24 @@ export interface ServerAuthConfig {
    */
   authPath?: string;
 
+  /**
+   * With a `clientSecret`: the app signs users in on its own pages, with the
+   * `<Signin>` and `<Signup>` widgets, instead of sending them to the hosted
+   * sign-in page (pontive-spec 52). `providerProps()` then hands the provider
+   * server mode: `domain` is the auth proxy's path (`authPath`), and
+   * `authorizationRequestUrl` the `{basePath}/authorization-request` route,
+   * where each flow's authorization request is pushed with the client secret.
+   * The flow ends in a code for the `callback` route, as a hosted sign-in
+   * does, and `logout` revokes such a session at the issuer.
+   *
+   * Run the auth proxy for `/v1/frontend` on `authPath` (`createAuthProxy`
+   * with `paths: ["/v1/frontend"]`) and list the app's origin in its allowed
+   * origins. The routes work whether this is set or not; it only decides what
+   * `providerProps()` says. Default false: the provider is given the issuer,
+   * as before. Unused without a `clientSecret`.
+   */
+  embeddedSignIn?: boolean;
+
   /** Default `openid email profile offline_access`. */
   scopes?: string;
   /** Where the SDK's sign-in routes live. Default `/api/auth`. */
@@ -111,6 +129,7 @@ export interface ResolvedConfig {
   /** `server`: a confidential app holding its own session. `browser`: the browser SDK's session, read. */
   mode: "server" | "browser";
   authPath: string;
+  embeddedSignIn: boolean;
   issuer: string;
   clientId: string;
   clientSecret?: string;
@@ -161,6 +180,7 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
   return {
     mode,
     authPath: (config.authPath ?? "/__pontive").replace(/\/+$/, ""),
+    embeddedSignIn: config.embeddedSignIn === true,
     issuer: config.issuer!.replace(/\/+$/, ""),
     clientId: config.clientId!,
     clientSecret: config.clientSecret || undefined,

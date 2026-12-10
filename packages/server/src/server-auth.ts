@@ -16,8 +16,12 @@ import {
   endSessionUrl,
   exchangeCode,
   pkceChallenge,
+  PushedAuthorizationError,
+  PushedAuthorizationUnsupportedError,
+  pushAuthorizationRequest,
   randomValue,
   refreshTokens,
+  revokeToken,
   TokenEndpointError,
   verifyIdToken,
   type ClientCredentials,
@@ -79,6 +83,12 @@ export interface Session {
 /** What the cookie holds: the session plus the refresh token, which the app never sees. */
 interface StoredSession extends Omit<Session, "organization" | "claims"> {
   refreshToken?: string;
+  /**
+   * Signed in embedded, through `authorization-request` (pontive-spec 52): the
+   * session at the issuer is held by this app alone, so logout ends it by
+   * revoking the refresh token rather than at the end-session endpoint.
+   */
+  embedded?: boolean;
 }
 
 /** A sign-in in progress, sealed into its own short-lived cookie. */
@@ -98,6 +108,8 @@ interface SignInTransaction {
   redirectUri?: string;
   /** The redirect_uri was the hosted preview callback. */
   previewCallback?: boolean;
+  /** Started by the `authorization-request` route, for a flow on the app's own page (pontive-spec 52 §6.1). */
+  embedded?: boolean;
 }
 
 /** What a refresh produced, for the middleware to apply. */
@@ -124,8 +136,9 @@ export interface RefreshOutcome {
 
 export interface ServerAuth {
   /**
-   * Handles the SDK's routes under `basePath`: `/login`, `/callback` and
-   * `/logout`. Null for any other path.
+   * Handles the SDK's routes under `basePath`: `/login`, `/callback`,
+   * `/logout`, `/switch-organization`, and with a client secret
+   * `/authorization-request` (pontive-spec 52). Null for any other path.
    */
   handle(request: Request): Promise<Response | null>;
   /**
@@ -151,14 +164,24 @@ export interface ServerAuth {
   providerProps(): Promise<ProviderProps>;
 }
 
-/** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`). */
+/** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`, and for embedded sign-in `mode` and `authorizationRequestUrl`). */
 export interface ProviderProps {
   appId: string;
-  /** The issuer (confidential mode), or the auth proxy's path on this origin (browser mode). */
+  /**
+   * The issuer (confidential mode), or the auth proxy's path on this origin
+   * (browser mode, and confidential mode with `embeddedSignIn`).
+   */
   domain: string;
   /** `{basePath}/claim`, only while this project's keyless instance is unclaimed. */
   claimUrl?: string;
+  /** `"server"`: confidential mode with `embeddedSignIn` (pontive-spec 52). Absent otherwise. */
+  mode?: "server";
+  /** `{basePath}/authorization-request`, with `mode`. */
+  authorizationRequestUrl?: string;
 }
+
+/** The route, under `basePath`, that pushes an authorization request for an embedded flow (pontive-spec 52 §6.1). */
+export const AUTHORIZATION_REQUEST_ROUTE = "authorization-request";
 
 const DEFAULT_ACCESS_TTL_SECONDS = 900;
 const TRANSACTION_MAX_AGE = 600;
@@ -167,6 +190,14 @@ const TRANSACTION_MAX_AGE = 600;
 function safePath(value: string | null | undefined, fallback: string): string {
   if (value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\")) return value;
   return fallback;
+}
+
+/** A JSON answer that no cache keeps. */
+function json(status: number, body: unknown, setCookies: string[] = []): Response {
+  const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store" });
+  for (const cookie of setCookies) headers.append("set-cookie", cookie);
+
+  return new Response(JSON.stringify(body), { status, headers });
 }
 
 function redirect(location: string, setCookies: string[] = []): Response {
@@ -347,7 +378,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
   // The organization and the claims are read from the access token each time
   // rather than stored beside it, so they can never disagree with it.
   function publicSession(stored: StoredSession): Session {
-    const { refreshToken: _refreshToken, ...session } = stored;
+    const { refreshToken: _refreshToken, embedded: _embedded, ...session } = stored;
     const claims = claimsFromToken(stored.accessToken);
     return { ...session, organization: organizationFromClaims(claims), claims };
   }
@@ -402,6 +433,85 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     return redirect(location, [serializeCookie(txCookie, sealed, cookieAttrs(request, TRANSACTION_MAX_AGE))]);
   }
 
+  /**
+   * Whether a request comes from a page on this app's own origin: the
+   * browser's `Sec-Fetch-Site`, else a matching `Origin`. Neither, and it is
+   * refused: a cross-site page must not be able to start a sign-in here.
+   */
+  function fromThisOrigin(request: Request): boolean {
+    const site = request.headers.get("sec-fetch-site");
+    if (site) return site === "same-origin";
+
+    return request.headers.get("origin") === publicOrigin(cfg, request);
+  }
+
+  /**
+   * `GET {basePath}/authorization-request` (pontive-spec 52 §6.1): the start
+   * of an embedded sign-in. Builds the transaction as `login` does, marked
+   * `embedded`, pushes the authorization request with the client's
+   * credentials, and answers the `request_uri` the page's widget starts its
+   * flow with. The flow ends in a code for the `callback` route, which this
+   * transaction cookie lets it redeem.
+   */
+  async function authorizationRequest(request: Request): Promise<Response> {
+    if (!fromThisOrigin(request)) {
+      return json(403, { error: "forbidden", error_description: "only a page on this app's origin can start a sign-in here" });
+    }
+
+    // A builder preview signs in through the hosted preview callback in a
+    // popup; an embedded flow's code goes to this app's callback in the page
+    // itself, which a preview's host is not registered for.
+    if (usesPreviewCallback(request)) {
+      return json(501, {
+        error: "unsupported_on_preview",
+        error_description: `embedded sign-in is not available on an app builder's preview; sign in through ${cfg.basePath}/login`,
+      });
+    }
+
+    const url = new URL(request.url);
+    const tx: SignInTransaction = {
+      state: randomValue(),
+      verifier: randomValue(),
+      nonce: randomValue(),
+      returnTo: safePath(url.searchParams.get("return_to"), cfg.afterSignInPath),
+      popup: false,
+      redirectUri: redirectUri(request),
+      previewCallback: false,
+      embedded: true,
+    };
+
+    let requestUri: string;
+    try {
+      ({ request_uri: requestUri } = await pushAuthorizationRequest(client, cfg.fetch, {
+        redirectUri: tx.redirectUri!,
+        scopes: cfg.scopes,
+        state: tx.state,
+        nonce: tx.nonce,
+        codeChallenge: await pkceChallenge(tx.verifier),
+        prompt: cfg.prompt,
+        organizationId: url.searchParams.get("organization_id") ?? undefined,
+        loginHint: url.searchParams.get("login_hint") ?? undefined,
+        inviteToken: url.searchParams.get("invite_token") ?? undefined,
+      }));
+    } catch (err) {
+      if (err instanceof PushedAuthorizationUnsupportedError) {
+        cfg.logger.warn(`[pontive] embedded sign-in needs pushed authorization requests: ${err.message}`);
+        return json(501, { error: "par_unsupported", error_description: err.message });
+      }
+      if (err instanceof PushedAuthorizationError) {
+        cfg.logger.warn("[pontive] the issuer refused the pushed authorization request:", err.message);
+        return json(502, { error: err.code, error_description: err.description || "the issuer refused the authorization request" });
+      }
+
+      cfg.logger.warn("[pontive] could not push the authorization request:", err instanceof Error ? err.message : String(err));
+      return json(502, { error: "server_error", error_description: "could not reach the issuer" });
+    }
+
+    const sealed = await seal({ ...tx }, cfg.sessionSecret, TRANSACTION_MAX_AGE);
+
+    return json(200, { request_uri: requestUri }, [serializeCookie(txCookie, sealed, cookieAttrs(request, TRANSACTION_MAX_AGE))]);
+  }
+
   async function callback(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const cookies = parseCookies(request.headers.get("cookie"));
@@ -449,6 +559,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
         refreshToken: tokens.refresh_token,
         expiresAt: expiresAtFrom(tokens),
         sessionId: typeof claims.sid === "string" ? claims.sid : undefined,
+        ...(tx.embedded ? { embedded: true } : {}),
       };
 
       setCookies.push(...(await writeStored(cookies, stored, request)));
@@ -466,6 +577,15 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     const stored = await readStored(cookies);
     const setCookies = clearChunked(cookies, cfg.cookieName, cookieAttrs(request, 0));
 
+    // Signed in embedded: no browser holds the session at the issuer, and
+    // one the browser may hold there for another app is not this one. Revoking
+    // the refresh token with the client's credentials ends it (pontive-spec 52
+    // §7); the end-session endpoint is not visited.
+    if (stored?.embedded) {
+      await revokeEmbedded(stored);
+      return redirect(toSignIn(request), setCookies);
+    }
+
     let location = toSignIn(request);
     try {
       location =
@@ -479,6 +599,28 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     }
 
     return redirect(location, setCookies);
+  }
+
+  /** Revokes an embedded session's refresh token. Logged only: a failure must not stop the local sign-out. */
+  async function revokeEmbedded(stored: StoredSession): Promise<void> {
+    if (!stored.refreshToken) {
+      cfg.logger.warn("[pontive] the embedded session has no refresh token to revoke; its issuer session ends when it expires");
+      return;
+    }
+
+    try {
+      const status = await revokeToken(client, cfg.fetch, stored.refreshToken, "refresh_token");
+      if (status === null) {
+        cfg.logger.warn("[pontive] the issuer offers no revocation_endpoint; the embedded session ends when it expires");
+      } else if (status < 200 || status >= 300) {
+        cfg.logger.warn(`[pontive] revoking the embedded session's refresh token answered ${status}`);
+      }
+    } catch (err) {
+      cfg.logger.warn(
+        "[pontive] could not reach the issuer to revoke the embedded session:",
+        err instanceof Error ? err.message : String(err),
+      );
+    }
   }
 
   function renewed(stored: StoredSession, tokens: TokenResponse): StoredSession {
@@ -557,6 +699,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
 
       const route = pathname.slice(cfg.basePath.length + 1);
       if (route === "login" && request.method === "GET") return signIn(request);
+      if (route === AUTHORIZATION_REQUEST_ROUTE && request.method === "GET") return authorizationRequest(request);
       if (route === "callback" && request.method === "GET") return callback(request);
       if (route === "logout" && (request.method === "GET" || request.method === "POST")) return signOut(request);
       if (route === SWITCH_ORGANIZATION_ROUTE && (request.method === "GET" || request.method === "POST")) {

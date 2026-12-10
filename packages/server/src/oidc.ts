@@ -12,6 +12,10 @@ export interface Discovery {
   jwks_uri: string;
   userinfo_endpoint?: string;
   end_session_endpoint?: string;
+  /** RFC 9126 (pontive-spec 52 §3). */
+  pushed_authorization_request_endpoint?: string;
+  /** RFC 7009. */
+  revocation_endpoint?: string;
 }
 
 export interface TokenResponse {
@@ -37,6 +41,24 @@ export class TokenEndpointError extends Error {
     description: string,
   ) {
     super(`token endpoint ${status} ${code}: ${description}`);
+  }
+}
+
+/** A refusal from the pushed authorization request endpoint (RFC 9126 §2.3), carrying its OAuth code. */
+export class PushedAuthorizationError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly description: string,
+  ) {
+    super(`pushed authorization request ${status} ${code}: ${description}`);
+  }
+}
+
+/** The issuer's discovery names no `pushed_authorization_request_endpoint`. */
+export class PushedAuthorizationUnsupportedError extends Error {
+  constructor(issuer: string) {
+    super(`the issuer ${issuer} offers no pushed_authorization_request_endpoint in its discovery`);
   }
 }
 
@@ -110,36 +132,143 @@ export async function sha256Hex(value: string): Promise<string> {
   return [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** What an authorization request names, sent as a URL (`authorizationUrl`) or pushed (`pushAuthorizationRequest`). */
+export interface AuthorizationRequestInput {
+  redirectUri: string;
+  scopes: string;
+  state: string;
+  nonce: string;
+  codeChallenge: string;
+  prompt?: string;
+  organizationId?: string;
+  loginHint?: string;
+}
+
+/** The authorization request's parameters, in the order `authorizationUrl` has always sent them. */
+function authorizationParams(client: ClientCredentials, input: AuthorizationRequestInput): URLSearchParams {
+  const params = new URLSearchParams();
+
+  params.set("response_type", "code");
+  params.set("client_id", client.clientId);
+  params.set("redirect_uri", input.redirectUri);
+  params.set("scope", input.scopes);
+  params.set("state", input.state);
+  params.set("nonce", input.nonce);
+  params.set("code_challenge", input.codeChallenge);
+  params.set("code_challenge_method", "S256");
+  if (input.prompt) params.set("prompt", input.prompt);
+  if (input.organizationId) params.set("organization_id", input.organizationId);
+  if (input.loginHint) params.set("login_hint", input.loginHint);
+
+  return params;
+}
+
 export async function authorizationUrl(
   client: ClientCredentials,
   fetchImpl: Fetch,
-  input: {
-    redirectUri: string;
-    scopes: string;
-    state: string;
-    nonce: string;
-    codeChallenge: string;
-    prompt?: string;
-    organizationId?: string;
-    loginHint?: string;
-  },
+  input: AuthorizationRequestInput,
 ): Promise<string> {
   const disc = await discover(client.issuer, fetchImpl);
   const url = new URL(disc.authorization_endpoint);
 
-  url.searchParams.set("response_type", "code");
-  url.searchParams.set("client_id", client.clientId);
-  url.searchParams.set("redirect_uri", input.redirectUri);
-  url.searchParams.set("scope", input.scopes);
-  url.searchParams.set("state", input.state);
-  url.searchParams.set("nonce", input.nonce);
-  url.searchParams.set("code_challenge", input.codeChallenge);
-  url.searchParams.set("code_challenge_method", "S256");
-  if (input.prompt) url.searchParams.set("prompt", input.prompt);
-  if (input.organizationId) url.searchParams.set("organization_id", input.organizationId);
-  if (input.loginHint) url.searchParams.set("login_hint", input.loginHint);
+  authorizationParams(client, input).forEach((value, key) => url.searchParams.set(key, value));
 
   return url.toString();
+}
+
+/**
+ * A confidential client authenticates with HTTP Basic (RFC 6749 §2.3.1), at
+ * the token endpoint and wherever the issuer authenticates it as there.
+ */
+function clientAuthHeaders(client: ClientCredentials): Record<string, string> {
+  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
+  if (client.clientSecret) {
+    const credentials = `${encodeURIComponent(client.clientId)}:${encodeURIComponent(client.clientSecret)}`;
+    headers.authorization = `Basic ${btoa(credentials)}`;
+  }
+
+  return headers;
+}
+
+/** The OAuth error body of a refusal (RFC 6749 §5.2), or `unknown_error` when it has none. */
+async function oauthError(res: Response): Promise<{ code: string; description: string }> {
+  let code = "unknown_error";
+  let description = "";
+
+  try {
+    const err = (await res.json()) as { error?: string; error_description?: string };
+    code = err.error ?? code;
+    description = err.error_description ?? "";
+  } catch {
+    // Not JSON; the status says enough.
+  }
+
+  return { code, description };
+}
+
+/**
+ * Pushes an authorization request (RFC 9126; pontive-spec 52 §3): the same
+ * parameters `authorizationUrl` sends, plus `invite_token`, posted to the
+ * issuer's `pushed_authorization_request_endpoint` with the client's
+ * credentials. Answers the `request_uri` a flow can start with, single use and
+ * short-lived (`expires_in`).
+ *
+ * Throws `PushedAuthorizationUnsupportedError` when the issuer's discovery
+ * names no such endpoint, and `PushedAuthorizationError` when it refuses.
+ */
+export async function pushAuthorizationRequest(
+  client: ClientCredentials,
+  fetchImpl: Fetch,
+  input: AuthorizationRequestInput & { inviteToken?: string },
+): Promise<{ request_uri: string; expires_in?: number }> {
+  const disc = await discover(client.issuer, fetchImpl);
+  if (!disc.pushed_authorization_request_endpoint) throw new PushedAuthorizationUnsupportedError(client.issuer);
+
+  const body = authorizationParams(client, input);
+  if (input.inviteToken) body.set("invite_token", input.inviteToken);
+
+  const res = await fetchImpl(disc.pushed_authorization_request_endpoint, {
+    method: "POST",
+    headers: clientAuthHeaders(client),
+    body,
+  });
+  if (!res.ok) {
+    const { code, description } = await oauthError(res);
+    throw new PushedAuthorizationError(res.status, code, description);
+  }
+
+  const answer = (await res.json()) as { request_uri?: unknown; expires_in?: unknown };
+  if (typeof answer.request_uri !== "string" || answer.request_uri === "") {
+    throw new PushedAuthorizationError(res.status, "invalid_response", "the answer carried no request_uri");
+  }
+
+  return {
+    request_uri: answer.request_uri,
+    ...(typeof answer.expires_in === "number" ? { expires_in: answer.expires_in } : {}),
+  };
+}
+
+/**
+ * Revokes a token (RFC 7009) with the client's credentials, answering the
+ * endpoint's status, or null when the issuer's discovery names no
+ * `revocation_endpoint`. RFC 7009 answers 200 for any token, so the status
+ * only tells that the request was taken. A confidential app revoking its own
+ * refresh token this way also ends the session it signed in embedded
+ * (pontive-spec 52 §7).
+ */
+export async function revokeToken(
+  client: ClientCredentials,
+  fetchImpl: Fetch,
+  token: string,
+  tokenTypeHint: "refresh_token" | "access_token",
+): Promise<number | null> {
+  const disc = await discover(client.issuer, fetchImpl);
+  if (!disc.revocation_endpoint) return null;
+
+  const body = new URLSearchParams({ token, token_type_hint: tokenTypeHint, client_id: client.clientId });
+  const res = await fetchImpl(disc.revocation_endpoint, { method: "POST", headers: clientAuthHeaders(client), body });
+
+  return res.status;
 }
 
 /**
@@ -156,25 +285,9 @@ async function tokenRequest(
   const body = new URLSearchParams(params);
   body.set("client_id", client.clientId);
 
-  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
-  if (client.clientSecret) {
-    const credentials = `${encodeURIComponent(client.clientId)}:${encodeURIComponent(client.clientSecret)}`;
-    headers.authorization = `Basic ${btoa(credentials)}`;
-  }
-
-  const res = await fetchImpl(disc.token_endpoint, { method: "POST", headers, body });
+  const res = await fetchImpl(disc.token_endpoint, { method: "POST", headers: clientAuthHeaders(client), body });
   if (!res.ok) {
-    let code = "unknown_error";
-    let description = "";
-
-    try {
-      const err = (await res.json()) as { error?: string; error_description?: string };
-      code = err.error ?? code;
-      description = err.error_description ?? "";
-    } catch {
-      // Not JSON; the status says enough.
-    }
-
+    const { code, description } = await oauthError(res);
     throw new TokenEndpointError(res.status, code, description);
   }
 

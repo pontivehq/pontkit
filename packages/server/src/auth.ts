@@ -15,7 +15,14 @@ import {
   type KeylessInstance,
   type KeylessRecord,
 } from "./keyless";
-import { createCoreAuth, type CoreAuth, type ProviderProps, type RefreshOutcome, type ServerAuth } from "./server-auth";
+import {
+  AUTHORIZATION_REQUEST_ROUTE,
+  createCoreAuth,
+  type CoreAuth,
+  type ProviderProps,
+  type RefreshOutcome,
+  type ServerAuth,
+} from "./server-auth";
 
 declare const __PONTIVE_SERVER_VERSION__: string;
 
@@ -110,12 +117,16 @@ function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Pr
     },
     getSession: cookieHeader => core.getSession(cookieHeader),
     refresh: request => core.refresh(request),
-    async providerProps() {
+    async providerProps(): Promise<ProviderProps> {
       const found = await record();
+      // Embedded sign-in (pontive-spec 52): the provider runs in server mode, its flows through
+      // the auth proxy and bound to the authorization requests this server pushes.
+      const embedded = cfg.mode === "server" && cfg.embeddedSignIn;
       return {
         appId: cfg.clientId,
-        domain: cfg.mode === "browser" ? cfg.authPath : cfg.issuer,
+        domain: cfg.mode === "browser" || embedded ? cfg.authPath : cfg.issuer,
         ...(found ? { claimUrl: claimPath } : {}),
+        ...(embedded ? { mode: "server" as const, authorizationRequestUrl: `${cfg.basePath}/${AUTHORIZATION_REQUEST_ROUTE}` } : {}),
       };
     },
   };

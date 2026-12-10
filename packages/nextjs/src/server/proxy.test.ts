@@ -50,6 +50,25 @@ describe("which requests are carried", () => {
     }
   });
 
+  it("carries only the prefixes it is given: /v1/frontend for an app whose server holds the session (pontive-spec 52 §6.1)", async () => {
+    const { fetch, sent } = upstream();
+    const proxy = createAuthProxy({ authHost: AUTH_HOST, fetch, paths: ["/v1/frontend"] });
+
+    expect(proxy.handles(new Request(`${APP}/__pontive/v1/frontend/authflows/signin/start`))).toBe(true);
+    for (const path of ["/__pontive/v1/me/sessions", "/__pontive/oauth2/token", "/__pontive/oauth2/session/token"]) {
+      expect(proxy.handles(new Request(`${APP}${path}`)), path).toBe(false);
+    }
+    expect(proxy.matcher).toEqual(["/__pontive/v1/frontend/:path*"]);
+
+    const refused = await proxy.forward(new Request(`${APP}/__pontive/oauth2/token`, { method: "POST", body: "grant_type=refresh_token" }));
+    expect(refused.status).toBe(404);
+    expect(sent).toHaveLength(0);
+
+    expect(authProxyRewrites({ authHost: AUTH_HOST, paths: ["/v1/frontend"] })).toEqual([
+      { source: "/__pontive/v1/frontend/:path*", destination: `https://${AUTH_HOST}/v1/frontend/:path*` },
+    ]);
+  });
+
   it("leaves the app's own routes alone", () => {
     const proxy = proxyTo(upstream().fetch);
 

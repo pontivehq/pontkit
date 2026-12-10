@@ -115,6 +115,50 @@ starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
 - **Nothing in the page.** Both tokens live only in an HttpOnly cookie,
   encrypted with your session secret. Page JavaScript never sees either.
 
+### Signing in on the app's own pages
+
+A confidential app can put `<Signin>` and `<Signup>` on its own pages instead of
+sending users to the hosted sign-in page (pontive-spec 52). The browser still
+never holds a token: each flow is bound to an authorization request the server
+pushes with its client secret, and ends in a code for the same `callback`.
+
+```ts
+// lib/pontive.ts
+export const pontive = pontiveAuth({ baseUrl: process.env.PUBLIC_URL, embeddedSignIn: true });
+```
+
+```ts
+// proxy.ts: the flow's cookie must be first-party, so the auth proxy carries /v1/frontend
+const authProxy = createAuthProxy({ authHost: process.env.PONTIVE_ISSUER!, paths: ["/v1/frontend"] });
+
+export function proxy(req: NextRequest) {
+  if (authProxy.handles(req)) return authProxy.forward(req);
+  return pontive.middleware(req /* , decide */);
+}
+```
+
+```tsx
+// app/layout.tsx renders <Providers {...await pontive.providerProps()}>; app/login/page.tsx:
+<Signin />
+```
+
+- `providerProps()` then gives the provider `mode: "server"`, `domain` the auth
+  proxy's path and `authorizationRequestUrl`, `{basePath}/authorization-request`.
+- Before each flow the widget asks that route for a `request_uri`. The route
+  answers only a page on this origin, builds the sign-in's transaction as
+  `login` does and pushes the request (`/oauth2/par`). The issuer must offer
+  pushed authorization requests; without them the route answers `501`
+  (`par_unsupported`). Not on an app builder's preview, which signs in through
+  `/api/auth/login`.
+- The completed flow sends the page to `callback` with the code, which is
+  redeemed as after the hosted page, and on to the page's `redirect_url` (on
+  this origin), else the provider's `signinRedirectUrl`, else `afterSignInPath`.
+- `logout` ends such a session by revoking its refresh token at the issuer
+  (`/oauth2/revoke`, with the client secret), and does not visit the end-session
+  endpoint: no browser holds that session. A hosted sign-in logs out as before.
+- The provider keeps no auth state in this mode: gate pages on the server.
+- List the app's origin in its allowed origins.
+
 ## App builder previews
 
 Lovable, v0, Replit and Bolt show an app's preview inside an iframe on their
@@ -225,7 +269,9 @@ A switch the user cannot make (not a member) returns to `returnTo` with
 
 `pontive.providerProps()` gives the `<Provider>` what the server knows: `appId`, `domain` (the
 issuer for a confidential app, the auth proxy's path for a browser-SDK app) and, in keyless mode,
-`claimUrl`. Call it in a server component and pass the result to the client component that
+`claimUrl`. A confidential app with `embeddedSignIn` also gets `mode: "server"` and
+`authorizationRequestUrl`, with `domain` the auth proxy's path
+([signing in on the app's own pages](#signing-in-on-the-apps-own-pages)). Call it in a server component and pass the result to the client component that
 renders the provider, so the browser never needs a `NEXT_PUBLIC_` copy of the client id
 ([the environment variables](keyless.md#the-variables)).
 

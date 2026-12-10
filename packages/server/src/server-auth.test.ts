@@ -32,6 +32,12 @@ class FakeIssuer {
   memberships: Record<string, string[]> = {};
   /** When set, access tokens are JWTs carrying these claims (a claims template's); otherwise opaque. */
   accessClaims: Record<string, unknown> | undefined;
+  /** Whether discovery names the pushed authorization request and revocation endpoints. */
+  par = true;
+  parCalls: { body: URLSearchParams; authorization: string | null }[] = [];
+  /** The PAR endpoint's answer: 201 with a request_uri, or this refusal. */
+  parRefusal: { status: number; error: string; error_description: string } | undefined;
+  revokeCalls: { body: URLSearchParams; authorization: string | null }[] = [];
 
   fetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -43,7 +49,26 @@ class FakeIssuer {
         token_endpoint: `${ISSUER}/oauth2/token`,
         jwks_uri: `${ISSUER}/jwks.json`,
         end_session_endpoint: `${ISSUER}/oauth2/logout`,
+        ...(this.par
+          ? { pushed_authorization_request_endpoint: `${ISSUER}/oauth2/par`, revocation_endpoint: `${ISSUER}/oauth2/revoke` }
+          : {}),
       });
+    }
+
+    if (url === `${ISSUER}/oauth2/par`) {
+      const body = new URLSearchParams(init?.body as URLSearchParams);
+      this.parCalls.push({ body, authorization: new Headers(init?.headers).get("authorization") });
+      if (this.parRefusal) {
+        const { status, ...error } = this.parRefusal;
+        return Response.json(error, { status });
+      }
+      return Response.json({ request_uri: `urn:ietf:params:oauth:request_uri:r${this.parCalls.length}`, expires_in: 90 }, { status: 201 });
+    }
+
+    if (url === `${ISSUER}/oauth2/revoke`) {
+      const body = new URLSearchParams(init?.body as URLSearchParams);
+      this.revokeCalls.push({ body, authorization: new Headers(init?.headers).get("authorization") });
+      return new Response(null, { status: 200 });
     }
 
     if (url === `${ISSUER}/jwks.json`) return Response.json({ keys: [publicJwk] });
@@ -380,6 +405,200 @@ describe("logout", () => {
     expect(location.searchParams.get("logout_hint")).toBe("sess_1");
     expect(location.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/login`);
     expect(jar.cookies.has("pontive_session")).toBe(false);
+  });
+});
+
+describe("embedded sign-in (pontive-spec 52)", () => {
+  const BASIC = `Basic ${btoa(`${CLIENT_ID}:${SECRET}`)}`;
+
+  /** The page's same-origin fetch of the authorization-request route. */
+  function authorizationRequest(query: string, jar: Jar, headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) {
+    return auth.handle(new Request(`${ORIGIN}/api/auth/authorization-request${query}`, { headers: { cookie: jar.header(), ...headers } }));
+  }
+
+  /** The flow completes at the issuer, which redirects the page to the callback with the code. */
+  async function signInEmbedded(jar: Jar, query = "?return_to=%2Fprojects"): Promise<Response> {
+    const res = await authorizationRequest(query, jar);
+    jar.applyResponse(res!);
+    const pushed = issuer.parCalls.at(-1)!.body;
+    issuer.nonce = pushed.get("nonce")!;
+
+    const cb = await auth.handle(request(`/api/auth/callback?code=c1&state=${pushed.get("state")}&iss=${encodeURIComponent(ISSUER)}`, jar));
+    jar.applyResponse(cb!);
+    return cb!;
+  }
+
+  it("pushes the authorization request with the secret and answers its request_uri, uncached", async () => {
+    const jar = new Jar();
+    const res = await authorizationRequest("?return_to=%2Fprojects&organization_id=org_1&login_hint=jane%40acme.test&invite_token=inv_1", jar);
+
+    expect(res!.status).toBe(200);
+    expect(res!.headers.get("cache-control")).toBe("no-store");
+    expect(await res!.json()).toEqual({ request_uri: "urn:ietf:params:oauth:request_uri:r1" });
+
+    const { body, authorization } = issuer.parCalls[0];
+    expect(authorization).toBe(BASIC);
+    expect(Object.fromEntries(body)).toMatchObject({
+      response_type: "code",
+      client_id: CLIENT_ID,
+      redirect_uri: `${ORIGIN}/api/auth/callback`,
+      scope: "openid email profile offline_access",
+      code_challenge_method: "S256",
+      organization_id: "org_1",
+      login_hint: "jane@acme.test",
+      invite_token: "inv_1",
+    });
+    for (const key of ["state", "nonce", "code_challenge"]) expect(body.get(key)).toBeTruthy();
+    // The verifier stays on the server, sealed in the transaction cookie.
+    expect(body.has("code_verifier")).toBe(false);
+    expect(res!.headers.getSetCookie().some((c) => c.startsWith("pontive_session_tx=") && c.includes("HttpOnly"))).toBe(true);
+  });
+
+  it("pushes exactly what the hosted sign-in's authorization URL carries, plus invite_token", async () => {
+    const jar = new Jar();
+    const start = await auth.handle(request("/api/auth/login?organization_id=org_1&login_hint=jane%40acme.test", jar));
+    const sent = [...new URL(start!.headers.get("location")!).searchParams.keys()];
+
+    await authorizationRequest("?organization_id=org_1&login_hint=jane%40acme.test&invite_token=inv_1", new Jar());
+    const pushed = [...issuer.parCalls[0].body.keys()];
+
+    expect(pushed).toEqual([...sent, "invite_token"]);
+  });
+
+  it("signs in through the callback, returning to return_to, and the session is the same as a hosted one", async () => {
+    const jar = new Jar();
+    const cb = await signInEmbedded(jar);
+
+    expect(cb.status).toBe(302);
+    expect(cb.headers.get("location")).toBe(`${ORIGIN}/projects`);
+    const exchange = issuer.tokenCalls.find((c) => c.body.get("grant_type") === "authorization_code")!;
+    expect(exchange.authorization).toBe(BASIC);
+    expect(exchange.body.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback`);
+    expect(exchange.body.get("code_verifier")).toBeTruthy();
+
+    const session = await auth.getSession(jar.header());
+    expect(session?.user.id).toBe("user_1");
+    expect(session).not.toHaveProperty("embedded");
+    expect(session).not.toHaveProperty("refreshToken");
+  });
+
+  it("falls back to afterSignInPath, and never returns to another origin", async () => {
+    expect((await signInEmbedded(new Jar(), "")).headers.get("location")).toBe(`${ORIGIN}/`);
+    expect((await signInEmbedded(new Jar(), "?return_to=%2F%2Fevil.example%2Fsteal")).headers.get("location")).toBe(`${ORIGIN}/`);
+  });
+
+  it("accepts a matching Origin when the browser sends no Sec-Fetch-Site", async () => {
+    const res = await authorizationRequest("", new Jar(), { origin: ORIGIN });
+    expect(res!.status).toBe(200);
+  });
+
+  it("refuses a request from another site, or one that says nothing, pushing nothing", async () => {
+    const refused: Record<string, string>[] = [
+      { "sec-fetch-site": "cross-site" },
+      { "sec-fetch-site": "same-site" },
+      { "sec-fetch-site": "none" },
+      { origin: "https://evil.example" },
+      {},
+    ];
+    for (const headers of refused) {
+      const res = await authorizationRequest("", new Jar(), headers);
+      expect(res!.status).toBe(403);
+      expect(res!.headers.getSetCookie()).toEqual([]);
+    }
+    expect(issuer.parCalls).toHaveLength(0);
+  });
+
+  it("answers 501 with a clear error when the issuer offers no pushed authorization requests", async () => {
+    issuer.par = false;
+    const res = await authorizationRequest("", new Jar());
+
+    expect(res!.status).toBe(501);
+    expect(await res!.json()).toMatchObject({ error: "par_unsupported" });
+    expect(res!.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("passes the issuer's refusal on as a 502, setting no transaction", async () => {
+    issuer.parRefusal = { status: 400, error: "invalid_request", error_description: "redirect_uri is not registered" };
+    const res = await authorizationRequest("", new Jar());
+
+    expect(res!.status).toBe(502);
+    expect(await res!.json()).toEqual({ error: "invalid_request", error_description: "redirect_uri is not registered" });
+    expect(res!.headers.getSetCookie()).toEqual([]);
+    expect(warnings.some((w) => w.includes("invalid_request"))).toBe(true);
+  });
+
+  it("is not offered on a builder preview, which signs in through the hosted preview callback", async () => {
+    auth = makeAuth({ baseUrl: "https://abc.lovableproject.com" });
+    const res = await auth.handle(
+      new Request("https://abc.lovableproject.com/api/auth/authorization-request", { headers: { "sec-fetch-site": "same-origin" } }),
+    );
+
+    expect(res!.status).toBe(501);
+    expect(await res!.json()).toMatchObject({ error: "unsupported_on_preview" });
+    expect(issuer.parCalls).toHaveLength(0);
+  });
+
+  it("answers GET only", async () => {
+    const res = await auth.handle(
+      new Request(`${ORIGIN}/api/auth/authorization-request`, { method: "POST", headers: { "sec-fetch-site": "same-origin" } }),
+    );
+    expect(res).toBeNull();
+  });
+
+  it("logs out by revoking the refresh token with the secret, without the end-session endpoint", async () => {
+    const jar = new Jar();
+    await signInEmbedded(jar);
+
+    const res = await auth.handle(request("/api/auth/logout", jar, "POST"));
+    jar.applyResponse(res!);
+
+    expect(res!.headers.get("location")).toBe(`${ORIGIN}/login`);
+    expect(jar.cookies.has("pontive_session")).toBe(false);
+    expect(issuer.revokeCalls).toHaveLength(1);
+    expect(issuer.revokeCalls[0].authorization).toBe(BASIC);
+    expect(Object.fromEntries(issuer.revokeCalls[0].body)).toEqual({ token: "rt_1", token_type_hint: "refresh_token", client_id: CLIENT_ID });
+  });
+
+  it("revokes the rotated refresh token after a refresh", async () => {
+    issuer.accessTtl = 30;
+    const jar = new Jar();
+    await signInEmbedded(jar);
+    jar.apply((await auth.refresh(request("/projects", jar))).setCookies);
+
+    await auth.handle(request("/api/auth/logout", jar, "POST"));
+
+    expect(issuer.revokeCalls[0].body.get("token")).toBe("rt_2");
+  });
+
+  it("still signs out locally when the issuer can't be reached to revoke", async () => {
+    const jar = new Jar();
+    await signInEmbedded(jar);
+    const reachable = issuer.fetch;
+    auth = makeAuth({
+      fetch: async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.endsWith("/oauth2/revoke")) throw new TypeError("fetch failed");
+        return reachable(input, init);
+      },
+    });
+
+    const res = await auth.handle(request("/api/auth/logout", jar, "POST"));
+    jar.applyResponse(res!);
+
+    expect(res!.headers.get("location")).toBe(`${ORIGIN}/login`);
+    expect(jar.cookies.has("pontive_session")).toBe(false);
+    expect(warnings.some((w) => w.includes("revoke"))).toBe(true);
+  });
+
+  it("leaves a hosted sign-in's logout as it was: the end-session endpoint, no revocation", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await auth.handle(request("/api/auth/logout", jar, "POST"));
+    const location = new URL(res!.headers.get("location")!);
+
+    expect(location.origin + location.pathname).toBe(`${ISSUER}/oauth2/logout`);
+    expect(issuer.revokeCalls).toHaveLength(0);
   });
 });
 

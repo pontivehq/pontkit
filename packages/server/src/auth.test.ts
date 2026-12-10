@@ -91,6 +91,34 @@ describe("the environment fallback (spec 47 §6.1)", () => {
     expect(await createServerAuth({}, { projectDir: dir }).providerProps()).toEqual({ appId: "app_env", domain: "/__pontive" });
   });
 
+  it("with embeddedSignIn and a client secret the provider gets server mode, through the auth proxy (pontive-spec 52)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PONTIVE_ISSUER", ISSUER);
+    vi.stubEnv("PONTIVE_CLIENT_ID", "app_env");
+    vi.stubEnv("PONTIVE_CLIENT_SECRET", "csk_env");
+    vi.stubEnv("PONTIVE_SESSION_SECRET", "s".repeat(40));
+
+    expect(await createServerAuth({ embeddedSignIn: true }, { projectDir: dir }).providerProps()).toEqual({
+      appId: "app_env",
+      domain: "/__pontive",
+      mode: "server",
+      authorizationRequestUrl: "/api/auth/authorization-request",
+    });
+    expect(await createServerAuth({ embeddedSignIn: true, authPath: "/auth/", basePath: "/auth/session" }, { projectDir: dir }).providerProps()).toEqual({
+      appId: "app_env",
+      domain: "/auth",
+      mode: "server",
+      authorizationRequestUrl: "/auth/session/authorization-request",
+    });
+  });
+
+  it("embeddedSignIn changes nothing without a client secret", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PONTIVE_ISSUER", ISSUER);
+    vi.stubEnv("PONTIVE_CLIENT_ID", "app_env");
+    expect(await createServerAuth({ embeddedSignIn: true }, { projectDir: dir }).providerProps()).toEqual({ appId: "app_env", domain: "/__pontive" });
+  });
+
   it("outside development a missing issuer is the usual error, never keyless mode", () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(() => createServerAuth({ clientId: "app_1" }, { projectDir: dir })).toThrow(/issuer is required/);

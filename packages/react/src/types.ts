@@ -80,6 +80,19 @@ export interface ProviderInputProps {
   /** The organization a sign-in starts in. */
   organizationId?: string;
   /**
+   * `"server"`: the app's server holds the session (a confidential app with
+   * embedded sign-in, pontive-spec 52). Each flow is bound to an
+   * authorization request the server pushes (`authorizationRequestUrl`) and
+   * ends in a code for its callback; the provider keeps no auth state of its
+   * own, so `<SignedIn>`, `<SignedOut>` and `<Authenticated>` see nobody
+   * signed in: gate on the server (`auth()`, the middleware). `@pontive/nextjs`'s
+   * `providerProps()` sets both with `embeddedSignIn`. Needs pontkit-core and
+   * `@pontive/oidc-client` releases with server mode. Default: browser mode.
+   */
+  mode?: "browser" | "server";
+  /** Server mode: the app server's route that answers `{ request_uri }` (`{basePath}/authorization-request`). */
+  authorizationRequestUrl?: string;
+  /**
    * The regional API the default account client calls for organization
    * management (`https://api.us.pontive.com`, routes under `/v1`). Absolute
    * http(s) only: the auth proxy forwards the auth domain's `/v1/me`, not the
