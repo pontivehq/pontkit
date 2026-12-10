@@ -19,6 +19,7 @@ import type {
   AccountSettingsMode,
   AccountSettingsOrientation,
   AppSdkConfig,
+  ApprovalSource,
   BrandingEntitlements,
   CheckoutPackageRequest,
   MemberManagementMode,
@@ -31,6 +32,8 @@ import type {
 export type {
   AccountClient,
   AccountMenuItem,
+  ApprovalRequest,
+  ApprovalSource,
   AuthState,
   BillingAccount,
   BillingContract,
@@ -177,6 +180,37 @@ export interface MemberManagementProps extends AccountWidgetProps {
   description?: string;
   /** 5, 10 or 25. */
   pageSize?: number;
+}
+
+/**
+ * `pont-approvals`: the signed-in user's approvals inbox, the requests they
+ * may decide (pontkit-core docs/kit/approvals.md; pontive-spec 51 §11.4).
+ * Needs `pontive:me:read`, and `pontive:me:manage` to decide; Review opens a
+ * request in `pont-approval`, whose `pont-approval-reauthenticate` the app
+ * handles (deciding needs a recent sign-in).
+ */
+export interface ApprovalsProps extends AccountWidgetProps {
+  /** Preferred languages for the request screens. */
+  locales?: string;
+  /** Rows a page, 1 to 100 (default 10). */
+  pageSize?: number;
+}
+
+/**
+ * `pont-approval`: one approval request to approve or deny (pontkit-core
+ * docs/kit/approval.md; pontive-spec 51 §11.1). Inside an app use
+ * `source="account"`; the default, `frontend`, is the hosted `/approve` page.
+ */
+export interface ApprovalProps extends AccountWidgetProps {
+  /** Required: the request's id (`apr_...`). */
+  approvalRequest: string;
+  /** `account`: the signed-in user's `/v1/me` routes; `frontend` (default): the hosted page's frontend API. */
+  source?: ApprovalSource;
+  /** Where auth-api is, for `source="frontend"` (default: this origin, which the session cookie needs). */
+  baseUrl?: string;
+  locales?: string;
+  /** Its own branding entitlements. Inside a `Provider` it uses the provider's. */
+  branding?: BrandingEntitlements;
 }
 
 /**

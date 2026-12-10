@@ -37,6 +37,10 @@ export const WRAPPED = [
   { tag: "pont-organization-switcher", name: "OrganizationSwitcher", props: "OrganizationSwitcherProps" },
   { tag: "pont-account-settings", name: "AccountSettings", props: "AccountSettingsProps" },
   { tag: "pont-member-management", name: "MemberManagement", props: "MemberManagementProps" },
+  // Agent approvals (pontive-spec 51 §11.1, §11.4; pontkit-core 1.116.0+):
+  // the signed-in user's inbox, and one request to decide.
+  { tag: "pont-approvals", name: "Approvals", props: "ApprovalsProps" },
+  { tag: "pont-approval", name: "Approval", props: "ApprovalProps" },
   // The billing widgets (beta: they need the instance's `billing` capability;
   // billing-svc docs/m17-design.md, Part 3, P69).
   { tag: "pont-checkout", name: "Checkout", props: "CheckoutProps" },

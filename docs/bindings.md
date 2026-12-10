@@ -70,7 +70,12 @@ those detach their children, which React must keep owning.
 ### Widgets and their events
 
 `Signin`, `Signup`, `Invitation`, `Consent`, `AccountMenu`, `OrganizationSwitcher`,
-`AccountSettings`, `MemberManagement`, `Checkout`, `BillingPortal`, `PricingTable`. The two billing widgets are
+`AccountSettings`, `MemberManagement`, `Approvals`, `Approval`, `Checkout`, `BillingPortal`, `PricingTable`.
+`Approvals` is the signed-in user's inbox of agent approval requests and `Approval` one request to
+approve or deny (pontkit-core 1.116.0+, `docs/kit/approvals.md` and `docs/kit/approval.md`;
+pontive-spec 51 §11): they need `pontive:me:read`, and `pontive:me:manage` to decide; inside an
+app give `Approval` `source="account"`, and handle `onApprovalReauthenticate`, since deciding needs a
+recent sign-in. The two billing widgets are
 beta: they need the instance's `billing` capability, the `pontive:billing:read` and
 `pontive:billing:pay` scopes and refresh tokens (pontkit-core `docs/kit/checkout.md` and
 `docs/kit/billing-portal.md`). `PricingTable` is beta too and needs the capability, but no
@@ -110,6 +115,9 @@ event can be cancelled with `event.preventDefault()`.
 | | `pont-invitation-revoked` | `onInvitationRevoked` | |
 | checkout | `pont-checkout-completed` | `onCheckoutCompleted` | stay on the page or route yourself |
 | | `pont-checkout-canceled` | `onCheckoutCanceled` | handle Cancel yourself |
+| approvals | `pont-approval-open` | `onApprovalOpen` | show the request yourself |
+| approval | `pont-approval-reauthenticate` | `onApprovalReauthenticate` | |
+| | `pont-approval-decided` | `onApprovalDecided` | |
 | billing portal | `pont-billing-contract-changed` | `onBillingContractChanged` | |
 | | `pont-billing-contract-canceled` | `onBillingContractCanceled` | |
 | | `pont-billing-cancellation-withdrawn` | `onBillingCancellationWithdrawn` | |
@@ -122,6 +130,7 @@ event can be cancelled with `event.preventDefault()`.
 | | `pont-billing-add-on-changed` | `onBillingAddOnChanged` | |
 | | `pont-billing-budget-set` | `onBillingBudgetSet` | |
 | | `pont-billing-budget-removed` | `onBillingBudgetRemoved` | |
+| | `pont-billing-details-changed` | `onBillingDetailsChanged` | |
 | pricing table | `pont-pricing-table-select` | `onPricingTableSelect` | stop the plan's link and start checkout yourself |
 
 Note the switcher's prop is `onOrganizationSwitchFailed` (the event's name), called with the

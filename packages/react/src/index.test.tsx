@@ -3,6 +3,8 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vite
 import { render, screen, act, cleanup } from "@testing-library/react";
 import {
   AccountMenu,
+  Approval,
+  Approvals,
   Authenticated,
   BillingPortal,
   Checkout,
@@ -55,6 +57,8 @@ beforeAll(() => {
   customElements.define("pont-checkout", class extends FakeElement {});
   customElements.define("pont-billing-portal", class extends FakeElement {});
   customElements.define("pont-pricing-table", class extends FakeElement {});
+  customElements.define("pont-approvals", class extends FakeElement {});
+  customElements.define("pont-approval", class extends FakeElement {});
 });
 
 beforeEach(() => {
@@ -337,6 +341,47 @@ describe("the billing wrappers", () => {
     const notCancelled = fire(table, "pont-pricing-table-select", { packageKey: "pro", billingFrequency: "annual" }, true);
     expect(onPricingTableSelect).toHaveBeenCalledTimes(1);
     expect(notCancelled).toBe(false);
+  });
+
+  it("assign the approvals inbox's inputs as properties and hand on its open", async () => {
+    const onApprovalOpen = vi.fn((event: Event) => event.preventDefault());
+    render(<Approvals pageSize={25} locales="fr" onApprovalOpen={onApprovalOpen} />);
+    await flush();
+
+    const inbox = el("pont-approvals") as HTMLElement & Record<string, unknown>;
+    expect(inbox.pageSize).toBe(25);
+    expect(inbox.locales).toBe("fr");
+    expect(inbox.hasAttribute("pageSize")).toBe(false);
+
+    const notCancelled = fire(inbox, "pont-approval-open", { approvalRequest: "apr_1" }, true);
+    expect(onApprovalOpen).toHaveBeenCalledTimes(1);
+    expect(notCancelled).toBe(false);
+  });
+
+  it("assign an approval's request and source as properties and hand on its events", async () => {
+    const onApprovalDecided = vi.fn();
+    const onApprovalReauthenticate = vi.fn();
+    render(
+      <Approval
+        approvalRequest="apr_1"
+        source="account"
+        onApprovalDecided={onApprovalDecided}
+        onApprovalReauthenticate={onApprovalReauthenticate}
+      />,
+    );
+    await flush();
+
+    const approval = el("pont-approval") as HTMLElement & Record<string, unknown>;
+    expect(approval.approvalRequest).toBe("apr_1");
+    expect(approval.source).toBe("account");
+    expect(approval.hasAttribute("approvalRequest")).toBe(false);
+
+    fire(approval, "pont-approval-reauthenticate", { approvalRequest: "apr_1" });
+    expect(onApprovalReauthenticate).toHaveBeenCalledTimes(1);
+
+    fire(approval, "pont-approval-decided", { approvalRequest: "apr_1", event: "approve", request: null });
+    expect(onApprovalDecided).toHaveBeenCalledTimes(1);
+    expect((onApprovalDecided.mock.calls[0][0] as CustomEvent).detail.event).toBe("approve");
   });
 
   it("assign the portal's subject and hand on its events", async () => {
