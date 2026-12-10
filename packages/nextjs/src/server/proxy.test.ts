@@ -50,7 +50,7 @@ describe("which requests are carried", () => {
     }
   });
 
-  it("carries only the prefixes it is given: /v1/frontend for an app whose server holds the session (pontive-spec 52 §6.1)", async () => {
+  it("carries only the prefixes it is given", async () => {
     const { fetch, sent } = upstream();
     const proxy = createAuthProxy({ authHost: AUTH_HOST, fetch, paths: ["/v1/frontend"] });
 

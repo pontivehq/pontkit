@@ -86,8 +86,8 @@ export interface ProviderInputProps {
    * ends in a code for its callback; the provider keeps no auth state of its
    * own, so `<SignedIn>`, `<SignedOut>` and `<Authenticated>` see nobody
    * signed in: gate on the server (`auth()`, the middleware). `@pontive/nextjs`'s
-   * `providerProps()` sets both with `embeddedSignIn`. Needs pontkit-core and
-   * `@pontive/oidc-client` releases with server mode. Default: browser mode.
+   * `providerProps()` sets both for an app with a client secret. Default:
+   * browser mode.
    */
   mode?: "browser" | "server";
   /** Server mode: the app server's route that answers `{ request_uri }` (`{basePath}/authorization-request`). */

@@ -53,13 +53,13 @@ export interface PontiveAuth {
   /**
    * The `<Provider>` props the server knows: `appId` (no `NEXT_PUBLIC_` copy
    * of the client id), `domain`, and in keyless mode `claimUrl`, the claim
-   * route the development banner links to. With a client secret and
-   * `embeddedSignIn` (pontive-spec 52) also `mode: "server"` and
-   * `authorizationRequestUrl`, the `authorization-request` route under
-   * `basePath`, and `domain` is the auth proxy's path: run the auth proxy
-   * for `/v1/frontend` (`createAuthProxy({ authHost, paths: ["/v1/frontend"] })`).
-   * Call it in a server component and pass them to the client component that
-   * renders the provider.
+   * route the development banner links to. With a client secret also
+   * `mode: "server"` and `authorizationRequestUrl`, and `domain` is
+   * `basePath`: the widgets reach the frontend API through the SDK's own
+   * route, so `<Signin>` and `<Signup>` sign users in on your pages with the
+   * session kept on the server (pontive-spec 52). Call it in a server
+   * component and pass them to the client component that renders the
+   * provider.
    */
   providerProps(): Promise<ProviderProps>;
 }

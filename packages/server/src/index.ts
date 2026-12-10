@@ -20,6 +20,9 @@ export type { ServerAuthOptions } from "./auth";
 export { PONTIVE_ENV } from "./env";
 export { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";
 export { AUTHORIZATION_REQUEST_ROUTE } from "./server-auth";
+export { FRONTEND_API_PREFIX } from "./frontend-api";
+/** The auth proxy's header rules, which `@pontive/nextjs`'s `createAuthProxy` shares. */
+export { downstreamHeaders, upstreamHeaders } from "./proxy-headers";
 export type { ProviderProps, RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
 export {
   ORGANIZATION_ERROR_PARAM,

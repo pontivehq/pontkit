@@ -447,6 +447,8 @@ describe("embedded sign-in (pontive-spec 52)", () => {
       organization_id: "org_1",
       login_hint: "jane@acme.test",
       invite_token: "inv_1",
+      // Where this route forwards the frontend API: the flow's emailed links land there.
+      auth_base_url: `${ORIGIN}/api/auth`,
     });
     for (const key of ["state", "nonce", "code_challenge"]) expect(body.get(key)).toBeTruthy();
     // The verifier stays on the server, sealed in the transaction cookie.
@@ -454,7 +456,7 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     expect(res!.headers.getSetCookie().some((c) => c.startsWith("pontive_session_tx=") && c.includes("HttpOnly"))).toBe(true);
   });
 
-  it("pushes exactly what the hosted sign-in's authorization URL carries, plus invite_token", async () => {
+  it("pushes exactly what the hosted sign-in's authorization URL carries, plus invite_token and auth_base_url", async () => {
     const jar = new Jar();
     const start = await auth.handle(request("/api/auth/login?organization_id=org_1&login_hint=jane%40acme.test", jar));
     const sent = [...new URL(start!.headers.get("location")!).searchParams.keys()];
@@ -462,7 +464,7 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     await authorizationRequest("?organization_id=org_1&login_hint=jane%40acme.test&invite_token=inv_1", new Jar());
     const pushed = [...issuer.parCalls[0].body.keys()];
 
-    expect(pushed).toEqual([...sent, "invite_token"]);
+    expect(pushed).toEqual([...sent, "invite_token", "auth_base_url"]);
   });
 
   it("signs in through the callback, returning to return_to, and the session is the same as a hosted one", async () => {
@@ -599,6 +601,100 @@ describe("embedded sign-in (pontive-spec 52)", () => {
 
     expect(location.origin + location.pathname).toBe(`${ISSUER}/oauth2/logout`);
     expect(issuer.revokeCalls).toHaveLength(0);
+  });
+});
+
+describe("the frontend API through the SDK's route (pontive-spec 52 §6.1)", () => {
+  let upstream: { url: string; method: string; headers: Headers; body: string }[];
+
+  beforeEach(() => {
+    upstream = [];
+    auth = makeAuth({
+      fetch: async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (!url.startsWith(`${ISSUER}/v1/frontend`)) return issuer.fetch(input, init);
+
+        upstream.push({
+          url,
+          method: init?.method ?? "GET",
+          headers: new Headers(init?.headers),
+          body: init?.body ? await new Response(init.body as BodyInit).text() : "",
+        });
+        const headers = new Headers({ "content-type": "application/json" });
+        headers.append("set-cookie", "__Host-pontive_flow=f2; Path=/; Secure; HttpOnly; Expires=Wed, 21 Oct 2026 07:28:00 GMT");
+        headers.append("set-cookie", "__Host-pontive_flow_hint=1; Path=/; Secure");
+        return new Response(JSON.stringify({ ok: true }), { status: 201, headers });
+      },
+    });
+  });
+
+  it("forwards a request under {basePath}/v1/frontend to the issuer, the app's own cookies left behind", async () => {
+    const res = await auth.handle(
+      new Request(`${ORIGIN}/api/auth/v1/frontend/authflows/signin/start?locale=de`, {
+        method: "POST",
+        headers: {
+          cookie: "pontive_session=s0; pontive_session.1=s1; pontive_session_tx=t; __Host-pontive_flow=f1; other=1; other=2",
+          "content-type": "application/json",
+          origin: ORIGIN,
+          "x-forwarded-for": "203.0.113.9",
+        },
+        body: JSON.stringify({ app_id: CLIENT_ID }),
+      }),
+    );
+
+    expect(res!.status).toBe(201);
+    expect(await res!.json()).toEqual({ ok: true });
+    // Each cookie the auth server set comes back as it was set, Expires and all.
+    expect(res!.headers.getSetCookie()).toEqual([
+      "__Host-pontive_flow=f2; Path=/; Secure; HttpOnly; Expires=Wed, 21 Oct 2026 07:28:00 GMT",
+      "__Host-pontive_flow_hint=1; Path=/; Secure",
+    ]);
+
+    expect(upstream).toHaveLength(1);
+    const sent = upstream[0];
+    expect(sent.url).toBe(`${ISSUER}/v1/frontend/authflows/signin/start?locale=de`);
+    expect(sent.method).toBe("POST");
+    expect(sent.body).toBe(JSON.stringify({ app_id: CLIENT_ID }));
+    expect(sent.headers.get("cookie")).toBe("__Host-pontive_flow=f1; other=1; other=2");
+    expect(sent.headers.get("origin")).toBe(ORIGIN);
+    expect(sent.headers.get("x-forwarded-for")).toBe("203.0.113.9");
+    expect(sent.headers.get("host")).toBeNull();
+  });
+
+  it("sends no Cookie header when only the app's own cookies were sent", async () => {
+    await auth.handle(new Request(`${ORIGIN}/api/auth/v1/frontend/instance`, { headers: { cookie: "pontive_session=s0; pontive_session_tx=t" } }));
+
+    expect(upstream[0].url).toBe(`${ISSUER}/v1/frontend/instance`);
+    expect(upstream[0].headers.has("cookie")).toBe(false);
+  });
+
+  it("carries nothing outside the frontend API", async () => {
+    for (const path of [
+      "/api/auth/v1/frontendx",
+      "/api/auth/v1/me/sessions",
+      "/api/auth/oauth2/token",
+      "/api/auth/v1/frontend/../../oauth2/token",
+      "/api/auth/v1/frontend/%2e%2e/%2e%2e/oauth2/token",
+      "/v1/frontend/instance",
+    ]) {
+      expect(await auth.handle(new Request(`${ORIGIN}${path}`)), path).toBeNull();
+    }
+    expect(upstream).toHaveLength(0);
+  });
+
+  it("answers 502 when the issuer can't be reached", async () => {
+    auth = makeAuth({
+      fetch: async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.startsWith(`${ISSUER}/v1/frontend`)) throw new TypeError("fetch failed");
+        return issuer.fetch(input, init);
+      },
+    });
+
+    const res = await auth.handle(new Request(`${ORIGIN}/api/auth/v1/frontend/instance`));
+
+    expect(res!.status).toBe(502);
+    expect(warnings.some((w) => w.includes("could not reach the auth server"))).toBe(true);
   });
 });
 

@@ -119,14 +119,16 @@ function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Pr
     refresh: request => core.refresh(request),
     async providerProps(): Promise<ProviderProps> {
       const found = await record();
-      // Embedded sign-in (pontive-spec 52): the provider runs in server mode, its flows through
-      // the auth proxy and bound to the authorization requests this server pushes.
-      const embedded = cfg.mode === "server" && cfg.embeddedSignIn;
+      // A confidential app's widgets run in server mode (pontive-spec 52): the
+      // frontend API through this SDK's own route, each flow bound to an
+      // authorization request this server pushes, ending in a code for its
+      // callback. Nothing to configure: rendering <Signin> is embedded sign-in.
+      const server = cfg.mode === "server";
       return {
         appId: cfg.clientId,
-        domain: cfg.mode === "browser" || embedded ? cfg.authPath : cfg.issuer,
+        domain: server ? cfg.basePath : cfg.authPath,
         ...(found ? { claimUrl: claimPath } : {}),
-        ...(embedded ? { mode: "server" as const, authorizationRequestUrl: `${cfg.basePath}/${AUTHORIZATION_REQUEST_ROUTE}` } : {}),
+        ...(server ? { mode: "server" as const, authorizationRequestUrl: `${cfg.basePath}/${AUTHORIZATION_REQUEST_ROUTE}` } : {}),
       };
     },
   };

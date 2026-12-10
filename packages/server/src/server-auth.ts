@@ -1,6 +1,7 @@
 import type { JWTPayload } from "jose";
 
 import { createBrowserAuth } from "./browser-mode";
+import { forwardFrontendApi } from "./frontend-api";
 import { resolveConfig, type ResolvedConfig, type ServerAuthConfig } from "./config";
 import {
   clearChunked,
@@ -164,17 +165,18 @@ export interface ServerAuth {
   providerProps(): Promise<ProviderProps>;
 }
 
-/** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`, and for embedded sign-in `mode` and `authorizationRequestUrl`). */
+/** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`, and in confidential mode `mode` and `authorizationRequestUrl`). */
 export interface ProviderProps {
   appId: string;
   /**
-   * The issuer (confidential mode), or the auth proxy's path on this origin
-   * (browser mode, and confidential mode with `embeddedSignIn`).
+   * Where the widgets reach the frontend API on this origin: the auth proxy's
+   * path (browser mode), or this SDK's route, `basePath` (confidential mode),
+   * which forwards it.
    */
   domain: string;
   /** `{basePath}/claim`, only while this project's keyless instance is unclaimed. */
   claimUrl?: string;
-  /** `"server"`: confidential mode with `embeddedSignIn` (pontive-spec 52). Absent otherwise. */
+  /** `"server"`: confidential mode, where this server holds the session (pontive-spec 52). Absent in browser mode. */
   mode?: "server";
   /** `{basePath}/authorization-request`, with `mode`. */
   authorizationRequestUrl?: string;
@@ -492,6 +494,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
         organizationId: url.searchParams.get("organization_id") ?? undefined,
         loginHint: url.searchParams.get("login_hint") ?? undefined,
         inviteToken: url.searchParams.get("invite_token") ?? undefined,
+        authBaseUrl: `${publicOrigin(cfg, request)}${cfg.basePath}`,
       }));
     } catch (err) {
       if (err instanceof PushedAuthorizationUnsupportedError) {
@@ -706,7 +709,15 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
         return switchOrganization(request);
       }
 
-      return null;
+      // The widgets' frontend API, under this route rather than an auth proxy
+      // (pontive-spec 52 §6.1). The session and transaction cookies stay here.
+      return forwardFrontendApi(request, {
+        issuer: cfg.issuer,
+        basePath: cfg.basePath,
+        fetch: cfg.fetch,
+        ownCookie: (name) => name === txCookie || name === cfg.cookieName || name.startsWith(`${cfg.cookieName}.`),
+        logger: cfg.logger,
+      });
     },
 
     async getSession(cookieHeader) {

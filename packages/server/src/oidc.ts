@@ -208,7 +208,8 @@ async function oauthError(res: Response): Promise<{ code: string; description: s
 
 /**
  * Pushes an authorization request (RFC 9126; pontive-spec 52 §3): the same
- * parameters `authorizationUrl` sends, plus `invite_token`, posted to the
+ * parameters `authorizationUrl` sends, plus `invite_token` and
+ * `auth_base_url`, posted to the
  * issuer's `pushed_authorization_request_endpoint` with the client's
  * credentials. Answers the `request_uri` a flow can start with, single use and
  * short-lived (`expires_in`).
@@ -219,13 +220,16 @@ async function oauthError(res: Response): Promise<{ code: string; description: s
 export async function pushAuthorizationRequest(
   client: ClientCredentials,
   fetchImpl: Fetch,
-  input: AuthorizationRequestInput & { inviteToken?: string },
+  input: AuthorizationRequestInput & { inviteToken?: string; authBaseUrl?: string },
 ): Promise<{ request_uri: string; expires_in?: number }> {
   const disc = await discover(client.issuer, fetchImpl);
   if (!disc.pushed_authorization_request_endpoint) throw new PushedAuthorizationUnsupportedError(client.issuer);
 
   const body = authorizationParams(client, input);
   if (input.inviteToken) body.set("invite_token", input.inviteToken);
+  // Where this server forwards the frontend API: the flow's emailed links land
+  // there (pontive-spec 52 §4), with no proxy path registered on the app.
+  if (input.authBaseUrl) body.set("auth_base_url", input.authBaseUrl);
 
   const res = await fetchImpl(disc.pushed_authorization_request_endpoint, {
     method: "POST",
