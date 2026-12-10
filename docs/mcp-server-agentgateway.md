@@ -71,7 +71,7 @@ token carries that tool's scope.
 are third-party clients: they register themselves (CIMD or DCR) and reach an
 API only through the instance's third-party client profile. With
 `third_party: true` on the API, turn the admission on and add the API to the
-profile (dashboard: *Settings* → *Third-party clients*):
+profile (dashboard: *Apps* → *Third-party clients*):
 
 ```sh
 curl -sS -X PATCH https://api.us.pontive.com/v1/apps/settings \
