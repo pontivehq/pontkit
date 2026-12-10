@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.6.0](https://github.com/revotech-group/pontkit/compare/server-v3.5.0...server-v3.6.0) (2026-12-10)
+
+
+### Features
+
+* approval rules take callers, agent_ids and acting, regenerated from management-api aba2388 ([ac5f06b](https://github.com/revotech-group/pontkit/commit/ac5f06b9802feee922304e8c143c4fcf3db89819))
+
 ## [3.5.0](https://github.com/revotech-group/pontkit/compare/server-v3.4.1...server-v3.5.0) (2026-12-10)
 
 
