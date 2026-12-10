@@ -39,7 +39,7 @@ function instanceBody(overrides: Record<string, unknown> = {}) {
     app_id: "app_01test",
     client_secret: `csk_sandbox_${generateSessionSecret()}`,
     secret_key: `pontive_sk_sandbox_eu_${generateSessionSecret()}`,
-    secret_key_id: "key_01test",
+    secret_key_id: "apikey_01test",
     claim_token: `pontive_ct_${generateSessionSecret()}`,
     expires_at: new Date(Date.now() + 7 * DAY).toISOString(),
     limits_url: "https://www.pontive.com/docs/unclaimed-instances#limits",

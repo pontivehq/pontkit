@@ -52,7 +52,7 @@ function fakeApi(opts: { claimStatus?: number } = {}) {
     app_id: "app_01auth",
     client_secret: `csk_sandbox_${generateSessionSecret()}`,
     secret_key: `pontive_sk_sandbox_us_${generateSessionSecret()}`,
-    secret_key_id: "key_01auth",
+    secret_key_id: "apikey_01auth",
     claim_token: `pontive_ct_${generateSessionSecret()}`,
     expires_at: new Date(Date.now() + 7 * DAY).toISOString(),
   };

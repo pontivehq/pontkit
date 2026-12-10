@@ -108,7 +108,7 @@ describe("batches", () => {
   });
 
   it("honours both limits together", async () => {
-    const orgs: ImportOrganization[] = Array.from({ length: 5 }, (_, i) => ({ external_id: `o${i}`, name: "O", members: Array.from({ length: 3 }, (_, j) => ({ user_id: `usr_${i}_${j}`, roles: ["member"] })) }));
+    const orgs: ImportOrganization[] = Array.from({ length: 5 }, (_, i) => ({ external_id: `o${i}`, name: "O", members: Array.from({ length: 3 }, (_, j) => ({ user_id: `user_${i}_${j}`, roles: ["member"] })) }));
     const batches = await all(organizationBatches(from(orgs), { organizations: 2, members: 5 }));
     for (const b of batches) {
       expect(b.length).toBeLessThanOrEqual(2);

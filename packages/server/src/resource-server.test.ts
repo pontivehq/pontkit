@@ -1048,9 +1048,9 @@ describe("approvals (pontive-spec 51)", () => {
     });
 
     it("asks on the root, the token's instance claim its id, when the token names no organization", async () => {
-      const t = await token({ org_id: undefined, instance: "inst_1", permissions: [], approval_permissions: ["invoice_pay"] });
+      const t = await token({ org_id: undefined, instance: "ins_1", permissions: [], approval_permissions: ["invoice_pay"] });
       expect(await server({ approvals }).requirePermission("invoice_pay")(pay(t))).not.toBeInstanceOf(Response);
-      expect(net.evaluations[0]!.body.resource).toEqual({ type: "root", id: "inst_1" });
+      expect(net.evaluations[0]!.body.resource).toEqual({ type: "root", id: "ins_1" });
     });
 
     it("fails closed as approval_unavailable when the token names neither an organization nor an instance", async () => {

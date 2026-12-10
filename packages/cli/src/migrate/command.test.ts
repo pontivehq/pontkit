@@ -76,7 +76,7 @@ function fakeApi(
         records: users.map((u, index) => {
           const outcome = overrides.userOutcome?.(index) ?? "created";
           // The API answers user_id for an applied row and a matched one, never for a dry run's creation.
-          const userId = outcome !== "failed" && (!body!.dry_run || outcome !== "created") ? `usr_${u.legacy_subject}` : undefined;
+          const userId = outcome !== "failed" && (!body!.dry_run || outcome !== "created") ? `user_${u.legacy_subject}` : undefined;
           const record: Record<string, unknown> = { index, key: u.legacy_subject, outcome, user_id: userId };
           if (u.root_roles?.length && outcome !== "failed" && !overrides.oldServer) {
             const root = overrides.rootMember?.(index, body!.dry_run as boolean) ?? { outcome: "created" };

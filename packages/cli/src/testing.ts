@@ -78,7 +78,7 @@ export async function provisioned(call: Call, overrides: Record<string, unknown>
     tenancy_mode: "b2c",
     issuer: "https://acme-notes-k3x9q2pa-dev.auth.eu.pontive.dev",
     app_id: "app_01test",
-    secret_key_id: "key_01test",
+    secret_key_id: "apikey_01test",
     expires_at: "2026-12-09T10:00:00Z",
     encrypted_secrets: await sealTo(call.body.encryption_key, web ? { ...rest, client_secret } : rest),
     ...overrides,

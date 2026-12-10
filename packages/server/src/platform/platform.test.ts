@@ -52,7 +52,7 @@ describe("PontivePlatform", () => {
   it("creates an instance's secret key, and types a refusal", async () => {
     const f = fakeFetch((req) =>
       req.method === "POST"
-        ? json(201, { object: "secret_key", id: "key_1", value: "pontive_sk_sandbox_us_x" })
+        ? json(201, { object: "secret_key", id: "apikey_1", value: "pontive_sk_sandbox_us_x" })
         : json(403, { error: { type: "forbidden", code: "credential_refused", message: "done in the dashboard" } }),
     );
     const platform = new PontivePlatform({ workspaceKey: "pontive_wsk_abc", fetch: f.fn, env: {} });
