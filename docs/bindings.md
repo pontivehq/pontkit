@@ -142,6 +142,12 @@ the detail; the binding listens for the events instead and never sets those prop
 `@pontive/nextjs` re-exports `@pontive/react`. The components use hooks, so mount them from a client component (`"use client"`). They import and
 server-render safely: the tags go out empty and upgrade when the bundle loads.
 
+Its `Provider` also passes the App Router to the SDK (`config.navigate`, `@pontive/oidc-client`
+1.13.0), so "Sign up" on the sign-in page and "Sign in" on the sign-up page are a route change, not
+a page load, and so are Back and Forward between them. Nothing to set up; an app's own
+`config.navigate` wins, and outside the App Router the switch loads the page. A React app with a
+router of its own passes it the same way: `config={{ navigate: (path) => navigate(path) }}`.
+
 Give the `Provider` its `appId`, `domain` and `claimUrl` from the server, with
 `pontive.providerProps()` in a server component ([the environment variables](keyless.md#the-variables)): the
 client id then never needs a `NEXT_PUBLIC_` copy, and in keyless mode the development banner's

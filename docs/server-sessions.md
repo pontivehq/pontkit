@@ -147,6 +147,9 @@ What happens underneath:
 - `logout` ends such a session by revoking its refresh token at the issuer
   (`/oauth2/revoke`, with the client secret), and does not visit the end-session
   endpoint: no browser holds that session. A hosted sign-in logs out as before.
+- "Sign up" on the sign-in page and "Sign in" on the sign-up page go through
+  the App Router (the provider passes it to the SDK): a route change, in
+  which the other page's widget asks for its own `request_uri`.
 - The provider keeps no auth state in this mode: gate pages on the server.
 - List the app's origin in its allowed origins, as for any page that shows a
   sign-in widget.
