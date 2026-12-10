@@ -17,7 +17,7 @@ Every field falls back to its environment variable when you don't pass it:
 `PONTIVE_ISSUER`, `PONTIVE_CLIENT_ID`, `PONTIVE_CLIENT_SECRET`,
 `PONTIVE_SESSION_SECRET`. In development with no issuer at all, the SDK runs in
 **keyless mode**: it creates an unclaimed development instance for you on the
-first request. See [keyless.md](keyless.md).
+first request. See [environment variables and keyless mode](keyless.md).
 
 ## Browser-SDK apps
 
@@ -227,7 +227,7 @@ A switch the user cannot make (not a member) returns to `returnTo` with
 issuer for a confidential app, the auth proxy's path for a browser-SDK app) and, in keyless mode,
 `claimUrl`. Call it in a server component and pass the result to the client component that
 renders the provider, so the browser never needs a `NEXT_PUBLIC_` copy of the client id
-([keyless.md](keyless.md#the-variables)).
+([the environment variables](keyless.md#the-variables)).
 
 ## Other frameworks
 

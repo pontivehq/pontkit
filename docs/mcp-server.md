@@ -292,8 +292,8 @@ Outside the MCP SDK, answer an `ApprovalError` from `rs.authorizeToolCalls`
 with `approvalResponse(body, err)`.
 
 `rs.authorizeToolCall(principal, name, args)` is the gate itself; it throws
-`ApprovalRequiredError` (`requestId`, `approvalUrl`, `toResponse()` for §7.2's
-`403` with `Retry-After`). `rs.requireTool(name)` applies it to a one-tool
+`ApprovalRequiredError` (`requestId`, `approvalUrl`, `toResponse()` for the
+`403` approval answer with `Retry-After`). `rs.requireTool(name)` applies it to a one-tool
 Web route.
 
 **Permissions** work the same way for an HTTP API: a gated permission is in
@@ -352,7 +352,7 @@ await authz.listAccessible(principal, { resourceType: "doc", permission: "doc:re
 ```
 
 The credential must hold `sys:authz:check`. A token whose actor is neither an
-agent nor a service account is refused as `invalid_token`. A `sa_` actor is a
+agent nor a service account is refused as `invalid_token`. An `sa_` actor is a
 registered API's backend calling downstream for the user: only the user is
 evaluated, so it is not delegated.
 

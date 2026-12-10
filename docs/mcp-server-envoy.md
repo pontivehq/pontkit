@@ -185,7 +185,7 @@ static_resources:
 | `rules` | The metadata paths need no token; everything else needs a Pontive token. |
 | `forward: true` | Your server receives the token too, to verify it again (for example with `@pontive/server`'s middleware, [mcp-server.md](./mcp-server.md), with the same identifier) or to read the caller. Its audience is this API, so this is not token passthrough to another API. |
 | RBAC | Requires a scope. Envoy sees HTTP, not MCP: it cannot tell one tool from another (below). |
-| `local_reply_config` | Envoy's own `401` and `403` get the `WWW-Authenticate` headers @pontive/server's middleware sends: `resource_metadata` and `scope`, `error="invalid_token"` when a token was sent, and `insufficient_scope` on RBAC's `403`. `jwt_authn` answers a token for another audience with `403`; the first mapper makes it the `401 invalid_token` RFC 6750 asks for, so the client signs in again instead of giving up. Only Envoy's own replies are rewritten, never your server's. |
+| `local_reply_config` | Envoy's own `401` and `403` get the `WWW-Authenticate` headers `@pontive/server`'s middleware sends: `resource_metadata` and `scope`, `error="invalid_token"` when a token was sent, and `insufficient_scope` on RBAC's `403`. `jwt_authn` answers a token for another audience with `403`; the first mapper makes it the `401 invalid_token` RFC 6750 asks for, so the client signs in again instead of giving up. Only Envoy's own replies are rewritten, never your server's. |
 
 **Several auth domains.** A token's `iss` is the auth domain that served it.
 With a custom auth domain beside the default one, add a provider per domain
@@ -245,7 +245,7 @@ with your instance, opens the sign-in and consent page, and connects.
 
 Envoy authorizes the HTTP request, so the RBAC rule applies to every MCP
 method alike. For one scope per tool (`tool:<name>`, from Pontive's tool
-import), check the tool in your server: @pontive/server's middleware maps a tool call
+import), check the tool in your server: `@pontive/server`'s middleware maps a tool call
 to its scope ([mcp-server.md](./mcp-server.md)). agentgateway parses MCP and
 checks tool scopes at the gateway
 ([agentgateway guide](./mcp-server-agentgateway.md)).

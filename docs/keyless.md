@@ -102,7 +102,7 @@ requests through without a session until the dev server restarts with the variab
 A `sandbox` instance in Pontive's holding workspace, with Free's features and limits,
 deleted with its users 7 days after it was created unless someone claims it. Its redirect URIs
 and origins are loopback only; its branding and emails are Pontive's defaults. At most 3 a day
-per IP address. See https://www.pontive.com/docs/unclaimed-instances.
+per IP address. See [unclaimed instances](https://www.pontive.com/docs/unclaimed-instances).
 
 ### Claiming it
 

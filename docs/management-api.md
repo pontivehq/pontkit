@@ -47,8 +47,8 @@ new Pontive({
 });
 ```
 
-The platform API (`api.pontive.com`: workspaces, projects, instances) is not in
-this client.
+The platform API (`api.pontive.com`: workspaces, projects, instances) has its
+own client, `PontivePlatform`: see [the platform API](https://www.pontive.com/docs/sdk/platform-api).
 
 ## Namespaces and methods
 
@@ -75,8 +75,9 @@ Bodies, parameters and results are the API's own JSON, in `snake_case`, typed:
 import type { User, Organization } from "@pontive/server/management";
 ```
 
-Billing's operations take and return open objects (`Record<string, unknown>`):
-the API does not document their shapes yet.
+Billing is typed like the rest: `pontive.billing.invoices.get(id)` resolves to
+an `Invoice`, and `pontive.billing.customers.create` takes a
+`CreateCustomerRequest`.
 
 ## Lists
 

@@ -83,6 +83,10 @@ curl -sS -X PATCH https://api.us.pontive.com/v1/apps/settings \
 
 `profile.apis` replaces the list: include the APIs already in it.
 
+A client registered this way that nobody consents to within 24 hours is
+removed, and so is one with no consent and no live refresh token for 90 days.
+It registers again the next time a user connects it.
+
 ## 2. Find your issuer
 
 Your issuer is your instance's auth domain, e.g.
@@ -201,7 +205,7 @@ identifier.
 | A valid token | the request goes to your server |
 
 agentgateway's challenge has no `scope` or `error="invalid_token"`, unlike
-@pontive/server's middleware. MCP clients need only `resource_metadata`: they read
+`@pontive/server`'s middleware. MCP clients need only `resource_metadata`: they read
 the metadata, then sign the user in at Pontive.
 
 ## Test it
@@ -243,12 +247,12 @@ metadata, registers with your instance, opens the sign-in and consent page
 - **One issuer per route.** `mcpAuthentication` takes one `issuer`. A token's
   `iss` is the auth domain that served it, so with a custom auth domain beside
   the default one, set the domain your clients use: MCP clients use the one
-  the metadata names. @pontive/server's middleware and Envoy (`jwt_authn`, several
+  the metadata names. `@pontive/server`'s middleware and Envoy (`jwt_authn`, several
   providers) accept a list.
 - **`typ` is not checked.** agentgateway does not check that the token is an
   access token (`typ: at+jwt`). A Pontive ID token never carries an API's
   identifier as `aud`, so the audience check refuses it anyway. A server that
-  verifies with @pontive/server's middleware checks `typ` too.
+  verifies with `@pontive/server`'s middleware checks `typ` too.
 - **Scopes are consent, not permission.** A tool scope says the user let the
   client call the tool. Whether the user may do what the call asks is your
   server's check, on `roles` and `permissions` or Pontive's authorization

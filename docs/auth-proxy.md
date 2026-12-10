@@ -108,7 +108,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
 
   return {
-    server: { proxy: viteAuthProxy({ authHost: env.VITE_PONTIVE_AUTH_HOST }) },
+    server: { proxy: viteAuthProxy({ authHost: env.PONTIVE_AUTH_HOST }) },
   };
 });
 ```

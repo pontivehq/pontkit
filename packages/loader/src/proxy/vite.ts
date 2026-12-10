@@ -29,7 +29,7 @@ export interface ViteAuthProxyOptions {
  *
  * ```ts
  * // vite.config.ts
- * server: { proxy: viteAuthProxy({ authHost: env.VITE_SB_AUTH_DOMAIN }) }
+ * server: { proxy: viteAuthProxy({ authHost: env.PONTIVE_AUTH_HOST }) }
  * ```
  *
  * Vite already has a proxy; what it does not have is the knowledge of which

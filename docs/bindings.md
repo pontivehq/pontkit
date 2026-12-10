@@ -134,7 +134,7 @@ the detail; the binding listens for the events instead and never sets those prop
 server-render safely: the tags go out empty and upgrade when the bundle loads.
 
 Give the `Provider` its `appId`, `domain` and `claimUrl` from the server, with
-`pontive.providerProps()` in a server component ([keyless.md](keyless.md#the-variables)): the
+`pontive.providerProps()` in a server component ([the environment variables](keyless.md#the-variables)): the
 client id then never needs a `NEXT_PUBLIC_` copy, and in keyless mode the development banner's
 **Claim it** goes to the app's claim route.
 
