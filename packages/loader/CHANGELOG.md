@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.7.3](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v3.7.2...pontkit-loader-v3.7.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **loader:** read the release the platform names under the provider's domain, so a confidential app's widgets load it ([f3bcf66](https://github.com/revotech-group/pontkit/commit/f3bcf66ee8936bbe391ee206f8b87bccfff20b9e))
+
 ## [3.7.2](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v3.7.1...pontkit-loader-v3.7.2) (2026-12-10)
 
 

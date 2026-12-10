@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.7.3](https://github.com/revotech-group/pontkit/compare/react-v3.7.2...react-v3.7.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **loader:** read the release the platform names under the provider's domain, so a confidential app's widgets load it ([f3bcf66](https://github.com/revotech-group/pontkit/commit/f3bcf66ee8936bbe391ee206f8b87bccfff20b9e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.7.2 to ^3.7.3
+
 ## [3.7.2](https://github.com/revotech-group/pontkit/compare/react-v3.7.1...react-v3.7.2) (2026-12-10)
 
 
