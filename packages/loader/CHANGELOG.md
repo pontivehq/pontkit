@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.7.2](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v3.7.1...pontkit-loader-v3.7.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** pontkit-core 1.120.0, whose provider has the server mode confidential apps use ([b397e62](https://github.com/revotech-group/pontkit/commit/b397e629ca60c8a756318e46640043988c50acdf))
+
 ## [3.7.1](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v3.7.0...pontkit-loader-v3.7.1) (2026-12-10)
 
 
