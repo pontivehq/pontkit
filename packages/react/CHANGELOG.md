@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.11.0](https://github.com/revotech-group/pontkit/compare/react-v3.10.0...react-v3.11.0) (2026-12-14)
+
+
+### Features
+
+* **server:** a server-mode flow starts with one request: the SDK's route binds the start to an authorization request it pushes (pontive-spec 52 §14.2) ([5cb2530](https://github.com/revotech-group/pontkit/commit/5cb25306b29f9243b51200a8b496c5468f988d8c))
+
+
+### Bug Fixes
+
+* **deps:** @pontive/react takes @pontive/oidc-client 1.14.0, whose server-mode start carries its authorization request to the app's server ([3a26041](https://github.com/revotech-group/pontkit/commit/3a26041b8fa80cd5abd78460faf7410b45db6eb7))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.10.0 to ^3.11.0
+
 ## [3.10.0](https://github.com/revotech-group/pontkit/compare/react-v3.9.0...react-v3.10.0) (2026-12-14)
 
 
