@@ -190,8 +190,8 @@ async function principalFor(v: Vector): Promise<TokenPrincipal> {
 }
 
 describe("fromToken: 33's shared vectors", () => {
-  it("has the 13 vectors, every row of the table among them", () => {
-    expect(VECTORS).toHaveLength(13);
+  it("has the 14 vectors, every row of the table among them", () => {
+    expect(VECTORS).toHaveLength(14);
     expect(new Set(VECTORS.map((v) => v.row))).toEqual(new Set([1, 2, 3, 4, 5, 6, null]));
   });
 
