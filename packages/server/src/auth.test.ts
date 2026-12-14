@@ -19,6 +19,7 @@ const PONTIVE_VARS = [
   "PONTIVE_KEYLESS",
   "PONTIVE_REGION",
   "PONTIVE_API_URL",
+  "PONTIVE_PROXY_HOPS",
 ];
 
 let dir: string;
@@ -106,6 +107,33 @@ describe("the environment fallback (spec 47 §6.1)", () => {
       mode: "server",
       authorizationRequestUrl: "/auth/session/authorization-request",
     });
+  });
+
+  it("takes proxyHops from PONTIVE_PROXY_HOPS, and what the app passes wins (pontive-spec 52 §14.4)", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PONTIVE_ISSUER", ISSUER);
+    vi.stubEnv("PONTIVE_CLIENT_ID", "app_env");
+    vi.stubEnv("PONTIVE_CLIENT_SECRET", "csk_env");
+    vi.stubEnv("PONTIVE_SESSION_SECRET", "s".repeat(40));
+    vi.stubEnv("PONTIVE_PROXY_HOPS", "2");
+
+    const vouchedFor = async (config: Parameters<typeof createServerAuth>[0]) => {
+      let address: string | null = null;
+      const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+        address = new Headers(init?.headers).get("x-pontive-client-ip");
+        return Response.json({});
+      }) as typeof fetch;
+      await createServerAuth({ ...config, fetch: fetchImpl }, { projectDir: dir }).handle(
+        new Request("https://app.example/api/auth/v1/frontend/instance", { headers: { "x-forwarded-for": "203.0.113.7, 130.176.1.2" } }),
+      );
+      return address;
+    };
+
+    expect(await vouchedFor({})).toBe("203.0.113.7");
+    expect(await vouchedFor({ proxyHops: 1 })).toBe("130.176.1.2");
+
+    vi.stubEnv("PONTIVE_PROXY_HOPS", "two");
+    expect(() => createServerAuth({}, { projectDir: dir })).toThrow(/proxyHops must be a whole number.*PONTIVE_PROXY_HOPS/);
   });
 
   it("outside development a missing issuer is the usual error, never keyless mode", () => {

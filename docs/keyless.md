@@ -13,6 +13,7 @@ when a field is not passed. A value passed in code always wins.
 | `PONTIVE_SESSION_SECRET` | 32+ random characters, generated locally, never by Pontive | `sessionSecret` |
 | `PONTIVE_SECRET_KEY` | the instance's secret key, for management calls and the MCP server | your server code |
 | `PONTIVE_INSTANCE_ID` | the instance's id, not secret | support, `X-Pontive-Instance-ID` callers |
+| `PONTIVE_PROXY_HOPS` | how many proxies in front of the app's server append to `X-Forwarded-For` (default 1) | `proxyHops` |
 
 Keyless mode adds three switches: `PONTIVE_KEYLESS` (`0` turns it off), `PONTIVE_API_URL`
 (where the provisioning routes live, default `https://api.pontive.com`) and `PONTIVE_REGION`

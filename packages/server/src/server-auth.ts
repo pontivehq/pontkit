@@ -717,6 +717,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
         fetch: cfg.fetch,
         ownCookie: (name) => name === txCookie || name === cfg.cookieName || name.startsWith(`${cfg.cookieName}.`),
         logger: cfg.logger,
+        vouch: { clientId: cfg.clientId, clientSecret: cfg.clientSecret!, proxyHops: cfg.proxyHops },
       });
     },
 

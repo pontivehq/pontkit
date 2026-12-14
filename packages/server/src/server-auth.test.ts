@@ -607,25 +607,25 @@ describe("embedded sign-in (pontive-spec 52)", () => {
 describe("the frontend API through the SDK's route (pontive-spec 52 §6.1)", () => {
   let upstream: { url: string; method: string; headers: Headers; body: string }[];
 
+  const frontendFetch: typeof fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (!url.startsWith(`${ISSUER}/v1/frontend`)) return issuer.fetch(input, init);
+
+    upstream.push({
+      url,
+      method: init?.method ?? "GET",
+      headers: new Headers(init?.headers),
+      body: init?.body ? await new Response(init.body as BodyInit).text() : "",
+    });
+    const headers = new Headers({ "content-type": "application/json" });
+    headers.append("set-cookie", "__Host-pontive_flow=f2; Path=/; Secure; HttpOnly; Expires=Wed, 21 Oct 2026 07:28:00 GMT");
+    headers.append("set-cookie", "__Host-pontive_flow_hint=1; Path=/; Secure");
+    return new Response(JSON.stringify({ ok: true }), { status: 201, headers });
+  };
+
   beforeEach(() => {
     upstream = [];
-    auth = makeAuth({
-      fetch: async (input, init) => {
-        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-        if (!url.startsWith(`${ISSUER}/v1/frontend`)) return issuer.fetch(input, init);
-
-        upstream.push({
-          url,
-          method: init?.method ?? "GET",
-          headers: new Headers(init?.headers),
-          body: init?.body ? await new Response(init.body as BodyInit).text() : "",
-        });
-        const headers = new Headers({ "content-type": "application/json" });
-        headers.append("set-cookie", "__Host-pontive_flow=f2; Path=/; Secure; HttpOnly; Expires=Wed, 21 Oct 2026 07:28:00 GMT");
-        headers.append("set-cookie", "__Host-pontive_flow_hint=1; Path=/; Secure");
-        return new Response(JSON.stringify({ ok: true }), { status: 201, headers });
-      },
-    });
+    auth = makeAuth({ fetch: frontendFetch });
   });
 
   it("forwards a request under {basePath}/v1/frontend to the issuer, the app's own cookies left behind", async () => {
@@ -659,6 +659,75 @@ describe("the frontend API through the SDK's route (pontive-spec 52 §6.1)", () 
     expect(sent.headers.get("origin")).toBe(ORIGIN);
     expect(sent.headers.get("x-forwarded-for")).toBe("203.0.113.9");
     expect(sent.headers.get("host")).toBeNull();
+    // The app vouches for its user's address with its credentials (pontive-spec 52 §14.4).
+    expect(sent.headers.get("x-pontive-client-ip")).toBe("203.0.113.9");
+    expect(sent.headers.get("x-pontive-forwarder-authorization")).toBe(`Basic ${btoa(`${CLIENT_ID}:${SECRET}`)}`);
+  });
+
+  describe("the user's address, vouched for (pontive-spec 52 §14.4)", () => {
+    const forward = async (headers: Record<string, string>) => {
+      upstream = [];
+      await auth.handle(new Request(`${ORIGIN}/api/auth/v1/frontend/authflows/signin/start`, { method: "POST", headers, body: "{}" }));
+      expect(upstream).toHaveLength(1);
+
+      return upstream[0].headers;
+    };
+
+    it("is the X-Forwarded-For entry proxyHops places from the end, never one the client wrote", async () => {
+      // What the client sent, then what CloudFront and the load balancer appended.
+      const chain = "198.51.100.66, 203.0.113.7, 130.176.1.2";
+
+      expect((await forward({ "x-forwarded-for": chain })).get("x-pontive-client-ip")).toBe("130.176.1.2");
+
+      auth = makeAuth({ fetch: frontendFetch, proxyHops: 2 });
+      expect((await forward({ "x-forwarded-for": chain })).get("x-pontive-client-ip")).toBe("203.0.113.7");
+
+      // Fewer entries than proxies: the furthest any of them saw.
+      expect((await forward({ "x-forwarded-for": "203.0.113.7" })).get("x-pontive-client-ip")).toBe("203.0.113.7");
+    });
+
+    it("is X-Real-IP without a chain, and leaves the port a proxy wrote", async () => {
+      expect((await forward({ "x-real-ip": "203.0.113.8" })).get("x-pontive-client-ip")).toBe("203.0.113.8");
+      expect((await forward({ "x-forwarded-for": "203.0.113.9:51234" })).get("x-pontive-client-ip")).toBe("203.0.113.9");
+      expect((await forward({ "x-forwarded-for": "[2001:db8::1]:443" })).get("x-pontive-client-ip")).toBe("2001:db8::1");
+      expect((await forward({ "x-forwarded-for": "2001:db8::2" })).get("x-pontive-client-ip")).toBe("2001:db8::2");
+    });
+
+    it("replaces whatever the browser sent under the same names", async () => {
+      const sent = await forward({
+        "x-forwarded-for": "203.0.113.7",
+        "x-pontive-client-ip": "192.0.2.1",
+        "x-pontive-client-user-agent": "forged",
+        "x-pontive-forwarder-authorization": "Basic Zm9yZ2VkOnNlY3JldA==",
+      });
+
+      expect(sent.get("x-pontive-client-ip")).toBe("203.0.113.7");
+      expect(sent.get("x-pontive-client-user-agent")).toBeNull();
+      expect(sent.get("x-pontive-forwarder-authorization")).toBe(`Basic ${btoa(`${CLIENT_ID}:${SECRET}`)}`);
+    });
+
+    it("sends neither header, the credentials included, when there is no address to vouch for", async () => {
+      const cases: Record<string, string>[] = [{}, { "x-forwarded-for": "unknown" }, { "x-real-ip": "999.1.1.1" }, { "x-forwarded-for": "2001:db8::g" }, { "x-pontive-client-ip": "192.0.2.1" }];
+      for (const headers of cases) {
+        const sent = await forward(headers);
+
+        expect(sent.get("x-pontive-client-ip"), JSON.stringify(headers)).toBeNull();
+        expect(sent.get("x-pontive-forwarder-authorization"), JSON.stringify(headers)).toBeNull();
+      }
+    });
+
+    it("form-encodes the credentials, as the token calls do", async () => {
+      auth = makeAuth({ fetch: frontendFetch, clientSecret: "csk_a/b+c:d" });
+      const sent = await forward({ "x-forwarded-for": "203.0.113.7" });
+
+      expect(sent.get("x-pontive-forwarder-authorization")).toBe(`Basic ${btoa(`${CLIENT_ID}:csk_a%2Fb%2Bc%3Ad`)}`);
+    });
+
+    it("refuses a proxyHops that is not a whole number, 1 or more", () => {
+      for (const proxyHops of [0, -1, 1.5, Number.NaN]) {
+        expect(() => makeAuth({ proxyHops }), String(proxyHops)).toThrow(/proxyHops must be a whole number/);
+      }
+    });
   });
 
   it("sends no Cookie header when only the app's own cookies were sent", async () => {

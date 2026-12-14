@@ -13,6 +13,7 @@ import type { ServerAuthConfig } from "./config";
  * | `PONTIVE_SECRET_KEY`     | the instance's secret key (management calls; not read here) |
  * | `PONTIVE_INSTANCE_ID`    | the instance's id (not secret; not read here)      |
  * | `PONTIVE_MANAGEMENT_URL` | overrides the management API's base (`Pontive`)    |
+ * | `PONTIVE_PROXY_HOPS`     | proxies in front of the app's server (`proxyHops`) |
  *
  * And for keyless mode (§6.2): `PONTIVE_KEYLESS` (`0` turns it off),
  * `PONTIVE_API_URL` (where the provisioning routes live, default
@@ -30,6 +31,7 @@ export const PONTIVE_ENV = {
   apiUrl: "PONTIVE_API_URL",
   region: "PONTIVE_REGION",
   keyless: "PONTIVE_KEYLESS",
+  proxyHops: "PONTIVE_PROXY_HOPS",
 } as const;
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -45,6 +47,9 @@ export function processEnv(): Env {
 
 const nonEmpty = (value: string | undefined): string | undefined => (value && value.trim() ? value.trim() : undefined);
 
+/** A variable's number, or NaN for anything else, which the config then refuses with its name. */
+const numberFrom = (value: string | undefined): number | undefined => (value === undefined ? undefined : Number(value));
+
 /** The config with every field the app left out taken from the environment. */
 export function withEnvFallback(config: ServerAuthConfig, env: Env = processEnv()): ServerAuthConfig {
   return {
@@ -53,6 +58,7 @@ export function withEnvFallback(config: ServerAuthConfig, env: Env = processEnv(
     clientId: config.clientId || nonEmpty(env[PONTIVE_ENV.clientId]),
     clientSecret: config.clientSecret || nonEmpty(env[PONTIVE_ENV.clientSecret]),
     sessionSecret: config.sessionSecret || nonEmpty(env[PONTIVE_ENV.sessionSecret]),
+    proxyHops: config.proxyHops ?? numberFrom(nonEmpty(env[PONTIVE_ENV.proxyHops])),
   };
 }
 

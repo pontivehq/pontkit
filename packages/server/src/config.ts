@@ -105,6 +105,16 @@ export interface ServerAuthConfig {
   fetch?: typeof fetch;
   /** Where the SDK reports a failed refresh or sign-in. Defaults to `console`. */
   logger?: Pick<Console, "warn">;
+  /**
+   * How many proxies stand in front of this server, each appending to
+   * `X-Forwarded-For` the address it accepted the connection from: 1 on Vercel
+   * or behind one load balancer, 2 behind a CDN and a load balancer. With a
+   * `clientSecret`, the SDK reads the user's address there and vouches for it
+   * to the auth server, so its brute-force protection, audit log and sessions
+   * see the user and not this server (pontive-spec 52 §14.4). Default
+   * `PONTIVE_PROXY_HOPS`, else 1.
+   */
+  proxyHops?: number;
 }
 
 export interface ResolvedConfig {
@@ -130,6 +140,7 @@ export interface ResolvedConfig {
   refreshSkewSeconds: number;
   fetch: typeof fetch;
   logger: Pick<Console, "warn">;
+  proxyHops: number;
 }
 
 const SEVEN_DAYS = 7 * 24 * 60 * 60;
@@ -148,6 +159,11 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
 
   if (mode === "server" && config.sessionSecret!.length < 32) {
     throw new Error("@pontive/server: sessionSecret must be at least 32 characters");
+  }
+
+  const proxyHops = config.proxyHops ?? 1;
+  if (!Number.isInteger(proxyHops) || proxyHops < 1) {
+    throw new Error(`@pontive/server: proxyHops must be a whole number, 1 or more (pass it, or set PONTIVE_PROXY_HOPS)`);
   }
 
   if (config.baseUrl) {
@@ -180,5 +196,6 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     refreshSkewSeconds: config.refreshSkewSeconds ?? 60,
     fetch: config.fetch ?? ((...args) => fetch(...args)),
     logger: config.logger ?? console,
+    proxyHops,
   };
 }

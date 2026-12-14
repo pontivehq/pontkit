@@ -183,11 +183,15 @@ export async function authorizationUrl(
 function clientAuthHeaders(client: ClientCredentials): Record<string, string> {
   const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
   if (client.clientSecret) {
-    const credentials = `${encodeURIComponent(client.clientId)}:${encodeURIComponent(client.clientSecret)}`;
-    headers.authorization = `Basic ${btoa(credentials)}`;
+    headers.authorization = basicCredentials(client.clientId, client.clientSecret);
   }
 
   return headers;
+}
+
+/** An HTTP Basic value for a client: its id and secret, each form-encoded first (RFC 6749 §2.3.1). */
+export function basicCredentials(clientId: string, clientSecret: string): string {
+  return `Basic ${btoa(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`)}`;
 }
 
 /** The OAuth error body of a refusal (RFC 6749 §5.2), or `unknown_error` when it has none. */

@@ -153,6 +153,21 @@ What happens underneath:
 - The provider keeps no auth state in this mode: gate pages on the server.
 - List the app's origin in its allowed origins, as for any page that shows a
   sign-in widget.
+- **The user's address.** Every call the widget makes reaches the auth server
+  from your server, so on its own the auth server would see your server's
+  outbound address for every user. Its brute-force protection would then block
+  all your users at once, and its audit log and session list would show the
+  same address for everyone. So the route reads the user's address from
+  `X-Forwarded-For` and vouches for it with your client credentials
+  (`X-Pontive-Client-IP` and `X-Pontive-Forwarder-Authorization`, pontive-spec
+  52 §14.4). It takes the entry `proxyHops` places from the end of that header,
+  the way the auth server reads its own: an entry further left was written by
+  the client, which could name any address. Set `proxyHops` (or
+  `PONTIVE_PROXY_HOPS`) to the number of proxies in front of your server that
+  each append to the header: 1, the default, on Vercel or behind one load
+  balancer; 2 behind a CDN and a load balancer. Without `X-Forwarded-For` the
+  route uses `X-Real-IP`. Whatever the browser sends under these names is
+  dropped first, in either mode.
 
 ## App builder previews
 

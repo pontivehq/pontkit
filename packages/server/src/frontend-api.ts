@@ -1,4 +1,11 @@
-import { downstreamHeaders, upstreamHeaders } from "./proxy-headers";
+import { basicCredentials } from "./oidc";
+import {
+  CLIENT_IP_HEADER,
+  FORWARDER_AUTHORIZATION_HEADER,
+  clientAddress,
+  downstreamHeaders,
+  upstreamHeaders,
+} from "./proxy-headers";
 
 /**
  * The auth server's frontend API, which the sign-in and sign-up widgets call
@@ -15,6 +22,12 @@ export interface FrontendApiForward {
   /** The app's own cookies (its session and sign-in transaction): never sent upstream. */
   ownCookie: (name: string) => boolean;
   logger: { warn: (...args: unknown[]) => void };
+  /**
+   * The app's credentials, and how many proxies stand in front of this server:
+   * with them the forwarder names the user's address and vouches for it
+   * (pontive-spec 52 §14.4).
+   */
+  vouch: { clientId: string; clientSecret: string; proxyHops: number };
 }
 
 /**
@@ -51,9 +64,12 @@ function isUnder(path: string, prefix: string): boolean {
  *
  * Forwarded by the auth proxy's rules (`proxy-headers.ts`): the issuer's Host,
  * the client's address passed on, `Set-Cookie` passed back untouched, no
- * redirect followed. One difference: the app's own cookies, its sealed session
+ * redirect followed. Two differences. The app's own cookies, its sealed session
  * and its sign-in transaction, are not sent to the auth server, which has no
- * use for them.
+ * use for them. And the app vouches for its user's address with its
+ * credentials, so the auth server's brute-force protection, audit log and
+ * sessions see the user rather than this server, every user of which would
+ * otherwise share its one outbound address (pontive-spec 52 §14.4).
  */
 export async function forwardFrontendApi(request: Request, options: FrontendApiForward): Promise<Response | null> {
   const url = new URL(request.url);
@@ -67,6 +83,12 @@ export async function forwardFrontendApi(request: Request, options: FrontendApiF
   if (upstream.origin !== origin || !isUnder(upstream.pathname, FRONTEND_API_PREFIX)) return null;
 
   const headers = upstreamHeaders(request);
+
+  const address = clientAddress(request, options.vouch.proxyHops);
+  if (address) {
+    headers.set(CLIENT_IP_HEADER, address);
+    headers.set(FORWARDER_AUTHORIZATION_HEADER, basicCredentials(options.vouch.clientId, options.vouch.clientSecret));
+  }
   const cookie = withoutOwnCookies(request.headers.get("cookie"), options.ownCookie);
   if (cookie) {
     headers.set("cookie", cookie);

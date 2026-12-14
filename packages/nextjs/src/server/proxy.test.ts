@@ -169,6 +169,26 @@ describe("what reaches the auth server", () => {
     );
   });
 
+  // Only the SDK's server-mode forwarder may vouch for an address, with the app's
+  // credentials (pontive-spec 52 §14.4); a page must not name its own.
+  it("never carries the browser's own vouching headers", async () => {
+    const { fetch, sent } = upstream();
+
+    await proxyTo(fetch).forward(
+      new Request(`${APP}/__pontive/oauth2/token`, {
+        headers: {
+          "x-pontive-client-ip": "192.0.2.1",
+          "x-pontive-client-user-agent": "forged",
+          "x-pontive-forwarder-authorization": "Basic YXBwXzE6cw==",
+        },
+      }),
+    );
+
+    expect(headersOf(sent[0].init).get("x-pontive-client-ip")).toBeNull();
+    expect(headersOf(sent[0].init).get("x-pontive-client-user-agent")).toBeNull();
+    expect(headersOf(sent[0].init).get("x-pontive-forwarder-authorization")).toBeNull();
+  });
+
   it("drops headers that describe the hop rather than the message", async () => {
     const { fetch, sent } = upstream();
 
