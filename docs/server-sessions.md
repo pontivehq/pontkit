@@ -128,16 +128,18 @@ is all it takes. The browser still never holds a token (pontive-spec 52).
 
 What happens underneath:
 
-- `providerProps()` gives the provider `mode: "server"`, `domain` the SDK's own
-  route (`basePath`, `/api/auth`) and `authorizationRequestUrl`,
-  `{basePath}/authorization-request`. The widget reaches the auth server's
+- `providerProps()` gives the provider `mode: "server"` and `domain` the SDK's
+  own route (`basePath`, `/api/auth`). The widget reaches the auth server's
   frontend API through that route, so there is no auth proxy to run: the route
   you mounted for sign-in carries it, and keeps your session cookie to itself.
-- Before each flow the widget asks the `authorization-request` route for a
-  `request_uri`. The route answers only a page on this origin, builds the
-  sign-in's transaction as `login` does and pushes the request (`/oauth2/par`)
-  with your client secret. The issuer must offer pushed authorization requests;
-  without them the route answers `501` (`par_unsupported`). Not on an app
+- A flow starts with one request. Its start (`/v1/frontend/authflows/{intent}/start`)
+  carries what the sign-in should be (the page to return to, and the page's
+  `organization_id`, `login_hint` and `invite_token`); the route answers it
+  only for a page on this origin, builds the sign-in's transaction as `login`
+  does, pushes the authorization request (`/oauth2/par`) with your client
+  secret, and sends the start on bound to it. A request refused as spent is
+  pushed again once. The issuer must offer pushed authorization requests;
+  without them the start answers `501` (`par_unsupported`). Not on an app
   builder's preview, which signs in through `/api/auth/login`.
 - The completed flow sends the page to `callback` with a one-time code, which
   is redeemed as after the hosted page, and on to the page's `redirect_url` (on
@@ -279,8 +281,8 @@ A switch the user cannot make (not a member) returns to `returnTo` with
 
 `pontive.providerProps()` gives the `<Provider>` what the server knows: `appId`, `domain` (the
 SDK's own route for a confidential app, the auth proxy's path for a browser-SDK app) and, in
-keyless mode, `claimUrl`. A confidential app also gets `mode: "server"` and
-`authorizationRequestUrl` ([signing in on the app's own pages](#signing-in-on-the-apps-own-pages)). Call it in a server component and pass the result to the client component that
+keyless mode, `claimUrl`. A confidential app also gets `mode: "server"`
+([signing in on the app's own pages](#signing-in-on-the-apps-own-pages)). Call it in a server component and pass the result to the client component that
 renders the provider, so the browser never needs a `NEXT_PUBLIC_` copy of the client id
 ([the environment variables](keyless.md#the-variables)).
 

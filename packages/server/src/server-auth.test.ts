@@ -38,9 +38,33 @@ class FakeIssuer {
   /** The PAR endpoint's answer: 201 with a request_uri, or this refusal. */
   parRefusal: { status: number; error: string; error_description: string } | undefined;
   revokeCalls: { body: URLSearchParams; authorization: string | null }[] = [];
+  /** The frontend API's flow starts, as the SDK sent them on. */
+  startCalls: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
+  /** How many starts in a row to refuse as identity-svc does a spent request_uri. */
+  refuseRequestUris = 0;
+  /** A start's refusal for any other reason. */
+  startRefusal: { status: number; code: string; message: string } | undefined;
 
   fetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+    if (url.startsWith(`${ISSUER}/v1/frontend/authflows/`) && url.endsWith("/start")) {
+      this.startCalls.push({ url, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
+      if (this.refuseRequestUris > 0) {
+        this.refuseRequestUris--;
+        return Response.json(
+          { error: { code: "invalid_request", message: "invalid_request_uri: the request_uri was spent" } },
+          { status: 400 },
+        );
+      }
+      if (this.startRefusal) {
+        const { status, code, message } = this.startRefusal;
+        return Response.json({ error: { code, message } }, { status });
+      }
+      const headers = new Headers({ "content-type": "application/json" });
+      headers.append("set-cookie", "__Host-pontive_authflow_session_signin=f1; Path=/; Secure; HttpOnly; Expires=Wed, 21 Oct 2026 07:28:00 GMT");
+      return new Response(JSON.stringify({ state: "signin-view" }), { status: 201, headers });
+    }
 
     if (url === `${ISSUER}/.well-known/openid-configuration`) {
       return Response.json({
@@ -410,15 +434,28 @@ describe("logout", () => {
 
 describe("embedded sign-in (pontive-spec 52)", () => {
   const BASIC = `Basic ${btoa(`${CLIENT_ID}:${SECRET}`)}`;
+  const TX = "pontive_session_tx=";
 
-  /** The page's same-origin fetch of the authorization-request route. */
-  function authorizationRequest(query: string, jar: Jar, headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) {
-    return auth.handle(new Request(`${ORIGIN}/api/auth/authorization-request${query}`, { headers: { cookie: jar.header(), ...headers } }));
+  /** The page's same-origin start of a flow, through the SDK's route: one request (pontive-spec 52 §14.2). */
+  function start(
+    asked: Record<string, unknown> | undefined,
+    jar: Jar,
+    headers: Record<string, string> = { "sec-fetch-site": "same-origin" },
+    body?: string,
+  ) {
+    const sent = body ?? JSON.stringify({ app_id: CLIENT_ID, flow_id: "f1", ...(asked ? { authorization_request: asked } : {}) });
+    return auth.handle(
+      new Request(`${ORIGIN}/api/auth/v1/frontend/authflows/signin/start`, {
+        method: "POST",
+        headers: { cookie: jar.header(), "content-type": "application/json", ...headers },
+        body: sent,
+      }),
+    );
   }
 
   /** The flow completes at the issuer, which redirects the page to the callback with the code. */
-  async function signInEmbedded(jar: Jar, query = "?return_to=%2Fprojects"): Promise<Response> {
-    const res = await authorizationRequest(query, jar);
+  async function signInEmbedded(jar: Jar, asked: Record<string, unknown> = { return_to: "/projects" }): Promise<Response> {
+    const res = await start(asked, jar);
     jar.applyResponse(res!);
     const pushed = issuer.parCalls.at(-1)!.body;
     issuer.nonce = pushed.get("nonce")!;
@@ -428,13 +465,15 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     return cb!;
   }
 
-  it("pushes the authorization request with the secret and answers its request_uri, uncached", async () => {
+  it("pushes the authorization request with the secret and starts the flow bound to it", async () => {
     const jar = new Jar();
-    const res = await authorizationRequest("?return_to=%2Fprojects&organization_id=org_1&login_hint=jane%40acme.test&invite_token=inv_1", jar);
+    jar.apply(["pontive_session=s0", "__Host-pontive_authflow_session_signin=f0"]);
+    const asked = { return_to: "/projects", organization_id: "org_1", login_hint: "jane@acme.test", invite_token: "inv_1" };
+    const res = await start(asked, jar);
 
-    expect(res!.status).toBe(200);
-    expect(res!.headers.get("cache-control")).toBe("no-store");
-    expect(await res!.json()).toEqual({ request_uri: "urn:ietf:params:oauth:request_uri:r1" });
+    // The auth server's answer, as it gave it.
+    expect(res!.status).toBe(201);
+    expect(await res!.json()).toEqual({ state: "signin-view" });
 
     const { body, authorization } = issuer.parCalls[0];
     expect(authorization).toBe(BASIC);
@@ -453,18 +492,40 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     for (const key of ["state", "nonce", "code_challenge"]) expect(body.get(key)).toBeTruthy();
     // The verifier stays on the server, sealed in the transaction cookie.
     expect(body.has("code_verifier")).toBe(false);
-    expect(res!.headers.getSetCookie().some((c) => c.startsWith("pontive_session_tx=") && c.includes("HttpOnly"))).toBe(true);
+
+    // The start, sent on bound to the request: the page's values out, request_uri in.
+    expect(issuer.startCalls).toHaveLength(1);
+    const sent = issuer.startCalls[0];
+    expect(sent.url).toBe(`${ISSUER}/v1/frontend/authflows/signin/start`);
+    expect(sent.body).toEqual({ app_id: CLIENT_ID, flow_id: "f1", request_uri: "urn:ietf:params:oauth:request_uri:r1" });
+    // By the forwarder's rules: the flow cookie goes, the app's own session does not.
+    expect(sent.headers.get("cookie")).toBe("__Host-pontive_authflow_session_signin=f0");
+
+    // The flow cookie the auth server set, untouched, and the sign-in's transaction.
+    const cookies = res!.headers.getSetCookie();
+    expect(cookies).toHaveLength(2);
+    expect(cookies[0]).toBe("__Host-pontive_authflow_session_signin=f1; Path=/; Secure; HttpOnly; Expires=Wed, 21 Oct 2026 07:28:00 GMT");
+    expect(cookies[1].startsWith(TX) && cookies[1].includes("HttpOnly")).toBe(true);
   });
 
   it("pushes exactly what the hosted sign-in's authorization URL carries, plus invite_token and auth_base_url", async () => {
     const jar = new Jar();
-    const start = await auth.handle(request("/api/auth/login?organization_id=org_1&login_hint=jane%40acme.test", jar));
-    const sent = [...new URL(start!.headers.get("location")!).searchParams.keys()];
+    const hosted = await auth.handle(request("/api/auth/login?organization_id=org_1&login_hint=jane%40acme.test", jar));
+    const sent = [...new URL(hosted!.headers.get("location")!).searchParams.keys()];
 
-    await authorizationRequest("?organization_id=org_1&login_hint=jane%40acme.test&invite_token=inv_1", new Jar());
+    await start({ organization_id: "org_1", login_hint: "jane@acme.test", invite_token: "inv_1" }, new Jar());
     const pushed = [...issuer.parCalls[0].body.keys()];
 
     expect(pushed).toEqual([...sent, "invite_token", "auth_base_url"]);
+  });
+
+  it("takes only the four strings from authorization_request, and nothing that would widen the request", async () => {
+    await start({ organization_id: "org_1", return_to: 5, scope: "openid admin", redirect_uri: "https://evil.example/cb" }, new Jar());
+
+    const pushed = issuer.parCalls[0].body;
+    expect(pushed.get("organization_id")).toBe("org_1");
+    expect(pushed.get("scope")).toBe("openid email profile offline_access");
+    expect(pushed.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback`);
   });
 
   it("signs in through the callback, returning to return_to, and the session is the same as a hosted one", async () => {
@@ -485,16 +546,66 @@ describe("embedded sign-in (pontive-spec 52)", () => {
   });
 
   it("falls back to afterSignInPath, and never returns to another origin", async () => {
-    expect((await signInEmbedded(new Jar(), "")).headers.get("location")).toBe(`${ORIGIN}/`);
-    expect((await signInEmbedded(new Jar(), "?return_to=%2F%2Fevil.example%2Fsteal")).headers.get("location")).toBe(`${ORIGIN}/`);
+    expect((await signInEmbedded(new Jar(), {})).headers.get("location")).toBe(`${ORIGIN}/`);
+    expect((await signInEmbedded(new Jar(), { return_to: "//evil.example/steal" })).headers.get("location")).toBe(`${ORIGIN}/`);
+  });
+
+  it("pushes once more when the start refuses its request_uri, and the flow is bound to the second", async () => {
+    issuer.refuseRequestUris = 1;
+    const jar = new Jar();
+    const res = await start({ return_to: "/projects" }, jar);
+
+    expect(res!.status).toBe(201);
+    expect(issuer.parCalls).toHaveLength(2);
+    expect(issuer.startCalls.map((c) => c.body.request_uri)).toEqual([
+      "urn:ietf:params:oauth:request_uri:r1",
+      "urn:ietf:params:oauth:request_uri:r2",
+    ]);
+
+    // The transaction is the second request's: its callback signs in.
+    jar.applyResponse(res!);
+    const pushed = issuer.parCalls[1].body;
+    issuer.nonce = pushed.get("nonce")!;
+    const cb = await auth.handle(request(`/api/auth/callback?code=c1&state=${pushed.get("state")}&iss=${encodeURIComponent(ISSUER)}`, jar));
+    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/projects`);
+  });
+
+  it("passes a second refusal on, with no transaction", async () => {
+    issuer.refuseRequestUris = 2;
+    const res = await start({}, new Jar());
+
+    expect(res!.status).toBe(400);
+    expect(await res!.json()).toEqual({ error: { code: "invalid_request", message: "invalid_request_uri: the request_uri was spent" } });
+    expect(issuer.parCalls).toHaveLength(2);
+    expect(issuer.startCalls).toHaveLength(2);
+    expect(res!.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("passes any other refusal on as it came, pushing no more and setting no transaction", async () => {
+    issuer.startRefusal = { status: 403, code: "origin_not_allowed", message: "the origin is not allowed" };
+    const res = await start({}, new Jar());
+
+    expect(res!.status).toBe(403);
+    expect(await res!.json()).toEqual({ error: { code: "origin_not_allowed", message: "the origin is not allowed" } });
+    expect(issuer.parCalls).toHaveLength(1);
+    expect(res!.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("refuses a start that is not a JSON object, pushing nothing", async () => {
+    for (const body of ["not json", "[1]", "null"]) {
+      const res = await start(undefined, new Jar(), { "sec-fetch-site": "same-origin" }, body);
+      expect(res!.status, body).toBe(400);
+    }
+    expect(issuer.parCalls).toHaveLength(0);
+    expect(issuer.startCalls).toHaveLength(0);
   });
 
   it("accepts a matching Origin when the browser sends no Sec-Fetch-Site", async () => {
-    const res = await authorizationRequest("", new Jar(), { origin: ORIGIN });
-    expect(res!.status).toBe(200);
+    const res = await start({}, new Jar(), { origin: ORIGIN });
+    expect(res!.status).toBe(201);
   });
 
-  it("refuses a request from another site, or one that says nothing, pushing nothing", async () => {
+  it("refuses a request from another site, or one that says nothing, pushing and starting nothing", async () => {
     const refused: Record<string, string>[] = [
       { "sec-fetch-site": "cross-site" },
       { "sec-fetch-site": "same-site" },
@@ -503,36 +614,43 @@ describe("embedded sign-in (pontive-spec 52)", () => {
       {},
     ];
     for (const headers of refused) {
-      const res = await authorizationRequest("", new Jar(), headers);
+      const res = await start({}, new Jar(), headers);
       expect(res!.status).toBe(403);
       expect(res!.headers.getSetCookie()).toEqual([]);
     }
     expect(issuer.parCalls).toHaveLength(0);
+    expect(issuer.startCalls).toHaveLength(0);
   });
 
   it("answers 501 with a clear error when the issuer offers no pushed authorization requests", async () => {
     issuer.par = false;
-    const res = await authorizationRequest("", new Jar());
+    const res = await start({}, new Jar());
 
     expect(res!.status).toBe(501);
     expect(await res!.json()).toMatchObject({ error: "par_unsupported" });
     expect(res!.headers.getSetCookie()).toEqual([]);
+    expect(issuer.startCalls).toHaveLength(0);
   });
 
-  it("passes the issuer's refusal on as a 502, setting no transaction", async () => {
+  it("passes the issuer's refusal of the push on as a 502, starting nothing", async () => {
     issuer.parRefusal = { status: 400, error: "invalid_request", error_description: "redirect_uri is not registered" };
-    const res = await authorizationRequest("", new Jar());
+    const res = await start({}, new Jar());
 
     expect(res!.status).toBe(502);
     expect(await res!.json()).toEqual({ error: "invalid_request", error_description: "redirect_uri is not registered" });
     expect(res!.headers.getSetCookie()).toEqual([]);
+    expect(issuer.startCalls).toHaveLength(0);
     expect(warnings.some((w) => w.includes("invalid_request"))).toBe(true);
   });
 
   it("is not offered on a builder preview, which signs in through the hosted preview callback", async () => {
     auth = makeAuth({ baseUrl: "https://abc.lovableproject.com" });
     const res = await auth.handle(
-      new Request("https://abc.lovableproject.com/api/auth/authorization-request", { headers: { "sec-fetch-site": "same-origin" } }),
+      new Request("https://abc.lovableproject.com/api/auth/v1/frontend/authflows/signin/start", {
+        method: "POST",
+        headers: { "sec-fetch-site": "same-origin", "content-type": "application/json" },
+        body: "{}",
+      }),
     );
 
     expect(res!.status).toBe(501);
@@ -540,11 +658,12 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     expect(issuer.parCalls).toHaveLength(0);
   });
 
-  it("answers GET only", async () => {
+  it("has no authorization-request route any more", async () => {
     const res = await auth.handle(
-      new Request(`${ORIGIN}/api/auth/authorization-request`, { method: "POST", headers: { "sec-fetch-site": "same-origin" } }),
+      new Request(`${ORIGIN}/api/auth/authorization-request`, { headers: { "sec-fetch-site": "same-origin" } }),
     );
     expect(res).toBeNull();
+    expect(issuer.parCalls).toHaveLength(0);
   });
 
   it("logs out by revoking the refresh token with the secret, without the end-session endpoint", async () => {
@@ -630,7 +749,7 @@ describe("the frontend API through the SDK's route (pontive-spec 52 §6.1)", () 
 
   it("forwards a request under {basePath}/v1/frontend to the issuer, the app's own cookies left behind", async () => {
     const res = await auth.handle(
-      new Request(`${ORIGIN}/api/auth/v1/frontend/authflows/signin/start?locale=de`, {
+      new Request(`${ORIGIN}/api/auth/v1/frontend/authflows/signin/events?locale=de`, {
         method: "POST",
         headers: {
           cookie: "pontive_session=s0; pontive_session.1=s1; pontive_session_tx=t; __Host-pontive_flow=f1; other=1; other=2",
@@ -652,7 +771,9 @@ describe("the frontend API through the SDK's route (pontive-spec 52 §6.1)", () 
 
     expect(upstream).toHaveLength(1);
     const sent = upstream[0];
-    expect(sent.url).toBe(`${ISSUER}/v1/frontend/authflows/signin/start?locale=de`);
+    expect(sent.url).toBe(`${ISSUER}/v1/frontend/authflows/signin/events?locale=de`);
+    // Only a start is bound to an authorization request: this pushes nothing.
+    expect(issuer.parCalls).toHaveLength(0);
     expect(sent.method).toBe("POST");
     expect(sent.body).toBe(JSON.stringify({ app_id: CLIENT_ID }));
     expect(sent.headers.get("cookie")).toBe("__Host-pontive_flow=f1; other=1; other=2");
@@ -667,7 +788,7 @@ describe("the frontend API through the SDK's route (pontive-spec 52 §6.1)", () 
   describe("the user's address, vouched for (pontive-spec 52 §14.4)", () => {
     const forward = async (headers: Record<string, string>) => {
       upstream = [];
-      await auth.handle(new Request(`${ORIGIN}/api/auth/v1/frontend/authflows/signin/start`, { method: "POST", headers, body: "{}" }));
+      await auth.handle(new Request(`${ORIGIN}/api/auth/v1/frontend/authflows/signin/events`, { method: "POST", headers, body: "{}" }));
       expect(upstream).toHaveLength(1);
 
       return upstream[0].headers;

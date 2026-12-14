@@ -82,7 +82,6 @@ describe("the environment fallback (spec 47 §6.1)", () => {
       appId: "app_env",
       domain: "/api/auth",
       mode: "server",
-      authorizationRequestUrl: "/api/auth/authorization-request",
     });
     expect((await createServerAuth({ clientId: "app_passed" }, { projectDir: dir }).providerProps()).appId).toBe("app_passed");
   });
@@ -105,7 +104,6 @@ describe("the environment fallback (spec 47 §6.1)", () => {
       appId: "app_env",
       domain: "/auth/session",
       mode: "server",
-      authorizationRequestUrl: "/auth/session/authorization-request",
     });
   });
 
@@ -166,7 +164,6 @@ describe("keyless mode (spec 47 §6.2)", () => {
       domain: "/api/auth",
       claimUrl: "/api/auth/claim",
       mode: "server",
-      authorizationRequestUrl: "/api/auth/authorization-request",
     });
     expect(calls).toHaveLength(1);
     const body = calls[0]!.body as { app: unknown; client: { name: string; version: string } };

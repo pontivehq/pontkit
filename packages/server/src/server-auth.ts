@@ -2,6 +2,7 @@ import type { JWTPayload } from "jose";
 
 import { createBrowserAuth } from "./browser-mode";
 import { forwardFrontendApi } from "./frontend-api";
+import { downstreamHeaders } from "./proxy-headers";
 import { resolveConfig, type ResolvedConfig, type ServerAuthConfig } from "./config";
 import {
   clearChunked,
@@ -85,7 +86,7 @@ export interface Session {
 interface StoredSession extends Omit<Session, "organization" | "claims"> {
   refreshToken?: string;
   /**
-   * Signed in embedded, through `authorization-request` (pontive-spec 52): the
+   * Signed in embedded, by a flow on the app's own page (pontive-spec 52): the
    * session at the issuer is held by this app alone, so logout ends it by
    * revoking the refresh token rather than at the end-session endpoint.
    */
@@ -109,7 +110,7 @@ interface SignInTransaction {
   redirectUri?: string;
   /** The redirect_uri was the hosted preview callback. */
   previewCallback?: boolean;
-  /** Started by the `authorization-request` route, for a flow on the app's own page (pontive-spec 52 §6.1). */
+  /** Started by a flow's start on the app's own page (pontive-spec 52 §14.2). */
   embedded?: boolean;
 }
 
@@ -138,8 +139,9 @@ export interface RefreshOutcome {
 export interface ServerAuth {
   /**
    * Handles the SDK's routes under `basePath`: `/login`, `/callback`,
-   * `/logout`, `/switch-organization`, and with a client secret
-   * `/authorization-request` (pontive-spec 52). Null for any other path.
+   * `/logout`, `/switch-organization`, and with a client secret the widgets'
+   * frontend API, `/v1/frontend/…`, a flow's start bound to an authorization
+   * request it pushes (pontive-spec 52). Null for any other path.
    */
   handle(request: Request): Promise<Response | null>;
   /**
@@ -165,7 +167,7 @@ export interface ServerAuth {
   providerProps(): Promise<ProviderProps>;
 }
 
-/** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`, and in confidential mode `mode` and `authorizationRequestUrl`). */
+/** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`, and in confidential mode `mode`). */
 export interface ProviderProps {
   appId: string;
   /**
@@ -178,12 +180,60 @@ export interface ProviderProps {
   claimUrl?: string;
   /** `"server"`: confidential mode, where this server holds the session (pontive-spec 52). Absent in browser mode. */
   mode?: "server";
-  /** `{basePath}/authorization-request`, with `mode`. */
-  authorizationRequestUrl?: string;
 }
 
-/** The route, under `basePath`, that pushes an authorization request for an embedded flow (pontive-spec 52 §6.1). */
-export const AUTHORIZATION_REQUEST_ROUTE = "authorization-request";
+/**
+ * A flow's start, under `basePath`: the one frontend API call the SDK answers
+ * itself rather than only forwarding, binding the flow to an authorization
+ * request it pushes (pontive-spec 52 §14.2).
+ */
+const FLOW_START = /^v1\/frontend\/authflows\/[^/]+\/start$/;
+
+/** What a start asks the SDK to put on the authorization request it pushes: strings only, anything else ignored. */
+interface AskedAuthorizationRequest {
+  return_to?: string;
+  organization_id?: string;
+  login_hint?: string;
+  invite_token?: string;
+}
+
+function askedAuthorizationRequest(value: unknown): AskedAuthorizationRequest {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+
+  const asked: AskedAuthorizationRequest = {};
+  for (const key of ["return_to", "organization_id", "login_hint", "invite_token"] as const) {
+    const field = (value as Record<string, unknown>)[key];
+    if (typeof field === "string" && field !== "") asked[key] = field;
+  }
+
+  return asked;
+}
+
+/**
+ * The start refused its `request_uri` as spent, expired or another app's: the
+ * code `invalid_request_uri`, or a message that leads with it (identity-svc's
+ * wording, which a gateway may pass on under a generic code). Read as the
+ * browser SDK reads an error body: an `{ error: { code, message } }` envelope,
+ * flat `code`/`message`, or OAuth's `error`/`error_description`.
+ */
+function requestUriRefused(status: number, text: string): boolean {
+  if (status < 400) return false;
+
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (!body || typeof body !== "object") return false;
+
+  const flat = body as Record<string, unknown>;
+  const envelope = flat.error && typeof flat.error === "object" ? (flat.error as Record<string, unknown>) : undefined;
+  const code = envelope?.code ?? flat.code ?? (typeof flat.error === "string" ? flat.error : undefined);
+  const message = envelope?.message ?? flat.message ?? flat.error_description;
+
+  return code === "invalid_request_uri" || (typeof message === "string" && message.startsWith("invalid_request_uri:"));
+}
 
 const DEFAULT_ACCESS_TTL_SECONDS = 900;
 const TRANSACTION_MAX_AGE = 600;
@@ -447,15 +497,78 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     return request.headers.get("origin") === publicOrigin(cfg, request);
   }
 
+  const frontendApi = {
+    issuer: cfg.issuer,
+    basePath: cfg.basePath,
+    fetch: cfg.fetch,
+    ownCookie: (name: string) => name === txCookie || name === cfg.cookieName || name.startsWith(`${cfg.cookieName}.`),
+    logger: cfg.logger,
+    vouch: { clientId: cfg.clientId, clientSecret: cfg.clientSecret!, proxyHops: cfg.proxyHops },
+  };
+
   /**
-   * `GET {basePath}/authorization-request` (pontive-spec 52 §6.1): the start
-   * of an embedded sign-in. Builds the transaction as `login` does, marked
-   * `embedded`, pushes the authorization request with the client's
-   * credentials, and answers the `request_uri` the page's widget starts its
-   * flow with. The flow ends in a code for the `callback` route, which this
-   * transaction cookie lets it redeem.
+   * Builds a sign-in's transaction as `login` does, marked `embedded`, and
+   * pushes its authorization request with the client's credentials. The
+   * request's `return_to`, `organization_id`, `login_hint` and `invite_token`
+   * are the start's; the flow takes them from the request, so the page cannot
+   * widen it. A Response when the push failed.
    */
-  async function authorizationRequest(request: Request): Promise<Response> {
+  async function pushFor(
+    request: Request,
+    asked: AskedAuthorizationRequest,
+  ): Promise<{ tx: SignInTransaction; requestUri: string } | Response> {
+    const tx: SignInTransaction = {
+      state: randomValue(),
+      verifier: randomValue(),
+      nonce: randomValue(),
+      returnTo: safePath(asked.return_to ?? null, cfg.afterSignInPath),
+      popup: false,
+      redirectUri: redirectUri(request),
+      previewCallback: false,
+      embedded: true,
+    };
+
+    try {
+      const { request_uri: requestUri } = await pushAuthorizationRequest(client, cfg.fetch, {
+        redirectUri: tx.redirectUri!,
+        scopes: cfg.scopes,
+        state: tx.state,
+        nonce: tx.nonce,
+        codeChallenge: await pkceChallenge(tx.verifier),
+        prompt: cfg.prompt,
+        organizationId: asked.organization_id,
+        loginHint: asked.login_hint,
+        inviteToken: asked.invite_token,
+        authBaseUrl: `${publicOrigin(cfg, request)}${cfg.basePath}`,
+      });
+
+      return { tx, requestUri };
+    } catch (err) {
+      if (err instanceof PushedAuthorizationUnsupportedError) {
+        cfg.logger.warn(`[pontive] embedded sign-in needs pushed authorization requests: ${err.message}`);
+        return json(501, { error: "par_unsupported", error_description: err.message });
+      }
+      if (err instanceof PushedAuthorizationError) {
+        cfg.logger.warn("[pontive] the issuer refused the pushed authorization request:", err.message);
+        return json(502, { error: err.code, error_description: err.description || "the issuer refused the authorization request" });
+      }
+
+      cfg.logger.warn("[pontive] could not push the authorization request:", err instanceof Error ? err.message : String(err));
+      return json(502, { error: "server_error", error_description: "could not reach the issuer" });
+    }
+  }
+
+  /**
+   * `POST {basePath}/v1/frontend/authflows/{intent}/start` (pontive-spec 52
+   * §14.2): an embedded flow's start, one request from the page. The widget
+   * sends what the authorization request should carry as
+   * `authorization_request`; this pushes the request, sends the start on bound
+   * to it (`request_uri`) by the forwarder's rules, and answers the auth
+   * server's response with the sign-in's transaction cookie, which the
+   * `callback` route reads when the flow ends in a code. A request refused on
+   * the way (`invalid_request_uri`) is pushed again once.
+   */
+  async function startFlow(request: Request): Promise<Response> {
     if (!fromThisOrigin(request)) {
       return json(403, { error: "forbidden", error_description: "only a page on this app's origin can start a sign-in here" });
     }
@@ -470,49 +583,37 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
       });
     }
 
-    const url = new URL(request.url);
-    const tx: SignInTransaction = {
-      state: randomValue(),
-      verifier: randomValue(),
-      nonce: randomValue(),
-      returnTo: safePath(url.searchParams.get("return_to"), cfg.afterSignInPath),
-      popup: false,
-      redirectUri: redirectUri(request),
-      previewCallback: false,
-      embedded: true,
-    };
-
-    let requestUri: string;
+    let body: Record<string, unknown>;
     try {
-      ({ request_uri: requestUri } = await pushAuthorizationRequest(client, cfg.fetch, {
-        redirectUri: tx.redirectUri!,
-        scopes: cfg.scopes,
-        state: tx.state,
-        nonce: tx.nonce,
-        codeChallenge: await pkceChallenge(tx.verifier),
-        prompt: cfg.prompt,
-        organizationId: url.searchParams.get("organization_id") ?? undefined,
-        loginHint: url.searchParams.get("login_hint") ?? undefined,
-        inviteToken: url.searchParams.get("invite_token") ?? undefined,
-        authBaseUrl: `${publicOrigin(cfg, request)}${cfg.basePath}`,
-      }));
-    } catch (err) {
-      if (err instanceof PushedAuthorizationUnsupportedError) {
-        cfg.logger.warn(`[pontive] embedded sign-in needs pushed authorization requests: ${err.message}`);
-        return json(501, { error: "par_unsupported", error_description: err.message });
-      }
-      if (err instanceof PushedAuthorizationError) {
-        cfg.logger.warn("[pontive] the issuer refused the pushed authorization request:", err.message);
-        return json(502, { error: err.code, error_description: err.description || "the issuer refused the authorization request" });
-      }
-
-      cfg.logger.warn("[pontive] could not push the authorization request:", err instanceof Error ? err.message : String(err));
-      return json(502, { error: "server_error", error_description: "could not reach the issuer" });
+      const parsed: unknown = await request.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new TypeError("not an object");
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return json(400, { error: "invalid_request", error_description: "a flow's start is a JSON object" });
     }
 
-    const sealed = await seal({ ...tx }, cfg.sessionSecret, TRANSACTION_MAX_AGE);
+    const asked = askedAuthorizationRequest(body.authorization_request);
+    delete body.authorization_request;
 
-    return json(200, { request_uri: requestUri }, [serializeCookie(txCookie, sealed, cookieAttrs(request, TRANSACTION_MAX_AGE))]);
+    for (let attempt = 1; ; attempt++) {
+      const pushed = await pushFor(request, asked);
+      if (pushed instanceof Response) return pushed;
+
+      body.request_uri = pushed.requestUri;
+      const started = (await forwardFrontendApi(request, frontendApi, JSON.stringify(body)))!;
+      const text = await started.text();
+      if (attempt === 1 && requestUriRefused(started.status, text)) continue;
+
+      // Copied rather than reused, each Set-Cookie on its own: the flow cookie
+      // the auth server set, then, once the flow is started, the transaction.
+      const headers = downstreamHeaders(started);
+      if (started.ok) {
+        const sealed = await seal({ ...pushed.tx }, cfg.sessionSecret, TRANSACTION_MAX_AGE);
+        headers.append("set-cookie", serializeCookie(txCookie, sealed, cookieAttrs(request, TRANSACTION_MAX_AGE)));
+      }
+
+      return new Response(text, { status: started.status, statusText: started.statusText, headers });
+    }
   }
 
   async function callback(request: Request): Promise<Response> {
@@ -702,23 +803,18 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
 
       const route = pathname.slice(cfg.basePath.length + 1);
       if (route === "login" && request.method === "GET") return signIn(request);
-      if (route === AUTHORIZATION_REQUEST_ROUTE && request.method === "GET") return authorizationRequest(request);
       if (route === "callback" && request.method === "GET") return callback(request);
       if (route === "logout" && (request.method === "GET" || request.method === "POST")) return signOut(request);
       if (route === SWITCH_ORGANIZATION_ROUTE && (request.method === "GET" || request.method === "POST")) {
         return switchOrganization(request);
       }
 
+      // A flow's start, bound here to an authorization request (pontive-spec 52 §14.2).
+      if (request.method === "POST" && FLOW_START.test(route)) return startFlow(request);
+
       // The widgets' frontend API, under this route rather than an auth proxy
       // (pontive-spec 52 §6.1). The session and transaction cookies stay here.
-      return forwardFrontendApi(request, {
-        issuer: cfg.issuer,
-        basePath: cfg.basePath,
-        fetch: cfg.fetch,
-        ownCookie: (name) => name === txCookie || name === cfg.cookieName || name.startsWith(`${cfg.cookieName}.`),
-        logger: cfg.logger,
-        vouch: { clientId: cfg.clientId, clientSecret: cfg.clientSecret!, proxyHops: cfg.proxyHops },
-      });
+      return forwardFrontendApi(request, frontendApi);
     },
 
     async getSession(cookieHeader) {

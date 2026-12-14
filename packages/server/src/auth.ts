@@ -16,7 +16,6 @@ import {
   type KeylessRecord,
 } from "./keyless";
 import {
-  AUTHORIZATION_REQUEST_ROUTE,
   createCoreAuth,
   type CoreAuth,
   type ProviderProps,
@@ -128,7 +127,7 @@ function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Pr
         appId: cfg.clientId,
         domain: server ? cfg.basePath : cfg.authPath,
         ...(found ? { claimUrl: claimPath } : {}),
-        ...(server ? { mode: "server" as const, authorizationRequestUrl: `${cfg.basePath}/${AUTHORIZATION_REQUEST_ROUTE}` } : {}),
+        ...(server ? { mode: "server" as const } : {}),
       };
     },
   };

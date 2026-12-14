@@ -54,7 +54,7 @@ export interface PontiveAuth {
    * The `<Provider>` props the server knows: `appId` (no `NEXT_PUBLIC_` copy
    * of the client id), `domain`, and in keyless mode `claimUrl`, the claim
    * route the development banner links to. With a client secret also
-   * `mode: "server"` and `authorizationRequestUrl`, and `domain` is
+   * `mode: "server"`, and `domain` is
    * `basePath`: the widgets reach the frontend API through the SDK's own
    * route, so `<Signin>` and `<Signup>` sign users in on your pages with the
    * session kept on the server (pontive-spec 52). Call it in a server

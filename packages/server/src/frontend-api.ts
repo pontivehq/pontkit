@@ -71,7 +71,12 @@ function isUnder(path: string, prefix: string): boolean {
  * sessions see the user rather than this server, every user of which would
  * otherwise share its one outbound address (pontive-spec 52 §14.4).
  */
-export async function forwardFrontendApi(request: Request, options: FrontendApiForward): Promise<Response | null> {
+export async function forwardFrontendApi(
+  request: Request,
+  options: FrontendApiForward,
+  /** The body to send in place of the request's: a start the SDK has bound to its authorization request. */
+  bodyOverride?: string,
+): Promise<Response | null> {
   const url = new URL(request.url);
   const prefix = `${options.basePath}${FRONTEND_API_PREFIX}`;
   if (!isUnder(url.pathname, prefix)) return null;
@@ -96,7 +101,7 @@ export async function forwardFrontendApi(request: Request, options: FrontendApiF
     headers.delete("cookie");
   }
 
-  const body = request.method === "GET" || request.method === "HEAD" ? undefined : request.body;
+  const body = bodyOverride ?? (request.method === "GET" || request.method === "HEAD" ? undefined : request.body);
 
   try {
     const response = await options.fetch(upstream, {
@@ -104,7 +109,7 @@ export async function forwardFrontendApi(request: Request, options: FrontendApiF
       headers,
       body,
       redirect: "manual",
-      ...(body ? { duplex: "half" } : {}),
+      ...(body && typeof body !== "string" ? { duplex: "half" } : {}),
     } as RequestInit);
 
     return new Response(response.body, {
