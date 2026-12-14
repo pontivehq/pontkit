@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.11.0](https://github.com/revotech-group/pontkit/compare/nextjs-v3.10.0...nextjs-v3.11.0) (2026-12-14)
+
+
+### Features
+
+* **server:** a server-mode flow starts with one request: the SDK's route binds the start to an authorization request it pushes (pontive-spec 52 §14.2) ([5cb2530](https://github.com/revotech-group/pontkit/commit/5cb25306b29f9243b51200a8b496c5468f988d8c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.10.0 to ^3.11.0
+    * @pontive/react bumped from ^3.10.0 to ^3.11.0
+    * @pontive/server bumped from ^3.10.0 to ^3.11.0
+
 ## [3.10.0](https://github.com/revotech-group/pontkit/compare/nextjs-v3.9.0...nextjs-v3.10.0) (2026-12-14)
 
 
