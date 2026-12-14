@@ -6,6 +6,7 @@
 ### Features
 
 * the principal reads third_party_client as thirdPartyClient ([253b472](https://github.com/revotech-group/pontkit/commit/253b472f8c0512f15b56bfef7109731a47166d38))
+* the user's address, vouched for with the app's credentials, through the frontend API route ([73c0a91](https://github.com/revotech-group/pontkit/commit/73c0a91c202337c33bfaf6142c47997b5125b1c7))
 * usage.fromToken, usage.track and entitlements.fromToken ([753b318](https://github.com/revotech-group/pontkit/commit/753b318e6369a950e579c95eaa33458e6d8d75c4))
 
 ## [3.9.0](https://github.com/revotech-group/pontkit/compare/server-v3.8.0...server-v3.9.0) (2026-12-14)
