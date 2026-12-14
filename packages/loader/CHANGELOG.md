@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.10.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v3.9.0...pontkit-loader-v3.10.0) (2026-12-14)
+
+
+### Miscellaneous Chores
+
+* **pontkit-loader:** Synchronize pontkit versions
+
 ## [3.9.0](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v3.8.0...pontkit-loader-v3.9.0) (2026-12-14)
 
 
