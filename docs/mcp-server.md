@@ -324,6 +324,10 @@ type Principal = {
     agentInstance?: string;
   };
   agentInstance?: string;        // when the subject itself is an agent
+  thirdPartyClient?: {           // a third-party app's token (the third_party_client claim)
+    id: string;                  // its app_ id; client_id is a CIMD client's URL
+    origin: "cimd" | "dcr";
+  };
   token: string;                 // the raw token
   claims: Record<string, unknown>;   // every claim of the token, the claims template's among them
 };

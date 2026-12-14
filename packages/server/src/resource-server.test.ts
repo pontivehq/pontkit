@@ -221,6 +221,23 @@ describe("verify", () => {
     expect(p.claims.roles).toEqual(["admin"]);
   });
 
+  it("reads the third-party client from third_party_client, never from client_id, a relayed token's included", async () => {
+    const rs = server();
+    const cimd = { id: "app_mcpclient", origin: "cimd" };
+    const direct = await rs.verifyToken(await token({ client_id: "https://client.example.com/oauth/metadata.json", third_party_client: cimd }));
+    expect(direct.thirdPartyClient).toEqual(cimd);
+    expect(direct.clientId).toBe("https://client.example.com/oauth/metadata.json");
+
+    const relayed = await rs.verifyToken(await token({ client_id: "sa_api", act: { sub: "sa_api" }, third_party_client: cimd }));
+    expect(relayed.thirdPartyClient).toEqual(cimd);
+
+    const firstParty = await rs.verifyToken(await token());
+    expect(firstParty).not.toHaveProperty("thirdPartyClient");
+    for (const bad of [{ id: "" }, { id: 7, origin: "dcr" }, "app_x", null]) {
+      expect(await rs.verifyToken(await token({ third_party_client: bad }))).not.toHaveProperty("thirdPartyClient");
+    }
+  });
+
   it("tells the kind from the sub's prefix and reads agent_instance and act", async () => {
     const rs = server();
     const svc = await rs.verifyToken(await token({ sub: "sa_1", org_id: undefined }));

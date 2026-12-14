@@ -80,6 +80,15 @@ interface PrincipalBase {
   approvalScopes: string[];
   /** The agent instance, when the subject itself is an agent. */
   agentInstance?: string;
+  /**
+   * The third-party app the token was issued to, from its
+   * `third_party_client` claim (pontive-spec 44 §8, §11): its `app_` id and
+   * how it registered. Absent for a first-party app. A call a service account
+   * relayed carries the user's, copied by the exchange. Name the client by
+   * this id, never by `clientId`, which for a CIMD client is its metadata
+   * document's URL.
+   */
+  thirdPartyClient?: ThirdPartyClient;
   /** The raw token, e.g. to check permissions by token. */
   token: string;
   /**
@@ -89,6 +98,14 @@ interface PrincipalBase {
    * using it.
    */
   claims: Record<string, unknown>;
+}
+
+/** A third-party app a token was issued to: the `third_party_client` claim. */
+export interface ThirdPartyClient {
+  /** The app's `app_` id. */
+  id: string;
+  /** How it registered: a Client ID Metadata Document, or Dynamic Client Registration. */
+  origin: "cimd" | "dcr";
 }
 
 /** Who acts for the subject, from the token's `act` claim (RFC 8693 §4.1). */
@@ -570,6 +587,13 @@ function quote(value: string): string {
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
+/** The `third_party_client` claim, `{ id, origin }`, as the principal's field; nothing when the token has none. */
+function thirdPartyClientOf(claim: unknown): { thirdPartyClient?: ThirdPartyClient } {
+  const c = claim as { id?: unknown; origin?: unknown } | null | undefined;
+  if (!c || typeof c !== "object" || typeof c.id !== "string" || !c.id || typeof c.origin !== "string") return {};
+  return { thirdPartyClient: { id: c.id, origin: c.origin as ThirdPartyClient["origin"] } };
 }
 
 function headerOf(request: RequestLike, name: string): string | undefined {
@@ -1109,6 +1133,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
       ...(kind === "agent" && typeof payload.agent_instance === "string"
         ? { agentInstance: payload.agent_instance }
         : {}),
+      ...thirdPartyClientOf(payload.third_party_client),
       token,
       claims: payload,
     };
