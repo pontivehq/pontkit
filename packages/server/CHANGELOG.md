@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.9.0](https://github.com/revotech-group/pontkit/compare/server-v3.8.0...server-v3.9.0) (2026-12-14)
+
+
+### Features
+
+* usage attribution on ingest, check and consume, and the paying Customer lookup, regenerated from management-api b7fe2e2 ([0eeabad](https://github.com/revotech-group/pontkit/commit/0eeabad0d2851a03edba3b327540c5079614d421))
+
 ## [3.8.0](https://github.com/revotech-group/pontkit/compare/server-v3.7.3...server-v3.8.0) (2026-12-10)
 
 
