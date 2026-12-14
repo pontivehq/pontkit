@@ -18,7 +18,7 @@ import { requireBearer, requirePermission } from "@pontive/server/resource-serve
 import { approvalToolError, principalOf } from "@pontive/server/resource-server/mcp";
 import { ApprovalRequiredError, createAuthorizationClient } from "@pontive/server/authorization";
 import { envVarsFor } from "@pontive/server/keyless";
-import { Pontive as RootPontive } from "@pontive/server";
+import { CustomerUnresolvedError, Pontive as RootPontive } from "@pontive/server";
 import { Pontive, type User } from "@pontive/server/management";
 import { Provider as NextProvider } from "@pontive/nextjs";
 import { pontiveAuth, type PontiveAuth } from "@pontive/nextjs/server";
@@ -105,9 +105,13 @@ export const typed: [
   NotAny<typeof requirePermission>,
   NotAny<typeof approvalToolError>,
   NotAny<ApprovalRequiredError>,
+  NotAny<Principal["thirdPartyClient"]>,
+  NotAny<Awaited<ReturnType<ReturnType<Pontive["usage"]["fromToken"]>["track"]>>>,
+  NotAny<Awaited<ReturnType<ReturnType<Pontive["entitlements"]["fromToken"]>["consume"]>>>,
+  NotAny<CustomerUnresolvedError>,
 ] = [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-  true, true, true, true, true,
+  true, true, true, true, true, true, true, true, true,
 ];
 
 export const elements: [
@@ -130,4 +134,9 @@ export const elements: [
 /** A ref to a wrapper is the element, with its own properties. */
 export function signinRef(element: PontSigninElement): HTMLElement {
   return element;
+}
+
+/** The resource server's principal is what `fromToken` takes. */
+export function usageFromToken(pontive: Pontive, principal: Principal) {
+  return [pontive.usage.fromToken(principal), pontive.entitlements.fromToken(principal, { customerId: "cus_1" })];
 }

@@ -2,6 +2,7 @@ import { managementAudience, managementBase, secretKeyRegion } from "../manageme
 import { processEnv, type Env } from "../env";
 import { Core, tokenSource, type Host } from "./core";
 import { PontiveNamespaces } from "./generated/namespaces";
+import { CustomerCache, Entitlements, Usage, UsageBatcher } from "./usage";
 
 export { secretKeyRegion };
 
@@ -106,6 +107,15 @@ function inBrowser(): boolean {
  * and the constructor refuses one there.
  */
 export class Pontive extends PontiveNamespaces {
+  /**
+   * Usage events, batched: `track` for a Customer you name, `fromToken` for
+   * usage attributed from a verified token (pontive-spec 33, *SDK*).
+   * `close()` it as the process shuts down.
+   */
+  readonly usage: Usage;
+  /** Checks and consumes attributed from a verified token: `fromToken` (pontive-spec 53 §8). */
+  readonly entitlements: Entitlements;
+
   constructor(options: PontiveOptions = {}) {
     const env = options.env ?? processEnv();
     const secretKey = options.secretKey ?? trim(env.PONTIVE_SECRET_KEY);
@@ -161,5 +171,14 @@ export class Pontive extends PontiveNamespaces {
         fetch: fetchImpl,
       }),
     );
+    const customers = new CustomerCache((params) => this.billing.entitlements.getCustomer(params));
+    this.usage = new Usage(
+      new UsageBatcher((events) => this.billing.usage.createEvents(events)),
+      customers,
+    );
+    this.entitlements = new Entitlements(customers, {
+      check: (body, opts) => this.billing.entitlements.check(body, opts),
+      consume: (body, opts) => this.billing.entitlements.consume(body, opts),
+    });
   }
 }

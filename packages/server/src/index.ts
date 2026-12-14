@@ -31,7 +31,18 @@ export {
   type Organization,
 } from "./organization";
 export type { ServerAuthConfig } from "./config";
-export { Pontive, PontiveAPIError, PontiveConnectionError, type PontiveOptions } from "./management";
+export {
+  CustomerUnresolvedError,
+  Pontive,
+  PontiveAPIError,
+  PontiveConnectionError,
+  UsageEventRejectedError,
+  type FromTokenOptions,
+  type PontiveOptions,
+  type TokenPrincipal,
+  type UsageAttribution,
+  type UsageTrackResult,
+} from "./management";
 export { PLATFORM_URL, PontivePlatform, type PontivePlatformOptions, type PlatformTypes } from "./platform";
 export {
   CibaError,

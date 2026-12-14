@@ -138,6 +138,45 @@ try {
 }
 ```
 
+## Usage and entitlements by token
+
+`pontive.usage` sends usage events, batched; `fromToken` fills who used and
+who pays from the principal a resource server verified, and
+`pontive.entitlements.fromToken` makes checks and consumes the same way.
+
+```ts
+// A secret key with the usage_ingest role: you name the Customer
+pontive.usage.track({ transactionId: req.id, customerId: "cus_…", eventType: "llm_completion", properties: { model } });
+
+// A secret key with the usage_consume role: the Customer and who used come from the token
+await pontive.usage.fromToken(principal).track({ transactionId: req.id, eventType: "llm_completion", properties: { model } });
+const r = await pontive.entitlements.fromToken(principal).consume({ feature: "ai_credits", quantity: 12, transactionId: req.id });
+
+await pontive.usage.close(); // on SIGTERM: sends what is queued
+```
+
+| Token | `actor` | `on_behalf_of` | `third_party_client_id` | `via` |
+| --- | --- | --- | --- | --- |
+| A user's, first-party app | the user | | | |
+| A user's, third-party client | the user | | `thirdPartyClient.id` | |
+| An agent's own | the agent, with `agent_instance` | | | |
+| Delegated to an agent | the agent, with `act.agent_instance` | the user | | |
+| Relayed by a service account | the user | | `thirdPartyClient.id` | the service account |
+| A service account's own | the service account | | | |
+
+A subject or actor outside the table is sent unattributed. The Customer is
+the `customerId` you pass (`fromToken(principal, { customerId })`), whatever
+the token carries; else the token's organization's, looked up with
+`GET /v1/entitlements/customer` and cached; else the call rejects with
+`CustomerUnresolvedError` and sends nothing.
+
+A batch goes at 500 events, at 1 MiB or a second after its first event; a
+`429` or `5xx` is retried with the same `transaction_id`s. `track` resolves
+when ingest has taken the event and rejects with `UsageEventRejectedError`
+for one it refused; not awaiting it is safe. `flush()` sends the queue now,
+for a serverless handler to await before it returns. A `429 consume_busy` is
+retried after its `Retry-After`.
+
 ## Response headers
 
 `withResponse()` gives the body and the `Response`, for a header such as the

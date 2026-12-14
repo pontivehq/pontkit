@@ -1,0 +1,108 @@
+{
+  "vectors": [
+    {
+      "name": "a user's token from a first-party app is the user, billed to its organization",
+      "row": 1,
+      "claims": {"sub": "user_alice", "client_id": "app_web", "org_id": "org_acme"},
+      "options": {},
+      "attribution": {"actor": {"type": "user", "id": "user_alice"}, "on_behalf_of": null, "third_party_client_id": null, "via": null},
+      "customer": "org"
+    },
+    {
+      "name": "a user's token with no organization, a b2c user's while it is suspended, bills the Customer the caller names",
+      "row": 1,
+      "claims": {"sub": "user_bob", "client_id": "app_web"},
+      "options": {"customer_id": "cus_globex"},
+      "attribution": {"actor": {"type": "user", "id": "user_bob"}, "on_behalf_of": null, "third_party_client_id": null, "via": null},
+      "customer": "option"
+    },
+    {
+      "name": "a user's token from a third-party client names the client's app_ id, never its CIMD URL",
+      "row": 2,
+      "claims": {"sub": "user_alice", "client_id": "https://client.example.com/oauth/metadata.json", "org_id": "org_acme", "third_party_client": {"id": "app_mcpclient", "origin": "cimd"}},
+      "options": {},
+      "attribution": {"actor": {"type": "user", "id": "user_alice"}, "on_behalf_of": null, "third_party_client_id": "app_mcpclient", "via": null},
+      "customer": "org"
+    },
+    {
+      "name": "a b2b third-party token the client profile keeps out of organizations is unresolved",
+      "row": 2,
+      "claims": {"sub": "user_alice", "client_id": "app_dcrclient", "third_party_client": {"id": "app_dcrclient", "origin": "dcr"}},
+      "options": {},
+      "attribution": {"actor": {"type": "user", "id": "user_alice"}, "on_behalf_of": null, "third_party_client_id": "app_dcrclient", "via": null},
+      "customer": "unresolved"
+    },
+    {
+      "name": "an agent's own token is the agent and its running copy; outside any organization it bills the Customer the caller names",
+      "row": 3,
+      "claims": {"sub": "agt_research", "client_id": "agt_research", "agent_instance": "pod-7f3"},
+      "options": {"customer_id": "cus_globex"},
+      "attribution": {"actor": {"type": "agent", "id": "agt_research", "instance": "pod-7f3"}, "on_behalf_of": null, "third_party_client_id": null, "via": null},
+      "customer": "option"
+    },
+    {
+      "name": "an agent's own token with no running copy names no instance; in an organization it bills the organization",
+      "row": 3,
+      "claims": {"sub": "agt_research", "client_id": "agt_research", "org_id": "org_acme"},
+      "options": {},
+      "attribution": {"actor": {"type": "agent", "id": "agt_research"}, "on_behalf_of": null, "third_party_client_id": null, "via": null},
+      "customer": "org"
+    },
+    {
+      "name": "an explicit customerId wins over the token's organization; the attribution still comes from the token",
+      "row": 1,
+      "claims": {"sub": "user_alice", "client_id": "app_web", "org_id": "org_acme"},
+      "options": {"customer_id": "cus_globex"},
+      "attribution": {"actor": {"type": "user", "id": "user_alice"}, "on_behalf_of": null, "third_party_client_id": null, "via": null},
+      "customer": "option"
+    },
+    {
+      "name": "a token delegated to an agent is the agent with act's running copy, never a top-level one, on behalf of the user",
+      "row": 4,
+      "claims": {"sub": "user_alice", "client_id": "agt_research", "org_id": "org_acme", "agent_instance": "ignored", "act": {"sub": "agt_research", "agent_instance": "pod-7f3"}},
+      "options": {},
+      "attribution": {"actor": {"type": "agent", "id": "agt_research", "instance": "pod-7f3"}, "on_behalf_of": {"type": "user", "id": "user_alice"}, "third_party_client_id": null, "via": null},
+      "customer": "org"
+    },
+    {
+      "name": "a call a service account relayed is the user via the service account, through the third-party client the exchange copied",
+      "row": 5,
+      "claims": {"sub": "user_alice", "client_id": "sa_backend", "org_id": "org_acme", "act": {"sub": "sa_backend"}, "third_party_client": {"id": "app_mcpclient", "origin": "cimd"}},
+      "options": {},
+      "attribution": {"actor": {"type": "user", "id": "user_alice"}, "on_behalf_of": null, "third_party_client_id": "app_mcpclient", "via": {"type": "service_account", "id": "sa_backend"}},
+      "customer": "org"
+    },
+    {
+      "name": "a relayed call from a first-party app names no client; with no organization it is unresolved",
+      "row": 5,
+      "claims": {"sub": "user_alice", "client_id": "sa_backend", "act": {"sub": "sa_backend"}},
+      "options": {},
+      "attribution": {"actor": {"type": "user", "id": "user_alice"}, "on_behalf_of": null, "third_party_client_id": null, "via": {"type": "service_account", "id": "sa_backend"}},
+      "customer": "unresolved"
+    },
+    {
+      "name": "a service account's own token is the service account; with no organization and no customerId it is unresolved",
+      "row": 6,
+      "claims": {"sub": "sa_backend", "client_id": "sa_backend"},
+      "options": {},
+      "attribution": {"actor": {"type": "service_account", "id": "sa_backend"}, "on_behalf_of": null, "third_party_client_id": null, "via": null},
+      "customer": "unresolved"
+    },
+    {
+      "name": "a subject the table does not know is sent unattributed",
+      "row": null,
+      "claims": {"sub": "usr_legacy", "client_id": "app_web", "org_id": "org_acme"},
+      "options": {},
+      "attribution": {"actor": null, "on_behalf_of": null, "third_party_client_id": null, "via": null},
+      "customer": "org"
+    },
+    {
+      "name": "an actor the table does not know is sent unattributed",
+      "row": null,
+      "claims": {"sub": "user_alice", "client_id": "app_x", "org_id": "org_acme", "act": {"sub": "app_x"}},
+      "options": {},
+      "attribution": {"actor": null, "on_behalf_of": null, "third_party_client_id": null, "via": null},
+      "customer": "org"
+    }
+  ]
+}

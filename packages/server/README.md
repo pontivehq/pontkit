@@ -256,6 +256,54 @@ const pontive = new Pontive({ secretKey: key.value }); // that instance's manage
 Creating or deleting a workspace, its ownership, its keys and personal access
 tokens stay in the dashboard and are not in this client.
 
+## Usage by token
+
+In an API or MCP server, `fromToken` takes the principal the resource server
+verified and fills who used and who pays, so usage splits per member, per
+agent and per third-party client with no extra code.
+
+```ts
+import { Pontive, CustomerUnresolvedError } from "@pontive/server";
+
+const pontive = new Pontive(); // a secret key with the usage_consume role
+
+const usage = pontive.usage.fromToken(principal);
+await usage.track({ transactionId: req.id, eventType: "llm_completion", properties: { model, input_tokens } });
+
+const r = await pontive.entitlements.fromToken(principal).consume({ feature: "ai_credits", quantity: 12, transactionId: req.id });
+if (!r.allowed) return new Response(r.reason, { status: 402 });
+
+pontive.usage.fromToken(principal, { customerId: "cus_…" }); // pays whatever the token carries
+```
+
+- **Who used**, by the token: a user's token is the user, with
+  `third_party_client_id` when a third-party client holds it (its
+  `third_party_client` claim, `principal.thirdPartyClient`, never `client_id`);
+  an agent's own token is the agent and its `agent_instance`; a service
+  account's own token is the service account; a delegated token is the agent
+  on behalf of the user; a call a service account relayed is the user, via the
+  service account. `usage.attribution` shows it.
+- **Who pays:** the `customerId` you pass, whatever the token carries; else
+  the token's organization's Customer, looked up
+  (`GET /v1/entitlements/customer`) and cached. With neither, `track`, `check`
+  and `consume` reject with `CustomerUnresolvedError` (`customer_unresolved`)
+  and send nothing. The SDK never creates a Customer.
+- **The key.** `fromToken` needs the `usage_consume` role. A key with
+  `usage_ingest` can only track for a Customer it names:
+  `pontive.usage.track({ transactionId, customerId, eventType, properties })`.
+- **Batched.** `track` queues the event; a batch goes at 500 events, at
+  ingest's 1 MiB, or a second after its first event, and a `429` or `5xx` is
+  retried with the same `transaction_id`s, honouring `Retry-After`. It resolves
+  when ingest has taken the event (`{ status: "accepted" | "duplicate", id?,
+  warnings }`) and rejects with `UsageEventRejectedError` for one it refused
+  (`customer_not_found`, …). Not awaiting it is safe.
+- **Shutdown.** `await pontive.usage.close()` on `SIGTERM` sends what is
+  queued; `await pontive.usage.flush()` before a serverless handler returns.
+- **Decisions.** `check` and `consume` carry the same attribution and
+  Customer. `warnings` lists attribution Pontive dropped (`invalid_actor`); a
+  `429 consume_busy` is retried after its `Retry-After`, with the same
+  `transactionId`, which never consumes twice.
+
 ## Using Pontive with a coding agent
 
 Copy this block into your app's `AGENTS.md` (read by Codex, Cursor, Lovable, Claude Code and others).
