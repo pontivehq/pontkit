@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.9.0](https://github.com/revotech-group/pontkit/compare/react-v3.8.0...react-v3.9.0) (2026-12-14)
+
+
+### Miscellaneous Chores
+
+* **react:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.8.0 to ^3.9.0
+
 ## [3.8.0](https://github.com/revotech-group/pontkit/compare/react-v3.7.3...react-v3.8.0) (2026-12-10)
 
 
