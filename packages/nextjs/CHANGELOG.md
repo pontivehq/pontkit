@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.18.0](https://github.com/revotech-group/pontkit/compare/nextjs-v3.17.0...nextjs-v3.18.0) (2026-12-15)
+
+
+### Features
+
+* **server:** the signed-in widgets draw their tokens from the app's server in server mode ([f46f3a4](https://github.com/revotech-group/pontkit/commit/f46f3a41fea34720ff297cf2eafa3bf8f83d0a91))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.17.0 to ^3.18.0
+    * @pontive/react bumped from ^3.17.0 to ^3.18.0
+    * @pontive/server bumped from ^3.17.0 to ^3.18.0
+
 ## [3.17.0](https://github.com/revotech-group/pontkit/compare/nextjs-v3.16.0...nextjs-v3.17.0) (2026-12-15)
 
 

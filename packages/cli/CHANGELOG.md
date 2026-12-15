@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.18.0](https://github.com/revotech-group/pontkit/compare/pontive-v3.17.0...pontive-v3.18.0) (2026-12-15)
+
+
+### Miscellaneous Chores
+
+* **pontive:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^3.17.0 to ^3.18.0
+
 ## [3.17.0](https://github.com/revotech-group/pontkit/compare/pontive-v3.16.0...pontive-v3.17.0) (2026-12-15)
 
 
