@@ -256,6 +256,27 @@ const pontive = new Pontive({ secretKey: key.value }); // that instance's manage
 Creating or deleting a workspace, its ownership, its keys and personal access
 tokens stay in the dashboard and are not in this client.
 
+**Upgrading a project to b2b.** A `b2c` project is upgraded to `b2b` once,
+never back, by a workspace owner or admin. `previewUpgrade` answers the new
+charges in figures and a token valid 15 minutes; show them, then `upgrade` with
+that token. Each refusal is a `ConflictError` of its own class:
+
+```ts
+import { OrganizationLimitExceededError, PreviewStaleError, TenancyModeB2BError } from "@pontive/server";
+
+const preview = await platform.projects.previewUpgrade("proj_…");
+// preview.charges: b2b_project a month, b2b_project_prorated for the rest of the
+// billing period to b2b_project_prorated_until, b2b_project_recurring after.
+try {
+  await platform.projects.upgrade("proj_…", { token: preview.token });
+} catch (err) {
+  if (err instanceof PreviewStaleError) { /* the figures moved or the token expired: preview again */ }
+  else if (err instanceof OrganizationLimitExceededError) { /* an instance is over the plan's organization cap: change plan first */ }
+  else if (err instanceof TenancyModeB2BError) { /* already b2b */ }
+  else throw err;
+}
+```
+
 ## Usage by token
 
 In an API or MCP server, `fromToken` takes the principal the resource server

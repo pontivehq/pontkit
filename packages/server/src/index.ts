@@ -42,7 +42,15 @@ export {
   type UsageAttribution,
   type UsageTrackResult,
 } from "./management";
-export { PLATFORM_URL, PontivePlatform, type PontivePlatformOptions, type PlatformTypes } from "./platform";
+export {
+  OrganizationLimitExceededError,
+  PLATFORM_URL,
+  PontivePlatform,
+  PreviewStaleError,
+  TenancyModeB2BError,
+  type PontivePlatformOptions,
+  type PlatformTypes,
+} from "./platform";
 export {
   CibaError,
   requestApproval,

@@ -60,9 +60,13 @@ export class PontiveAPIError extends Error {
     this.body = body;
   }
 
-  /** The error for a status: its subclass where it has one. */
+  /** The error for a status: its subclass where it has one, and a 409's own subclass by its code. */
   static from(status: number, headers: Headers, body: unknown): PontiveAPIError {
-    const Kind = STATUS[status] ?? (status >= 500 ? InternalServerError : PontiveAPIError);
+    const code = (body as { error?: { code?: unknown } } | undefined)?.error?.code;
+    const Kind =
+      (status === 409 && typeof code === "string" ? CONFLICT_CODE[code] : undefined) ??
+      STATUS[status] ??
+      (status >= 500 ? InternalServerError : PontiveAPIError);
     return new Kind(status, headers, body);
   }
 }
@@ -77,6 +81,19 @@ export class PermissionDeniedError extends PontiveAPIError {}
 export class NotFoundError extends PontiveAPIError {}
 /** 409 */
 export class ConflictError extends PontiveAPIError {}
+/**
+ * 409 `preview_stale`: a project's upgrade to b2b was sent with a token that is missing, expired
+ * or not the current preview's, or whose figures no longer hold. Call
+ * `platform.projects.previewUpgrade` again, show its figures, and upgrade with its token.
+ */
+export class PreviewStaleError extends ConflictError {}
+/**
+ * 409 `organization_limit_exceeded`: an instance of the project holds more organizations than the
+ * workspace's plan allows, which refuses its upgrade to b2b. Change the plan first.
+ */
+export class OrganizationLimitExceededError extends ConflictError {}
+/** 409 `tenancy_mode_b2b`: the project is already b2b. A project is upgraded once, and never back. */
+export class TenancyModeB2BError extends ConflictError {}
 /** 412: an `If-Match` that no longer matches. */
 export class PreconditionFailedError extends PontiveAPIError {}
 /** 422: the request is understood but invalid; `details` says where. */
@@ -95,6 +112,13 @@ const STATUS: Record<number, new (status: number, headers: Headers, body: unknow
   412: PreconditionFailedError,
   422: UnprocessableEntityError,
   429: RateLimitError,
+};
+
+/** A 409's own subclass by its code: the refusals of a project's upgrade to b2b. */
+const CONFLICT_CODE: Record<string, new (status: number, headers: Headers, body: unknown) => PontiveAPIError> = {
+  preview_stale: PreviewStaleError,
+  organization_limit_exceeded: OrganizationLimitExceededError,
+  tenancy_mode_b2b: TenancyModeB2BError,
 };
 
 /** A call that got no answer: a network failure, a timeout or an abort. */

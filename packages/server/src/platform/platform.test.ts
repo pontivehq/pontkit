@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { PontiveAPIError } from "../management";
-import { PontivePlatform } from "./index";
+import { ConflictError, PontiveAPIError } from "../management";
+import { OrganizationLimitExceededError, PontivePlatform, PreviewStaleError, TenancyModeB2BError } from "./index";
 
 interface Seen {
   method: string;
@@ -63,6 +63,59 @@ describe("PontivePlatform", () => {
     const err = await platform.workspaces.get("ws_1").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PontiveAPIError);
     expect((err as PontiveAPIError).status).toBe(403);
+  });
+
+  it("previews a project's upgrade to b2b and upgrades with the preview's token", async () => {
+    const preview = {
+      object: "project_upgrade_preview",
+      project_id: "proj_1",
+      plan: "pro",
+      irreversible: true,
+      charges: {
+        currency: "USD",
+        b2b_project: "90.00",
+        b2b_project_prorated: "45.00",
+        b2b_project_prorated_until: "2027-01-01T00:00:00Z",
+        b2b_project_recurring: "90.00",
+      },
+      token: "1765790400.abc",
+      expires_at: "2026-12-15T09:45:00Z",
+    };
+    const f = fakeFetch((req) => (req.method === "GET" ? json(200, preview) : json(200, { object: "project", id: "proj_1", tenancy_mode: "b2b" })));
+    const platform = new PontivePlatform({ workspaceKey: "pontive_wsk_abc", fetch: f.fn, env: {} });
+
+    const got = await platform.projects.previewUpgrade("proj_1");
+    expect(got.charges?.b2b_project_prorated).toBe("45.00");
+    expect(got.charges?.b2b_project_recurring).toBe("90.00");
+    const project = await platform.projects.upgrade("proj_1", { token: got.token });
+    expect(project.tenancy_mode).toBe("b2b");
+    expect(f.calls[1].method).toBe("POST");
+    expect(f.calls[1].url.pathname).toBe("/v1/projects/proj_1/upgrade");
+    expect(JSON.parse(f.calls[1].body ?? "{}")).toEqual({ token: "1765790400.abc" });
+  });
+
+  it.each([
+    ["preview_stale", PreviewStaleError],
+    ["organization_limit_exceeded", OrganizationLimitExceededError],
+    ["tenancy_mode_b2b", TenancyModeB2BError],
+  ] as const)("types the upgrade's 409 %s", async (code, Kind) => {
+    const f = fakeFetch(() => json(409, { error: { type: "conflict_error", code, message: "no" } }));
+    const platform = new PontivePlatform({ workspaceKey: "pontive_wsk_abc", fetch: f.fn, env: {}, maxRetries: 0 });
+    const err = await platform.projects.upgrade("proj_1", { token: "t" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Kind);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect((err as PontiveAPIError).code).toBe(code);
+    expect((err as Error).name).toBe(Kind.name);
+  });
+
+  it("keeps any other 409 a plain ConflictError", async () => {
+    const f = fakeFetch(() => json(409, { error: { code: "seat_limit_reached", message: "full" } }));
+    const platform = new PontivePlatform({ workspaceKey: "pontive_wsk_abc", fetch: f.fn, env: {}, maxRetries: 0 });
+    const err = await platform.projects.upgrade("proj_1", { token: "t" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(err).not.toBeInstanceOf(PreviewStaleError);
+    expect(err).not.toBeInstanceOf(OrganizationLimitExceededError);
+    expect(err).not.toBeInstanceOf(TenancyModeB2BError);
   });
 
   it("needs a credential", () => {
