@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.12.0](https://github.com/revotech-group/pontkit/compare/react-v3.11.0...react-v3.12.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/react takes @pontive/oidc-client ^1.15.0, whose server-mode widget takes the flow its app's server started with the page (pontive-spec 52 §14.3) ([8a6b743](https://github.com/revotech-group/pontkit/commit/8a6b743e538da9c0e6a436635302432c999c2cce))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.11.0 to ^3.12.0
+
 ## [3.11.0](https://github.com/revotech-group/pontkit/compare/react-v3.10.0...react-v3.11.0) (2026-12-14)
 
 
