@@ -281,7 +281,8 @@ session?.organization; // { id, roles, permissions } | null
 The user is never asked to pick one. A sign-in starts in the organization the
 app names (`/api/auth/login?organization_id=…`, or `organization_id` on
 `/authorize`), otherwise in the user's only organization, otherwise in none.
-B2C apps never see one: `organization` is `null`.
+In a B2C app every user has their own organization, so the session is always
+in it; `organization` is `null` only while that organization is suspended.
 
 To move a session, send the browser to the switch route. Both modes support it:
 a confidential app refreshes into the organization on its server; a browser-SDK

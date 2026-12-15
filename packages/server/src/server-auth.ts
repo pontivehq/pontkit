@@ -65,9 +65,11 @@ export interface Session {
   /** The issuer's session id (`sid`), when it sent one. */
   sessionId?: string;
   /**
-   * The organization the session acts in, or null for none: every B2C
-   * session, and a B2B one whose app has not picked an organization. Move it
-   * with the `switch-organization` route (`switchOrganizationPath`).
+   * The organization the session acts in, or null for none: a B2B session
+   * whose app has not picked an organization, or whose user belongs to none.
+   * A B2C session is always in the user's own organization, null only while
+   * it is suspended. Move it with the `switch-organization` route
+   * (`switchOrganizationPath`).
    */
   organization: Organization | null;
   /**
