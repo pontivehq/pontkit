@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.15.0](https://github.com/revotech-group/pontkit/compare/server-v3.14.2...server-v3.15.0) (2026-12-15)
+
+
+### Features
+
+* **server:** the page arrives with the instance's runtime config, and names the kit's files in its head ([54f3c9c](https://github.com/revotech-group/pontkit/commit/54f3c9cc55f2048ed253eecfcb83a38467aa1b45))
+
 ## [3.14.2](https://github.com/revotech-group/pontkit/compare/server-v3.14.1...server-v3.14.2) (2026-12-15)
 
 
