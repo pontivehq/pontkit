@@ -23,7 +23,7 @@ import {
   ConsumeBusyError,
   CustomerUnresolvedError,
   Pontive as RootPontive,
-  type ConsumeDecision,
+  type EntitlementConsumption,
 } from "@pontive/server";
 import { ActorLimitNotAllowedError, Pontive, type ActorLimit, type User } from "@pontive/server/management";
 import { Provider as NextProvider } from "@pontive/nextjs";
@@ -119,7 +119,7 @@ export const typed: [
   NotAny<ActorLimitNotAllowedError>,
   NotAny<ActorLimit>,
   NotAny<typeof actorLimitReached>,
-  NotAny<ConsumeDecision>,
+  NotAny<EntitlementConsumption>,
 ] = [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
   true, true, true, true, true, true, true, true, true, true, true, true, true, true,
@@ -148,7 +148,7 @@ export function signinRef(element: PontSigninElement): HTMLElement {
 }
 
 /** On `actor_limit_reached` a decision's `limit` is the actor limit that refused; otherwise the feature's. */
-export function refusedBy(decision: ConsumeDecision): string | undefined {
+export function refusedBy(decision: EntitlementConsumption): string | undefined {
   return decision.reason === "actor_limit_reached" ? decision.limit.actor_limit_id : decision.limit?.meter_id;
 }
 

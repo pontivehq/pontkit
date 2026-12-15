@@ -127,9 +127,9 @@ export type EntitlementDecision<T extends { allowed: boolean; reason: string; li
     });
 
 /** `entitlements.fromToken(principal).check`'s answer, its `limit` typed by its `reason`. */
-export type CheckDecision = EntitlementDecision<CheckEntitlementResponse>;
+export type EntitlementCheck = EntitlementDecision<CheckEntitlementResponse>;
 /** `entitlements.fromToken(principal).consume`'s answer, its `limit` typed by its `reason`. */
-export type ConsumeDecision = EntitlementDecision<ConsumeEntitlementResponse>;
+export type EntitlementConsumption = EntitlementDecision<ConsumeEntitlementResponse>;
 
 /** What {@link actorLimitReached} and {@link meteredLimit} read: any check's or consume's answer. */
 export interface DecisionLimit {
@@ -569,7 +569,7 @@ export class EntitlementsFromToken extends FromToken {
    * `warnings` lists attribution dropped (`invalid_actor`). Rejects with
    * {@link CustomerUnresolvedError} when no Customer pays.
    */
-  async check(input: TokenCheck, options?: RequestOptions): Promise<CheckDecision> {
+  async check(input: TokenCheck, options?: RequestOptions): Promise<EntitlementCheck> {
     required(input?.feature, "feature");
     const quantity = decimal(input.quantity);
     const customerId = await this.customerId();
@@ -582,7 +582,7 @@ export class EntitlementsFromToken extends FromToken {
       },
       options,
     );
-    return decision as CheckDecision;
+    return decision as EntitlementCheck;
   }
 
   /**
@@ -593,7 +593,7 @@ export class EntitlementsFromToken extends FromToken {
    * one left after the retries rejects with `ConsumeBusyError`. Rejects with
    * {@link CustomerUnresolvedError} when no Customer pays.
    */
-  async consume(input: TokenConsume, options?: RequestOptions): Promise<ConsumeDecision> {
+  async consume(input: TokenConsume, options?: RequestOptions): Promise<EntitlementConsumption> {
     required(input?.feature, "feature");
     required(input.transactionId, "transactionId");
     const quantity = decimal(input.quantity);
@@ -610,7 +610,7 @@ export class EntitlementsFromToken extends FromToken {
       },
       options,
     );
-    return decision as ConsumeDecision;
+    return decision as EntitlementConsumption;
   }
 }
 

@@ -198,9 +198,10 @@ retried after its `Retry-After`; one still busy after the retries rejects with
 `ConsumeBusyError`, to retry later with the same `transactionId`.
 
 A denial is `allowed: false` with a `reason`, never an error. `check` and
-`consume` answer a `CheckDecision` and a `ConsumeDecision`, whose `limit` is
-typed by the `reason`: on `actor_limit_reached` it is the actor limit that
-refused, `{ actor_limit_id, source, target, counts, measure, allowance, used }`,
+`consume` answer an `EntitlementCheck` and an `EntitlementConsumption`, whose
+`limit` is typed by the `reason`: on `actor_limit_reached` it is the actor
+limit that refused, `{ actor_limit_id, source, target, counts, measure,
+allowance, used }`,
 the first in the order plan, manual, customer, with `used` its target's usage
 before the request; otherwise the metered feature's limit, or null.
 `actorLimitReached(decision)` and `meteredLimit(decision)` read the same off
