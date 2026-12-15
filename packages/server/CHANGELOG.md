@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.14.2](https://github.com/revotech-group/pontkit/compare/server-v3.14.1...server-v3.14.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* **server:** PontivePlatform mints usage_ingest and usage_consume secret keys ([d496358](https://github.com/revotech-group/pontkit/commit/d496358cddf1b2fcd63d2d2936a43d3d15cec2d4))
+
 ## [3.14.1](https://github.com/revotech-group/pontkit/compare/server-v3.14.0...server-v3.14.1) (2026-12-15)
 
 
