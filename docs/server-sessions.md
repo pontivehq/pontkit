@@ -117,8 +117,10 @@ starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
 - **Several sign-ins at once.** Each sign-in's transaction (its `state`,
   nonce and PKCE verifier) waits in one encrypted cookie beside the others
   pending in the same browser: up to four, for ten minutes each. A sign-in in
-  one tab does not undo one in another, and the callback ends only the one
-  whose `state` it carries.
+  one tab and a sign-up in another both complete, and so does the flow on
+  screen when a start made for another page is never used. The callback ends
+  only the one whose `state` it carries. (Two tabs on the same page share the
+  auth server's flow for that page, and complete the newer one.)
 
 ### Signing in on the app's own pages
 
