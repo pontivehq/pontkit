@@ -57,9 +57,11 @@ export interface PontiveAuth {
    * `mode: "server"`, and `domain` is
    * `basePath`: the widgets reach the frontend API through the SDK's own
    * route, so `<Signin>` and `<Signup>` sign users in on your pages with the
-   * session kept on the server (pontive-spec 52). Call it in a server
-   * component and pass them to the client component that renders the
-   * provider.
+   * session kept on the server (pontive-spec 52), and the signed-in widgets
+   * get who is signed in (`session`) and draw their tokens through the same
+   * route (§15.3). Call it in a server component and pass them to the client
+   * component that renders the provider. In server mode it reads the
+   * request's cookies, as `auth()` does.
    */
   providerProps(): Promise<ProviderProps>;
 }
@@ -116,7 +118,22 @@ export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
   return {
     handlers: { GET: route, POST: route },
 
-    providerProps: () => core.providerProps(),
+    async providerProps() {
+      const props = await core.providerProps();
+      if (props.mode !== "server") return props;
+
+      // Server mode: who is signed in, for the signed-in widgets. Read as
+      // auth() reads it; outside a request (a static render) there is no one.
+      let cookieHeader: string;
+      try {
+        const { cookies } = await import("next/headers");
+        cookieHeader = (await cookies()).toString();
+      } catch {
+        return props;
+      }
+
+      return core.providerProps(cookieHeader);
+    },
 
     async auth() {
       // Imported here, not at the top: next/headers only exists inside a

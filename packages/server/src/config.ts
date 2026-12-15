@@ -1,5 +1,8 @@
 import type { TenancyMode } from "./env";
 
+/** The scopes the SDK signs in with when none are configured (`ServerAuthConfig.scopes`). */
+export const DEFAULT_SCOPES = "openid email profile pontive:me:read pontive:me:manage";
+
 /**
  * What an app tells the SDK, and the defaults for everything it doesn't.
  *
@@ -65,7 +68,15 @@ export interface ServerAuthConfig {
    */
   authPath?: string;
 
-  /** Default `openid email profile offline_access`. */
+  /**
+   * The scopes the SDK signs in with. Default `openid email profile
+   * pontive:me:read pontive:me:manage`: the me scopes let the profile, session
+   * and approval widgets draw their token (pontive-spec 52 §15.3 item 6), and a
+   * new app allows them. The billing, member and agent widgets need their own
+   * scopes, allowed on the app and named here. No `offline_access`: a new app
+   * does not allow it, and the refresh token is issued without it, bounded by
+   * the session.
+   */
   scopes?: string;
   /** Where the SDK's sign-in routes live. Default `/api/auth`. */
   basePath?: string;
@@ -200,7 +211,7 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     clientSecret: config.clientSecret || undefined,
     sessionSecret: config.sessionSecret ?? "",
     baseUrl: config.baseUrl ? new URL(config.baseUrl).origin : undefined,
-    scopes: config.scopes ?? "openid email profile offline_access",
+    scopes: config.scopes ?? DEFAULT_SCOPES,
     basePath: (config.basePath ?? "/api/auth").replace(/\/+$/, ""),
     redirectUri: config.redirectUri,
     signInPath: config.signInPath ?? "/login",

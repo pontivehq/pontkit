@@ -8,6 +8,17 @@ import type { RefreshOutcome, Session } from "@pontive/server";
 const outcome: { value: RefreshOutcome } = { value: { session: null, setCookies: [], cookieHeader: "" } };
 /** What the core's prepareFlow answers, and the requests it was asked about. */
 const prepare = { cookies: [] as string[], calls: [] as Request[] };
+/** The core's providerProps: its mode, and the cookie headers it was given. */
+const props = { mode: undefined as "server" | undefined, calls: [] as (string | null | undefined)[] };
+/** The request's cookies, as next/headers reads them; null: outside a request. */
+const requestCookies = { value: "pontive_session=s1" as string | null };
+
+vi.mock("next/headers", () => ({
+  cookies: async () => {
+    if (requestCookies.value === null) throw new Error("`cookies` was called outside a request scope");
+    return { toString: () => requestCookies.value };
+  },
+}));
 
 vi.mock("@pontive/server", () => ({
   createServerAuth: () => ({
@@ -19,7 +30,16 @@ vi.mock("@pontive/server", () => ({
       prepare.calls.push(req);
       return prepare.cookies;
     },
-    providerProps: async () => ({ appId: "app_1", domain: "https://i.example", claimUrl: "/api/auth/claim" }),
+    providerProps: async (cookieHeader?: string | null) => {
+      props.calls.push(cookieHeader);
+      return {
+        appId: "app_1",
+        domain: "https://i.example",
+        claimUrl: "/api/auth/claim",
+        ...(props.mode ? { mode: props.mode } : {}),
+        ...(cookieHeader !== undefined ? { session: null } : {}),
+      };
+    },
   }),
 }));
 
@@ -135,8 +155,30 @@ describe("pontiveAuth().handlers", () => {
 });
 
 describe("pontiveAuth().providerProps", () => {
-  it("hands the provider's props from the server, claim route included", async () => {
+  beforeEach(() => {
+    props.mode = undefined;
+    props.calls = [];
+    requestCookies.value = "pontive_session=s1";
+  });
+
+  it("hands the provider's props from the server, claim route included, reading no cookies in browser mode", async () => {
     expect(await pontiveAuth().providerProps()).toEqual({ appId: "app_1", domain: "https://i.example", claimUrl: "/api/auth/claim" });
+    expect(props.calls).toEqual([undefined]);
+  });
+
+  it("gives the core the request's cookies in server mode, for the session the signed-in widgets read", async () => {
+    props.mode = "server";
+
+    expect(await pontiveAuth().providerProps()).toMatchObject({ mode: "server", session: null });
+    expect(props.calls).toEqual([undefined, "pontive_session=s1"]);
+  });
+
+  it("gives no session outside a request, where there are no cookies to read", async () => {
+    props.mode = "server";
+    requestCookies.value = null;
+
+    expect(await pontiveAuth().providerProps()).not.toHaveProperty("session");
+    expect(props.calls).toEqual([undefined]);
   });
 });
 

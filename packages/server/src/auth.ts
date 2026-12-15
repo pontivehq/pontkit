@@ -1,6 +1,6 @@
 import { resolveConfig, type ResolvedConfig, type ServerAuthConfig } from "./config";
 import { isDevelopment, keylessApplies, keylessTenancyMode, processEnv, withEnvFallback } from "./env";
-import { createRuntimeConfigCache, RUNTIME_CONFIG_PATH } from "./runtime-config";
+import { createRuntimeConfigCache, RUNTIME_CONFIG_PATH, type RuntimeConfigCache } from "./runtime-config";
 import {
   claimLinkFor,
   ENV_FILE,
@@ -20,8 +20,10 @@ import {
   createCoreAuth,
   type CoreAuth,
   type ProviderProps,
+  type ProviderSession,
   type RefreshOutcome,
   type ServerAuth,
+  type Session,
 } from "./server-auth";
 
 declare const __PONTIVE_SERVER_VERSION__: string;
@@ -60,7 +62,35 @@ export function createServerAuth(config: ServerAuthConfig = {}, options: ServerA
   // An instance this project created keylessly keeps its claim route after a restart, when the
   // issuer now comes from .env.local: read keyless.json per call, in development only.
   const record = isDevelopment(env) ? () => matchingRecord(projectDir(options), cfg.issuer) : async () => null;
-  return withProviderProps(cfg, createCoreAuth(cfg), record);
+  const runtimeConfig = runtimeConfigFor(cfg);
+  return withProviderProps(cfg, createCoreAuth(cfg, runtimeConfig), record, runtimeConfig);
+}
+
+/** The instance's runtime config, one copy per process (./runtime-config.ts). */
+function runtimeConfigFor(cfg: ResolvedConfig): RuntimeConfigCache {
+  return createRuntimeConfigCache({ url: `${cfg.issuer}${RUNTIME_CONFIG_PATH}`, fetch: cfg.fetch });
+}
+
+/** The session as the page's widgets read it: who is signed in and where, nothing secret. */
+function pageSession(session: Session | null): ProviderSession | null {
+  if (!session) return null;
+  const { id, email, name, username, picture } = session.user;
+  return {
+    user: {
+      sub: id,
+      ...(email ? { email } : {}),
+      ...(name ? { name } : {}),
+      ...(username ? { username } : {}),
+      ...(picture ? { picture } : {}),
+    },
+    organization: session.organization,
+  };
+}
+
+/** `body[key]` when it is an absolute http(s) URL. */
+function urlFrom(body: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = body?.[key];
+  return typeof value === "string" && /^https?:\/\//i.test(value) ? value : undefined;
 }
 
 function projectDir(options: ServerAuthOptions): string {
@@ -94,9 +124,13 @@ function text(status: number, body: string): Response {
  * the page loads the kit without asking for it first (pontive-spec 52 §14.5,
  * C1; ./runtime-config.ts).
  */
-function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Promise<KeylessRecord | null>): ServerAuth {
+function withProviderProps(
+  cfg: ResolvedConfig,
+  core: CoreAuth,
+  record: () => Promise<KeylessRecord | null>,
+  runtimeConfig: RuntimeConfigCache,
+): ServerAuth {
   const claimPath = `${cfg.basePath}/${CLAIM_ROUTE}`;
-  const runtimeConfig = createRuntimeConfigCache({ url: `${cfg.issuer}${RUNTIME_CONFIG_PATH}`, fetch: cfg.fetch });
 
   async function claim(found: KeylessRecord): Promise<Response> {
     try {
@@ -123,20 +157,40 @@ function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Pr
     getSession: cookieHeader => core.getSession(cookieHeader),
     refresh: request => core.refresh(request),
     prepareFlow: request => core.prepareFlow(request),
-    async providerProps(): Promise<ProviderProps> {
-      const [found, body] = await Promise.all([record(), runtimeConfig.forPage()]);
+    async providerProps(cookieHeader?: string | null): Promise<ProviderProps> {
       // A confidential app's widgets run in server mode (pontive-spec 52): the
       // frontend API through this SDK's own route, each flow bound to an
       // authorization request this server pushes, ending in a code for its
       // callback. Nothing to configure: rendering <Signin> is embedded sign-in.
       const server = cfg.mode === "server";
+      const [found, body, session] = await Promise.all([
+        record(),
+        runtimeConfig.forPage(),
+        server && cookieHeader !== undefined ? core.getSession(cookieHeader) : Promise.resolve(undefined),
+      ]);
       // Where the widgets reach the frontend API, which forwards it to the issuer as it is.
       const domain = server ? cfg.basePath : cfg.authPath;
+      // The signed-in widgets, in server mode (pontive-spec 52 §15.3 items 3
+      // and 4): who is signed in, the hosts they call, and the scopes the
+      // setup hints name. Their tokens come from this SDK's widget-token route.
+      const apiBaseUrl = urlFrom(body, "api_base_url");
+      const authzBaseUrl = urlFrom(body, "authz_base_url");
       return {
         appId: cfg.clientId,
         domain,
         ...(found ? { claimUrl: claimPath } : {}),
-        ...(server ? { mode: "server" as const, signinUrl: cfg.signInPath, signupUrl: cfg.signUpPath } : {}),
+        ...(server
+          ? {
+              mode: "server" as const,
+              signinUrl: cfg.signInPath,
+              signupUrl: cfg.signUpPath,
+              issuer: cfg.issuer,
+              scope: cfg.scopes,
+              ...(apiBaseUrl ? { apiBaseUrl } : {}),
+              ...(authzBaseUrl ? { authzBaseUrl } : {}),
+              ...(session !== undefined ? { session: pageSession(session) } : {}),
+            }
+          : {}),
         ...(body ? { runtimeConfig: { url: `${domain}${RUNTIME_CONFIG_PATH}`, body } } : {}),
       };
     },
@@ -212,7 +266,8 @@ function createKeylessAuth(merged: ServerAuthConfig, options: ServerAuthOptions)
       sessionSecret: merged.sessionSecret || instance.env.PONTIVE_SESSION_SECRET,
       fetch: watchForRefusal(merged.fetch, instance.record, logger),
     });
-    return withProviderProps(cfg, createCoreAuth(cfg), () => matchingRecord(dir, cfg.issuer));
+    const runtimeConfig = runtimeConfigFor(cfg);
+    return withProviderProps(cfg, createCoreAuth(cfg, runtimeConfig), () => matchingRecord(dir, cfg.issuer), runtimeConfig);
   }
 
   function auth(): Promise<ServerAuth> {
@@ -272,8 +327,8 @@ function createKeylessAuth(merged: ServerAuthConfig, options: ServerAuthOptions)
         throw err;
       }
     },
-    async providerProps() {
-      return (await auth()).providerProps();
+    async providerProps(cookieHeader?: string | null) {
+      return (await auth()).providerProps(cookieHeader);
     },
   };
 }

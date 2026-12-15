@@ -74,6 +74,7 @@ export type {
 export type {
   PontEvent,
   ProviderInputProps,
+  ProviderSession,
   FlowWidgetProps,
   ConsentProps,
   AccountMenuProps,

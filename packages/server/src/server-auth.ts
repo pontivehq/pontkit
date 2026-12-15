@@ -36,7 +36,7 @@ import {
   previewCallbackRedirectUri,
 } from "./preview-hosts";
 import { RefreshCoordinator } from "./refresh";
-import type { PageRuntimeConfig } from "./runtime-config";
+import { READ_TIMEOUT_MS, type PageRuntimeConfig, type RuntimeConfigCache } from "./runtime-config";
 import { seal, unseal } from "./seal";
 import {
   ORGANIZATION_ERROR_PARAM,
@@ -85,7 +85,11 @@ export interface Session {
   claims: Record<string, unknown>;
 }
 
-/** What the cookie holds: the session plus the refresh token, which the app never sees. */
+/**
+ * The session as the SDK holds it: the session cookie's, plus the refresh
+ * token, which the app never sees. The refresh token is kept in a cookie of its
+ * own (`RefreshTokenCookie`), never in the session cookie.
+ */
 interface StoredSession extends Omit<Session, "organization" | "claims"> {
   refreshToken?: string;
   /**
@@ -94,6 +98,43 @@ interface StoredSession extends Omit<Session, "organization" | "claims"> {
    * revoking the refresh token rather than at the end-session endpoint.
    */
   embedded?: boolean;
+}
+
+/**
+ * The refresh token's cookie, `{cookieName}_rt` (pontive-spec 52 §15.3 item
+ * 2): apart from the session cookie, so a widget token's draw, which rotates
+ * the refresh token, writes it without writing the session cookie, and cannot
+ * undo an organization switch made beside it. Bound to its session by the
+ * issuer's `sid`: one written for another session is not read.
+ */
+interface RefreshTokenCookie {
+  refreshToken: string;
+  sessionId?: string;
+}
+
+/** The two audiences a page may draw a widget token for, by name (pontive-spec 52 §15.3 item 1). */
+export type WidgetAudience = "me" | "management";
+
+/**
+ * The header a widget token's request carries (`@pontive/pontkit-core`'s
+ * server-mode account client sends it). The route refuses a request without
+ * it: a page on another site cannot send a custom header without the
+ * browser's preflight, which this route never answers.
+ */
+export const WIDGET_TOKEN_HEADER = "x-pontive-sdk";
+
+/**
+ * A drawn widget token's cookie, `{cookieName}_wt_me` or `_wt_mgmt`, on
+ * `basePath` only: the token, when it expires, and the session and
+ * organization it was drawn in, outside which it is not handed back.
+ */
+interface WidgetTokenCookie {
+  accessToken: string;
+  /** Epoch milliseconds. */
+  expiresAt: number;
+  scopes: string[];
+  sessionId?: string;
+  organizationId: string | null;
 }
 
 /** A sign-in in progress, sealed into its own short-lived cookie. */
@@ -178,8 +219,27 @@ export interface ServerAuth {
    * instance is an unclaimed one this project created (keyless mode), the
    * claim route for the development banner's *Claim it*. Render the provider
    * with them from server code.
+   *
+   * In server mode, given the request's `Cookie` header, also the signed-in
+   * user and organization (`session`, nothing secret), which the signed-in
+   * widgets read (pontive-spec 52 §15.3 item 3). `@pontive/nextjs` passes it.
    */
-  providerProps(): Promise<ProviderProps>;
+  providerProps(cookieHeader?: string | null): Promise<ProviderProps>;
+}
+
+/** Who is signed in, as the page's widgets read it: OpenID Connect's names, nothing secret. */
+export interface ProviderSessionUser {
+  sub: string;
+  email?: string;
+  name?: string;
+  username?: string;
+  picture?: string;
+}
+
+/** The session as `providerProps()` gives it to the page (server mode). */
+export interface ProviderSession {
+  user: ProviderSessionUser;
+  organization: Organization | null;
 }
 
 /** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`, and in confidential mode `mode`). */
@@ -211,6 +271,37 @@ export interface ProviderProps {
    * 150 ms; the page asks for it then, as before.
    */
   runtimeConfig?: PageRuntimeConfig;
+  /**
+   * Server mode: who is signed in, or null for nobody, when `providerProps()`
+   * was given the request's cookies. The signed-in widgets read it (pontive-spec
+   * 52 §15.3 item 3); their tokens come from the SDK's `widget-token` route.
+   */
+  session?: ProviderSession | null;
+  /**
+   * Server mode: the auth domain, the issuer. The signed-in widgets call its
+   * `/v1/me` with their token, while `domain` is the SDK's route, which
+   * forwards the frontend API alone (pontive-spec 52 §15.3 item 4).
+   */
+  issuer?: string;
+  /**
+   * Server mode: the region's management API and authz host, from the
+   * instance's runtime config, where the member and agent widgets and the
+   * entitlement check call. Absent while this server has no runtime config:
+   * the page then reads them from its own.
+   */
+  apiBaseUrl?: string;
+  authzBaseUrl?: string;
+  /** Server mode: the scopes the SDK signs in with, which the widgets' setup hints read. */
+  scope?: string;
+}
+
+/** The route, under `basePath`, that draws a token for the signed-in widgets (pontive-spec 52 §15.3 item 1). */
+export const WIDGET_TOKEN_ROUTE = "widget-token";
+
+/** A widget token and the rotated refresh token its draw returned. */
+interface DrawnWidgetToken {
+  token: WidgetTokenCookie;
+  refreshToken: string;
 }
 
 /**
@@ -457,15 +548,49 @@ function expiresAtFrom(token: TokenResponse): number {
 /** What both modes do; `createServerAuth` adds the provider's props and keyless mode's claim route. */
 export type CoreAuth = Omit<ServerAuth, "providerProps">;
 
-/** The auth for a resolved config: the confidential mode's, or the browser SDK's. */
-export function createCoreAuth(cfg: ResolvedConfig): CoreAuth {
-  return cfg.mode === "browser" ? createBrowserAuth(cfg) : createSessionAuth(cfg);
+/**
+ * The auth for a resolved config: the confidential mode's, or the browser
+ * SDK's. `runtimeConfig` is the instance's, which names the management API a
+ * widget token is drawn for.
+ */
+export function createCoreAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCache): CoreAuth {
+  return cfg.mode === "browser" ? createBrowserAuth(cfg) : createSessionAuth(cfg, runtimeConfig);
 }
 
-function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
+/** The me audience, `https://{auth domain}/me/` (api-route-review D31): every `{auth}/v1/me/*` route's. */
+export function meAudience(issuer: string): string {
+  return `https://${new URL(issuer).host}/me/`;
+}
+
+/**
+ * The management API's audience, its origin (api-route-review D51), from the
+ * runtime config's `api_base_url`; null unless that is an absolute http(s) URL.
+ */
+export function managementAudience(body: Record<string, unknown> | undefined): string | null {
+  const raw = body?.api_base_url;
+  if (typeof raw !== "string" || !/^https?:\/\//i.test(raw)) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** A widget token is handed back from its cookie while it has more than this left (pontive-spec 52 §15.3 item 2). */
+const WIDGET_TOKEN_MARGIN_MS = 60_000;
+
+function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCache): CoreAuth {
   const client: ClientCredentials = { issuer: cfg.issuer, clientId: cfg.clientId, clientSecret: cfg.clientSecret };
   const txCookie = `${cfg.cookieName}_tx`;
   const coordinator = new RefreshCoordinator<StoredSession | null>();
+  // A widget token's draw, keyed by the refresh token and the audience: never
+  // handed the app's own refreshed tokens, nor the reverse (F38).
+  const widgetCoordinator = new RefreshCoordinator<DrawnWidgetToken | null>();
+  const rtCookie = `${cfg.cookieName}_rt`;
+  // The widget tokens' cookies are on basePath, and a `__Host-` name is kept
+  // only with `Path=/`: theirs take `__Secure-` instead.
+  const wtBase = cfg.cookieName.startsWith("__Host-") ? `__Secure-${cfg.cookieName.slice("__Host-".length)}` : cfg.cookieName;
+  const wtCookies: Record<WidgetAudience, string> = { me: `${wtBase}_wt_me`, management: `${wtBase}_wt_mgmt` };
 
   /** The sign-ins pending in this browser, newest first, none older than the transaction's lifetime. */
   async function pendingSignIns(cookies: Map<string, string>): Promise<PendingSignIn[]> {
@@ -529,20 +654,74 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     return url.toString();
   };
 
-  async function readStored(cookies: Map<string, string>): Promise<StoredSession | null> {
+  /**
+   * The session in `cookies`, with its refresh token from its own cookie when
+   * `withRefreshToken`: only one written for this session (its `sid`).
+   */
+  async function readStored(cookies: Map<string, string>, withRefreshToken = true): Promise<StoredSession | null> {
     const raw = readChunked(cookies, cfg.cookieName);
     if (raw === null) return null;
 
-    const stored = await unseal<StoredSession>(raw, cfg.sessionSecret);
-    if (!stored) cfg.logger.warn("[pontive] session cookie could not be read (sealed with another secret, or truncated)");
+    const sealed = await unseal<StoredSession>(raw, cfg.sessionSecret);
+    if (!sealed) {
+      cfg.logger.warn("[pontive] session cookie could not be read (sealed with another secret, or truncated)");
+      return null;
+    }
 
-    return stored;
+    const { refreshToken: _never, ...stored } = sealed;
+    if (!withRefreshToken) return stored;
+
+    const held = cookies.get(rtCookie);
+    const rt = held ? await unseal<RefreshTokenCookie>(held, cfg.sessionSecret) : null;
+    if (held && rt?.sessionId !== stored.sessionId) {
+      cfg.logger.warn("[pontive] the refresh token cookie could not be read, or is another session's");
+    }
+
+    return rt && rt.sessionId === stored.sessionId ? { ...stored, refreshToken: rt.refreshToken } : stored;
   }
 
-  async function writeStored(cookies: Map<string, string>, stored: StoredSession, request: Request): Promise<string[]> {
-    const sealed = await seal({ ...stored }, cfg.sessionSecret, cfg.sessionMaxAgeSeconds);
+  /**
+   * The refresh token's cookie for `stored`, or its deletion when it has none.
+   * Updates `cookies` in place, as `writeChunked` does.
+   */
+  async function refreshTokenCookie(cookies: Map<string, string>, stored: StoredSession, request: Request): Promise<string> {
+    if (!stored.refreshToken) {
+      cookies.delete(rtCookie);
+      return serializeCookie(rtCookie, "", cookieAttrs(request, 0));
+    }
 
-    return writeChunked(cookies, cfg.cookieName, sealed, cookieAttrs(request, cfg.sessionMaxAgeSeconds));
+    const held: RefreshTokenCookie = { refreshToken: stored.refreshToken, sessionId: stored.sessionId };
+    const sealed = await seal({ ...held }, cfg.sessionSecret, cfg.sessionMaxAgeSeconds);
+    cookies.set(rtCookie, sealed);
+
+    return serializeCookie(rtCookie, sealed, cookieAttrs(request, cfg.sessionMaxAgeSeconds));
+  }
+
+  /** Writes the session cookie and the refresh token's. */
+  async function writeStored(cookies: Map<string, string>, stored: StoredSession, request: Request): Promise<string[]> {
+    const { refreshToken: _held, ...session } = stored;
+    const sealed = await seal(session, cfg.sessionSecret, cfg.sessionMaxAgeSeconds);
+
+    return [
+      ...writeChunked(cookies, cfg.cookieName, sealed, cookieAttrs(request, cfg.sessionMaxAgeSeconds)),
+      await refreshTokenCookie(cookies, stored, request),
+    ];
+  }
+
+  /** Deletes the widget tokens' cookies: a sign-in, a switch and every sign-out do. */
+  function clearWidgetTokens(cookies: Map<string, string>, request: Request): string[] {
+    return Object.values(wtCookies).map((name) => {
+      cookies.delete(name);
+      return serializeCookie(name, "", { ...cookieAttrs(request, 0), path: cfg.basePath });
+    });
+  }
+
+  /** Deletes every cookie the session is held in: the session's, the refresh token's and the widget tokens'. */
+  function clearAll(cookies: Map<string, string>, request: Request): string[] {
+    const setCookies = clearChunked(cookies, cfg.cookieName, cookieAttrs(request, 0));
+    cookies.delete(rtCookie);
+
+    return [...setCookies, serializeCookie(rtCookie, "", cookieAttrs(request, 0)), ...clearWidgetTokens(cookies, request)];
   }
 
   // The organization and the claims are read from the access token each time
@@ -617,7 +796,13 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     issuer: cfg.issuer,
     basePath: cfg.basePath,
     fetch: cfg.fetch,
-    ownCookie: (name: string) => name === txCookie || name === cfg.cookieName || name.startsWith(`${cfg.cookieName}.`),
+    ownCookie: (name: string) =>
+      name === txCookie ||
+      name === rtCookie ||
+      name === wtCookies.me ||
+      name === wtCookies.management ||
+      name === cfg.cookieName ||
+      name.startsWith(`${cfg.cookieName}.`),
     logger: cfg.logger,
     vouch: { clientId: cfg.clientId, clientSecret: cfg.clientSecret!, proxyHops: cfg.proxyHops },
   };
@@ -935,7 +1120,8 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
         ...(tx.embedded ? { embedded: true } : {}),
       };
 
-      setCookies.push(...(await writeStored(cookies, stored, request)));
+      // Another session's widget tokens never carry over to this one.
+      setCookies.push(...(await writeStored(cookies, stored, request)), ...clearWidgetTokens(cookies, request));
     } catch (err) {
       cfg.logger.warn("[pontive] sign-in failed:", err instanceof Error ? err.message : String(err));
       return finish(toSignIn(request, "exchange_failed"));
@@ -948,7 +1134,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     const cookies = parseCookies(request.headers.get("cookie"));
     // Read before clearing: the session holds the sid the issuer's logout needs.
     const stored = await readStored(cookies);
-    const setCookies = clearChunked(cookies, cfg.cookieName, cookieAttrs(request, 0));
+    const setCookies = clearAll(cookies, request);
 
     // Signed in embedded: no browser holds the session at the issuer, and
     // one the browser may hold there for another app is not this one. Revoking
@@ -1011,38 +1197,192 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
    * user must be able to act there; a refusal leaves the session exactly as it
    * was and tells the app why on its return path, because a refused switch is
    * not a sign-out.
+   *
+   * Asked for JSON (`Accept: application/json`, the server-mode organization
+   * switcher, pontive-spec 52 §15.3 item 3), from a page on this origin only,
+   * it answers `{ organization }`, or the refusal's code: `403 not_a_member`,
+   * `401 not_signed_in`, `400 invalid_request`, `502 switch_failed`. Either
+   * way a switch clears the widget tokens, which were drawn in the
+   * organization left.
    */
   async function switchOrganization(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const cookies = parseCookies(request.headers.get("cookie"));
     const returnTo = safePath(url.searchParams.get("returnTo"), cfg.afterSignInPath);
     const organizationId = url.searchParams.get("organization_id");
+    const wantsJson = (request.headers.get("accept") ?? "").includes("application/json");
     const back = (error?: string) => {
       const target = new URL(returnTo, publicOrigin(cfg, request));
       if (error) target.searchParams.set(ORGANIZATION_ERROR_PARAM, error);
       return target.toString();
     };
+    const refused = (status: number, error: string) => (wantsJson ? json(status, { error }) : redirect(back(error)));
+
+    if (wantsJson && !fromThisOrigin(request)) {
+      return json(403, { error: "forbidden", error_description: "only a page on this app's origin can switch its organization" });
+    }
 
     const stored = await readStored(cookies);
-    if (!stored?.refreshToken) return redirect(toSignIn(request));
-    if (!organizationId) return redirect(back("invalid_request"));
+    if (!stored?.refreshToken) return wantsJson ? json(401, { error: "not_signed_in" }) : redirect(toSignIn(request));
+    if (!organizationId) return refused(400, "invalid_request");
 
     let tokens: TokenResponse;
     try {
       // Not through the coordinator: a switch is not interchangeable with a
       // plain refresh another request may be running for the same token. Both
       // spending it at once is what the auth server's reuse grace is for.
-      tokens = await refreshTokens(client, cfg.fetch, stored.refreshToken, organizationId);
+      tokens = await refreshTokens(client, cfg.fetch, stored.refreshToken, { organizationId });
     } catch (err) {
-      if (err instanceof TokenEndpointError && err.code === "invalid_request") {
-        return redirect(back("not_a_member"));
-      }
+      if (err instanceof TokenEndpointError && err.code === "invalid_request") return refused(403, "not_a_member");
 
       cfg.logger.warn("[pontive] organization switch failed:", err instanceof Error ? err.message : String(err));
-      return redirect(back("switch_failed"));
+      return refused(502, "switch_failed");
     }
 
-    return redirect(back(), await writeStored(cookies, renewed(stored, tokens), request));
+    const switched = renewed(stored, tokens);
+    const setCookies = [...(await writeStored(cookies, switched, request)), ...clearWidgetTokens(cookies, request)];
+
+    return wantsJson
+      ? json(200, { organization: publicSession(switched).organization }, setCookies)
+      : redirect(back(), setCookies);
+  }
+
+  /**
+   * `POST {basePath}/widget-token` with `{ "audience": "me" | "management" }`
+   * (pontive-spec 52 §15.3 items 1 and 2): a token for the signed-in widgets,
+   * drawn with the session's refresh token, which this server holds. Answers
+   * `{ access_token, scopes, expires_in }`, the shape `@pontive/oidc-client`
+   * hands the widgets in browser mode.
+   *
+   * - The audience is mapped here from its name, never taken from the page: the
+   *   me audience from the issuer, the management API's origin from the
+   *   instance's runtime config. So the page cannot ask for a token to any
+   *   other API.
+   * - Only a page on this origin, with the SDK's header, may ask: the session
+   *   cookie rides on every request to the app.
+   * - A token still good for a minute, drawn for this session in the
+   *   organization it is in now, is handed back from its cookie, so a page
+   *   load does not draw again.
+   * - A draw writes the rotated refresh token's cookie and its own token's,
+   *   never the session cookie: it cannot undo a switch or another audience's
+   *   draw, and it leaves the app's own access token as it is.
+   * - No session, or a refresh token the issuer refuses: `401 not_signed_in`,
+   *   with every cookie cleared, as the middleware's refresh signs the user
+   *   out. A draw refused for its scope or audience: `400` with the issuer's
+   *   code (`invalid_scope`, `invalid_target`).
+   */
+  async function widgetToken(request: Request): Promise<Response> {
+    if (!fromThisOrigin(request) || !request.headers.has(WIDGET_TOKEN_HEADER)) {
+      return json(403, { error: "forbidden", error_description: "only the widgets on this app's origin can ask for a token" });
+    }
+
+    let name: unknown;
+    try {
+      name = ((await request.json()) as { audience?: unknown } | null)?.audience;
+    } catch {
+      name = undefined;
+    }
+    if (name !== "me" && name !== "management") {
+      return json(400, { error: "invalid_request", error_description: 'audience is "me" or "management"' });
+    }
+
+    const cookies = parseCookies(request.headers.get("cookie"));
+    const stored = await readStored(cookies);
+    if (!stored?.refreshToken) return json(401, { error: "not_signed_in" }, clearAll(cookies, request));
+
+    let audience: string | null;
+    if (name === "me") {
+      audience = meAudience(cfg.issuer);
+    } else {
+      audience = managementAudience(await runtimeConfig?.forPage(READ_TIMEOUT_MS));
+      if (!audience) {
+        cfg.logger.warn("[pontive] the instance's runtime config names no management API; no management token can be drawn");
+        return json(503, { error: "temporarily_unavailable", error_description: "the management API is not known yet" });
+      }
+    }
+
+    const organizationId = publicSession(stored).organization?.id ?? null;
+    const answer = (token: WidgetTokenCookie, setCookies: string[] = []) =>
+      json(
+        200,
+        {
+          access_token: token.accessToken,
+          scopes: token.scopes,
+          expires_in: Math.max(0, Math.floor((token.expiresAt - Date.now()) / 1000)),
+        },
+        setCookies,
+      );
+
+    const heldRaw = cookies.get(wtCookies[name]);
+    const held = heldRaw ? await unseal<WidgetTokenCookie>(heldRaw, cfg.sessionSecret) : null;
+    if (
+      held &&
+      held.sessionId === stored.sessionId &&
+      held.organizationId === organizationId &&
+      Date.now() < held.expiresAt - WIDGET_TOKEN_MARGIN_MS
+    ) {
+      return answer(held);
+    }
+
+    let drawn: DrawnWidgetToken | null;
+    try {
+      drawn = await widgetCoordinator.run(`${stored.refreshToken} ${audience}`, () =>
+        drawWidgetToken(stored, audience, organizationId),
+      );
+    } catch (err) {
+      if (err instanceof TokenEndpointError) {
+        return json(400, { error: err.code, error_description: "the issuer refused the widget token" });
+      }
+
+      cfg.logger.warn("[pontive] could not draw a widget token:", err instanceof Error ? err.message : String(err));
+      return json(502, { error: "temporarily_unavailable", error_description: "could not reach the issuer" });
+    }
+
+    if (!drawn) return json(401, { error: "not_signed_in" }, clearAll(cookies, request));
+
+    const maxAge = Math.max(0, Math.floor((drawn.token.expiresAt - Date.now()) / 1000));
+    const sealed = await seal({ ...drawn.token }, cfg.sessionSecret, maxAge);
+
+    return answer(drawn.token, [
+      await refreshTokenCookie(cookies, { ...stored, refreshToken: drawn.refreshToken }, request),
+      serializeCookie(wtCookies[name], sealed, { ...cookieAttrs(request, maxAge), path: cfg.basePath }),
+    ]);
+  }
+
+  /**
+   * Spends the refresh token once for a widget token, returning it with the
+   * rotated refresh token, or null when the issuer refused the refresh token
+   * for good. A refusal of the scope or the audience throws, and so does
+   * anything transient, so the coordinator hands neither to other requests.
+   */
+  async function drawWidgetToken(
+    stored: StoredSession,
+    audience: string,
+    organizationId: string | null,
+  ): Promise<DrawnWidgetToken | null> {
+    try {
+      const tokens = await refreshTokens(client, cfg.fetch, stored.refreshToken!, { resource: audience });
+
+      return {
+        // A response without one means rotation is off: the token in hand is still current.
+        refreshToken: tokens.refresh_token ?? stored.refreshToken!,
+        token: {
+          accessToken: tokens.access_token,
+          expiresAt: expiresAtFrom(tokens),
+          scopes: (tokens.scope ?? "").split(" ").filter(Boolean),
+          sessionId: stored.sessionId,
+          organizationId,
+        },
+      };
+    } catch (err) {
+      if (err instanceof TokenEndpointError && (err.code === "invalid_scope" || err.code === "invalid_target")) throw err;
+      if (err instanceof TokenEndpointError && err.status >= 400 && err.status < 500) {
+        cfg.logger.warn("[pontive] the refresh token was refused for a widget token; signing out:", err.message);
+        return null;
+      }
+
+      throw err;
+    }
   }
 
   /**
@@ -1077,6 +1417,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
       if (route === SWITCH_ORGANIZATION_ROUTE && (request.method === "GET" || request.method === "POST")) {
         return switchOrganization(request);
       }
+      if (route === WIDGET_TOKEN_ROUTE && request.method === "POST") return widgetToken(request);
 
       // A flow's start, bound here to an authorization request (pontive-spec 52 §14.2).
       if (request.method === "POST" && FLOW_START.test(route)) return startFlow(request);
@@ -1089,7 +1430,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     prepareFlow,
 
     async getSession(cookieHeader) {
-      const stored = await readStored(parseCookies(cookieHeader));
+      const stored = await readStored(parseCookies(cookieHeader), false);
       if (!stored) return null;
 
       if (Date.now() >= stored.expiresAt) {
@@ -1124,7 +1465,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
       if (Date.now() < stored.expiresAt - cfg.refreshSkewSeconds * 1000) return unchanged(publicSession(stored));
 
       const signOutNow = (): RefreshOutcome => {
-        const setCookies = clearChunked(cookies, cfg.cookieName, cookieAttrs(request, 0));
+        const setCookies = clearAll(cookies, request);
         return { session: null, setCookies, cookieHeader: formatCookieHeader(cookies) };
       };
 

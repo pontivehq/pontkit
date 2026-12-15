@@ -61,6 +61,12 @@ export type PontEvent<K extends string> = K extends keyof HTMLElementEventMap
     ? UndeclaredEvents[K]
     : CustomEvent<unknown>;
 
+/** Server mode: who is signed in, as `providerProps()` gives it. Nothing secret. */
+export interface ProviderSession {
+  user: { sub: string; email?: string; name?: string; username?: string; picture?: string };
+  organization: { id: string; roles: string[]; permissions: string[] } | null;
+}
+
 /** The inputs of `<pont-provider>` (pontkit-core docs/kit/provider.md). */
 export interface ProviderInputProps {
   /** Required. */
@@ -84,18 +90,36 @@ export interface ProviderInputProps {
    * `"server"`: the app's server holds the session (a confidential app with
    * embedded sign-in, pontive-spec 52). Each flow's start goes to the app's
    * server, which binds it to an authorization request it pushes, and the
-   * flow ends in a code for its callback; the provider keeps no auth state of
-   * its own, so `<SignedIn>`, `<SignedOut>` and `<Authenticated>` see nobody
-   * signed in: gate on the server (`auth()`, the middleware). `@pontive/nextjs`'s
+   * flow ends in a code for its callback. Who is signed in is the server's
+   * (`session`): `<SignedIn>`, `<SignedOut>` and `<Authenticated>` follow it,
+   * and the signed-in widgets draw their tokens through the SDK's route. Gate
+   * on the server too (`auth()`, the middleware). `@pontive/nextjs`'s
    * `providerProps()` sets it, with `domain`, for an app with a client secret.
    * Default: browser mode.
    */
   mode?: "browser" | "server";
   /**
+   * Server mode: who is signed in, or null for nobody (`providerProps()`
+   * gives it, pontive-spec 52 §15.3). Nothing secret: the signed-in widgets
+   * draw their tokens from the SDK's `widget-token` route.
+   */
+  session?: ProviderSession | null;
+  /**
+   * The auth domain the signed-in widgets call for the user's own `/v1/me`,
+   * when `domain` reaches only the frontend API (server mode, where
+   * `providerProps()` sets it). Default: `domain`.
+   */
+  issuer?: string;
+  /**
+   * The authz host, for the entitlement check (`https://authz.us.pontive.com`).
+   * Default: `apiBaseUrl` with its `api.` label made `authz.`.
+   */
+  authzBaseUrl?: string;
+  /**
    * The regional API the default account client calls for organization
    * management (`https://api.us.pontive.com`, routes under `/v1`). Absolute
    * http(s) only: the auth proxy forwards the auth domain's `/v1/me`, not the
-   * API host's routes.
+   * API host's routes. Default: the instance's, from its runtime config.
    */
   apiBaseUrl?: string;
   /** The identifier to pre-fill (default: the URL's `login_hint`). */

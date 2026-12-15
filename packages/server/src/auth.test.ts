@@ -88,6 +88,9 @@ describe("the environment fallback (spec 47 §6.1)", () => {
       mode: "server",
       signinUrl: "/login",
       signupUrl: "/signup",
+      // The signed-in widgets' auth domain and the scopes the setup hints name (pontive-spec 52 §15.3).
+      issuer: ISSUER,
+      scope: "openid email profile pontive:me:read pontive:me:manage",
     });
     expect((await createServerAuth({ clientId: "app_passed" }, { projectDir: dir }).providerProps()).appId).toBe("app_passed");
   });
@@ -118,6 +121,8 @@ describe("the environment fallback (spec 47 §6.1)", () => {
       // The pages whose flow the middleware starts with the page load (pontive-spec 52 §14.3).
       signinUrl: "/sign-in",
       signupUrl: "/sign-up",
+      issuer: ISSUER,
+      scope: "openid email profile pontive:me:read pontive:me:manage",
     });
   });
 
@@ -232,6 +237,8 @@ describe("keyless mode (spec 47 §6.2)", () => {
       mode: "server",
       signinUrl: "/login",
       signupUrl: "/signup",
+      issuer: ISSUER,
+      scope: "openid email profile pontive:me:read pontive:me:manage",
     });
     // The instance, then its runtime config for the page (pontive-spec 52 §14.5), which this fake doesn't serve.
     expect(calls.map((c) => c.url)).toEqual([`${API}/v1/unclaimed-instances`, `${ISSUER}/v1/frontend/runtime-config`]);

@@ -4,6 +4,7 @@ import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetOidcCaches } from "./oidc";
+import { unseal } from "./seal";
 import { createServerAuth } from "./auth";
 import type { ServerAuth } from "./server-auth";
 
@@ -50,6 +51,13 @@ class FakeIssuer {
   hangStarts = false;
   /** The start's answer, in place of the first screen. */
   startAnswer: unknown;
+  /** The issuer's session id, the id token's `sid`. */
+  sid = "sess_1";
+  /** A refresh naming a resource (a widget token): the scopes its answer carries, or its refusal. */
+  widgetScopes = "pontive:me:read pontive:me:manage";
+  widgetRefusal: { status: number; error: string } | undefined;
+  /** The instance's runtime config, or none (404). */
+  runtimeConfig: Record<string, unknown> | undefined;
 
   fetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
@@ -104,6 +112,12 @@ class FakeIssuer {
 
     if (url === `${ISSUER}/jwks.json`) return Response.json({ keys: [publicJwk] });
 
+    if (url === `${ISSUER}/v1/frontend/runtime-config`) {
+      return this.runtimeConfig
+        ? Response.json(this.runtimeConfig, { headers: { "cache-control": "public, max-age=60" } })
+        : new Response("not found", { status: 404 });
+    }
+
     if (url === `${ISSUER}/oauth2/token`) {
       const body = new URLSearchParams(init?.body as URLSearchParams);
       const authorization = new Headers(init?.headers).get("authorization");
@@ -116,6 +130,20 @@ class FakeIssuer {
       await new Promise((r) => setTimeout(r, 20));
       if (this.refreshStatus !== 200) {
         return Response.json({ error: "invalid_grant", error_description: "nope" }, { status: this.refreshStatus });
+      }
+
+      if (body.get("resource")) {
+        if (this.widgetRefusal) {
+          return Response.json({ error: this.widgetRefusal.error, error_description: "no" }, { status: this.widgetRefusal.status });
+        }
+        this.generation++;
+        return Response.json({
+          access_token: `wt_${this.generation}`,
+          refresh_token: `rt_${this.generation}`,
+          token_type: "Bearer",
+          expires_in: 600,
+          scope: this.widgetScopes,
+        });
       }
 
       const organization = body.get("organization_id");
@@ -171,7 +199,7 @@ class FakeIssuer {
     };
 
     if (withIdToken) {
-      out.id_token = await new SignJWT({ nonce: this.nonce, email: "jane@acme.test", name: "Jane", email_verified: true, sid: "sess_1" })
+      out.id_token = await new SignJWT({ nonce: this.nonce, email: "jane@acme.test", name: "Jane", email_verified: true, sid: this.sid })
         .setProtectedHeader({ alg: "RS256", kid: "k1" })
         .setIssuer(ISSUER)
         .setAudience(CLIENT_ID)
@@ -488,7 +516,7 @@ describe("embedded sign-in (pontive-spec 52)", () => {
       response_type: "code",
       client_id: CLIENT_ID,
       redirect_uri: `${ORIGIN}/api/auth/callback`,
-      scope: "openid email profile offline_access",
+      scope: "openid email profile pontive:me:read pontive:me:manage",
       code_challenge_method: "S256",
       organization_id: "org_1",
       login_hint: "jane@acme.test",
@@ -531,7 +559,7 @@ describe("embedded sign-in (pontive-spec 52)", () => {
 
     const pushed = issuer.parCalls[0].body;
     expect(pushed.get("organization_id")).toBe("org_1");
-    expect(pushed.get("scope")).toBe("openid email profile offline_access");
+    expect(pushed.get("scope")).toBe("openid email profile pontive:me:read pontive:me:manage");
     expect(pushed.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback`);
   });
 
@@ -1477,5 +1505,330 @@ describe("sign-ins pending at once in one browser (pontive-spec 52 §14.3)", () 
     const cb = await auth.handle(request(`/api/auth/callback?code=c1&state=${signin.get("state")}`, jar));
 
     expect(cb!.headers.get("location")).toBe(`${ORIGIN}/signed-in`);
+  });
+});
+
+// The signed-in widgets in server mode (pontive-spec 52 §15.3): the refresh
+// token and each widget token in cookies of their own, the widget-token route,
+// and the switch route's JSON answer.
+describe("the signed-in widgets' tokens (pontive-spec 52 §15.3)", () => {
+  const ME = "https://acme.auth.example/me/";
+  const API = "https://api.us.example";
+
+  function widgetToken(jar: Jar, audience: unknown, headers: Record<string, string> = {}): Promise<Response | null> {
+    return auth.handle(
+      new Request(`${ORIGIN}/api/auth/widget-token`, {
+        method: "POST",
+        headers: {
+          cookie: jar.header(),
+          "content-type": "application/json",
+          "sec-fetch-site": "same-origin",
+          "x-pontive-sdk": "1",
+          ...headers,
+        },
+        body: JSON.stringify({ audience }),
+      }),
+    );
+  }
+
+  function switchJson(jar: Jar, organizationId: string, headers: Record<string, string> = {}): Promise<Response | null> {
+    return auth.handle(
+      new Request(`${ORIGIN}/api/auth/switch-organization?organization_id=${organizationId}`, {
+        method: "POST",
+        headers: { cookie: jar.header(), accept: "application/json", "sec-fetch-site": "same-origin", ...headers },
+      }),
+    );
+  }
+
+  const draws = () => issuer.tokenCalls.filter((c) => c.body.get("resource"));
+  const names = (res: Response) => res.headers.getSetCookie().map((c) => c.slice(0, c.indexOf("=")));
+
+  it("keeps the refresh token in a cookie of its own, never in the session cookie", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    const session = await unseal<Record<string, unknown>>(jar.cookies.get("pontive_session")!, SESSION_SECRET);
+    expect(session).not.toBeNull();
+    expect(session).not.toHaveProperty("refreshToken");
+    expect(await unseal(jar.cookies.get("pontive_session_rt")!, SESSION_SECRET)).toMatchObject({ refreshToken: "rt_1", sessionId: "sess_1" });
+  });
+
+  it("does not read another session's refresh token: a session without its own is signed out at its refresh", async () => {
+    issuer.accessTtl = 30;
+    const mine = new Jar();
+    await signIn(mine);
+    issuer.sid = "sess_2";
+    const theirs = new Jar();
+    await signIn(theirs);
+
+    mine.cookies.set("pontive_session_rt", theirs.cookies.get("pontive_session_rt")!);
+    const out = await auth.refresh(request("/projects", mine));
+
+    expect(out.session).toBeNull();
+    expect(issuer.refreshCalls).toBe(0);
+  });
+
+  it("draws a me token with the refresh token, writing the rotated refresh token and its own cookie, never the session cookie", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+    const session = jar.cookies.get("pontive_session");
+
+    const res = await widgetToken(jar, "me");
+    jar.applyResponse(res!);
+
+    expect(res!.status).toBe(200);
+    expect(res!.headers.get("cache-control")).toBe("no-store");
+    const answer = await res!.json();
+    expect(answer).toMatchObject({ access_token: "wt_2", scopes: ["pontive:me:read", "pontive:me:manage"] });
+    // Counted down from the token's expiry, rounded down.
+    expect(answer.expires_in).toBeGreaterThanOrEqual(598);
+    expect(answer.expires_in).toBeLessThanOrEqual(600);
+    expect(draws()).toHaveLength(1);
+    expect(draws()[0].body.get("resource")).toBe(ME);
+    expect(draws()[0].body.get("refresh_token")).toBe("rt_1");
+    expect(draws()[0].authorization).toMatch(/^Basic /);
+
+    expect(names(res!).sort()).toEqual(["pontive_session_rt", "pontive_session_wt_me"]);
+    expect(res!.headers.getSetCookie().find((c) => c.startsWith("pontive_session_wt_me="))).toContain("Path=/api/auth;");
+    expect(jar.cookies.get("pontive_session")).toBe(session);
+    // The app's own access token is as it was.
+    expect((await auth.getSession(jar.header()))?.accessToken).toBe("at_1");
+    // The next refresh spends the rotated refresh token.
+    expect(await unseal(jar.cookies.get("pontive_session_rt")!, SESSION_SECRET)).toMatchObject({ refreshToken: "rt_2", sessionId: "sess_1" });
+  });
+
+  it("hands back a held token while it has more than a minute left, drawing nothing", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+    jar.applyResponse((await widgetToken(jar, "me"))!);
+
+    const again = await widgetToken(jar, "me");
+
+    expect(again!.status).toBe(200);
+    expect((await again!.json()).access_token).toBe("wt_2");
+    expect(again!.headers.getSetCookie()).toEqual([]);
+    expect(draws()).toHaveLength(1);
+  });
+
+  it("draws once for concurrent requests of one audience", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    const answers = await Promise.all(Array.from({ length: 4 }, () => widgetToken(jar, "me")));
+
+    expect(draws()).toHaveLength(1);
+    for (const res of answers) expect((await res!.json()).access_token).toBe("wt_2");
+  });
+
+  it("draws a management token for the runtime config's management API, by its origin", async () => {
+    issuer.runtimeConfig = { api_base_url: `${API}/v1` };
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await widgetToken(jar, "management");
+
+    expect(res!.status).toBe(200);
+    expect(draws()[0].body.get("resource")).toBe(API);
+    expect(names(res!)).toContain("pontive_session_wt_mgmt");
+  });
+
+  it("answers 503 for a management token while the management API is not known, drawing nothing", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await widgetToken(jar, "management");
+
+    expect(res!.status).toBe(503);
+    expect(draws()).toHaveLength(0);
+  });
+
+  it("takes no audience but its two names", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    for (const audience of ["https://evil.example", "", null, { audience: "me" }]) {
+      expect((await widgetToken(jar, audience))!.status).toBe(400);
+    }
+    expect(draws()).toHaveLength(0);
+  });
+
+  it("refuses a page on another site, or a request without the SDK's header, drawing nothing", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    expect((await widgetToken(jar, "me", { "sec-fetch-site": "cross-site" }))!.status).toBe(403);
+    expect((await widgetToken(jar, "me", { "sec-fetch-site": "same-site" }))!.status).toBe(403);
+    const withoutHeader = new Request(`${ORIGIN}/api/auth/widget-token`, {
+      method: "POST",
+      headers: { cookie: jar.header(), "sec-fetch-site": "same-origin" },
+      body: JSON.stringify({ audience: "me" }),
+    });
+    expect((await auth.handle(withoutHeader))!.status).toBe(403);
+    expect(draws()).toHaveLength(0);
+  });
+
+  it("answers 401 and clears every cookie without a session", async () => {
+    const jar = new Jar();
+    const res = await widgetToken(jar, "me");
+
+    expect(res!.status).toBe(401);
+    expect(await res!.json()).toEqual({ error: "not_signed_in" });
+    expect(names(res!)).toEqual(expect.arrayContaining(["pontive_session_rt", "pontive_session_wt_me", "pontive_session_wt_mgmt"]));
+  });
+
+  it("signs out when the issuer refuses the refresh token, clearing every cookie", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+    issuer.refreshStatus = 400;
+
+    const res = await widgetToken(jar, "me");
+    jar.applyResponse(res!);
+
+    expect(res!.status).toBe(401);
+    expect(jar.cookies.has("pontive_session")).toBe(false);
+    expect(jar.cookies.has("pontive_session_rt")).toBe(false);
+  });
+
+  it("passes a refusal of the scope or the audience on with its code, and keeps the session", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+    issuer.widgetRefusal = { status: 400, error: "invalid_scope" };
+
+    const res = await widgetToken(jar, "me");
+    jar.applyResponse(res!);
+
+    expect(res!.status).toBe(400);
+    expect((await res!.json()).error).toBe("invalid_scope");
+    expect(jar.cookies.has("pontive_session")).toBe(true);
+    expect(jar.cookies.has("pontive_session_rt")).toBe(true);
+  });
+
+  it("switches for a page asking for JSON, answering the organization, and drops the tokens drawn before", async () => {
+    issuer.memberships = { org_a: ["admin"] };
+    const jar = new Jar();
+    await signIn(jar);
+    jar.applyResponse((await widgetToken(jar, "me"))!);
+    expect(jar.cookies.has("pontive_session_wt_me")).toBe(true);
+
+    const res = await switchJson(jar, "org_a");
+    jar.applyResponse(res!);
+
+    expect(res!.status).toBe(200);
+    expect(await res!.json()).toEqual({ organization: { id: "org_a", roles: ["admin"], permissions: ["member:manage"] } });
+    expect(jar.cookies.has("pontive_session_wt_me")).toBe(false);
+    // The switch spent the refresh token the draw rotated.
+    expect(issuer.tokenCalls.at(-1)?.body.get("refresh_token")).toBe("rt_2");
+
+    // A token drawn now is the new organization's.
+    jar.applyResponse((await widgetToken(jar, "me"))!);
+    expect(draws()).toHaveLength(2);
+  });
+
+  it("does not hand back a token drawn in another organization", async () => {
+    issuer.memberships = { org_a: ["admin"] };
+    const jar = new Jar();
+    await signIn(jar);
+    jar.applyResponse((await widgetToken(jar, "me"))!);
+    const held = jar.cookies.get("pontive_session_wt_me")!;
+
+    jar.applyResponse((await switchJson(jar, "org_a"))!);
+    jar.cookies.set("pontive_session_wt_me", held); // a cookie the browser had not yet dropped
+
+    const res = await widgetToken(jar, "me");
+    expect((await res!.json()).access_token).not.toBe("wt_2");
+    expect(draws()).toHaveLength(2);
+  });
+
+  it("answers a refused switch asked for JSON with its code, leaving the session", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await switchJson(jar, "org_x");
+
+    expect(res!.status).toBe(403);
+    expect(await res!.json()).toEqual({ error: "not_a_member" });
+    expect(res!.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("refuses a switch asked for JSON from another site", async () => {
+    issuer.memberships = { org_a: ["admin"] };
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await switchJson(jar, "org_a", { "sec-fetch-site": "cross-site" });
+
+    expect(res!.status).toBe(403);
+    expect(issuer.tokenCalls.some((c) => c.body.get("organization_id"))).toBe(false);
+  });
+
+  it("clears the refresh token's and the widget tokens' cookies at logout", async () => {
+    const jar = new Jar();
+    await signIn(jar);
+    jar.applyResponse((await widgetToken(jar, "me"))!);
+
+    const res = await auth.handle(request("/api/auth/logout", jar, "POST"));
+    jar.applyResponse(res!);
+
+    expect([...jar.cookies.keys()].filter((n) => n.startsWith("pontive_session"))).toEqual([]);
+  });
+
+  it("clears them all when the middleware's refresh signs the user out", async () => {
+    issuer.accessTtl = 30;
+    const jar = new Jar();
+    await signIn(jar);
+    jar.applyResponse((await widgetToken(jar, "me"))!);
+    issuer.refreshStatus = 400;
+
+    const out = await auth.refresh(request("/projects", jar));
+    jar.apply(out.setCookies);
+
+    expect([...jar.cookies.keys()].filter((n) => n.startsWith("pontive_session"))).toEqual([]);
+  });
+
+  it("never forwards the refresh token's or the widget tokens' cookies to the issuer", async () => {
+    let forwarded: string | null | undefined;
+    auth = makeAuth({
+      fetch: async (input, init) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (!url.startsWith(`${ISSUER}/v1/frontend/sessions`)) return issuer.fetch(input, init);
+        forwarded = new Headers(init?.headers).get("cookie");
+        return Response.json({});
+      },
+    });
+    const jar = new Jar();
+    await signIn(jar);
+    jar.applyResponse((await widgetToken(jar, "me"))!);
+    jar.cookies.set("other", "1");
+    expect(jar.cookies.has("pontive_session_rt") && jar.cookies.has("pontive_session_wt_me")).toBe(true);
+
+    await auth.handle(request("/api/auth/v1/frontend/sessions", jar));
+
+    expect(forwarded).toBe("other=1");
+  });
+
+  it("gives the provider the session, the auth domain and the management API in server mode", async () => {
+    issuer.runtimeConfig = { api_base_url: API, authz_base_url: "https://authz.us.example" };
+    issuer.memberships = { org_a: ["admin"] };
+    const jar = new Jar();
+    await signIn(jar);
+    jar.applyResponse((await switchJson(jar, "org_a"))!);
+
+    const props = await auth.providerProps(jar.header());
+
+    expect(props).toMatchObject({
+      mode: "server",
+      domain: "/api/auth",
+      issuer: ISSUER,
+      apiBaseUrl: API,
+      authzBaseUrl: "https://authz.us.example",
+      scope: "openid email profile pontive:me:read pontive:me:manage",
+      session: {
+        user: { sub: "user_1", email: "jane@acme.test", name: "Jane" },
+        organization: { id: "org_a", roles: ["admin"], permissions: ["member:manage"] },
+      },
+    });
+    expect(JSON.stringify(props)).not.toMatch(/rt_|at_|wt_/);
+    expect((await auth.providerProps("")).session).toBeNull();
+    expect(await auth.providerProps()).not.toHaveProperty("session");
   });
 });

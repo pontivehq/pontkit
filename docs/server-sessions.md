@@ -7,8 +7,12 @@ you give it a client secret.
 
 | Your app | Configure | Who signs in and refreshes | What the server reads |
 | --- | --- | --- | --- |
-| Regular app (embedded widgets), or public oauth app | no client secret | the browser SDK | the access token cookie the auth server keeps current |
-| Confidential oauth app | `clientSecret` + `sessionSecret` | the SDK, on your server | an encrypted session cookie it keeps |
+| Single-page or native app | no client secret | the browser SDK | the access token cookie the auth server keeps current |
+| Web app | `clientSecret` + `sessionSecret` | the SDK, on your server | an encrypted session cookie it keeps |
+
+An app's type decides which: a web app is a confidential client, whose client
+secret the dashboard creates with it, and a single-page or native app is a
+public one, which has no secret to keep.
 
 Either way `auth()` returns the same session, and either way exactly one thing
 spends the refresh token, so refresh-token rotation never signs anyone out.
@@ -54,7 +58,7 @@ browser through the auth server's session handshake, which renews the cookies
 and returns straight to the page. Fetches and client-side navigations are never
 redirected; the browser SDK renews the token for those on its own.
 
-## Confidential oauth apps
+## Web apps
 
 ```ts
 // lib/pontive.ts
@@ -112,8 +116,11 @@ starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
   out.
 - **Several replicas.** Refreshes that race across instances are absorbed by
   the auth server's short reuse grace window; no shared lock is needed.
-- **Nothing in the page.** Both tokens live only in an HttpOnly cookie,
-  encrypted with your session secret. Page JavaScript never sees either.
+- **Nothing in the page.** The tokens live only in HttpOnly cookies,
+  encrypted with your session secret: the session's, and the refresh token's
+  own (`{cookieName}_rt`, bound to the session it was issued to). Page
+  JavaScript never sees either. The signed-in widgets get short-lived tokens
+  of their own ([below](#the-signed-in-widgets)).
 - **Several sign-ins at once.** Each sign-in's transaction (its `state`,
   nonce and PKCE verifier) waits in one encrypted cookie beside the others
   pending in the same browser: up to four, for ten minutes each. A sign-in in
@@ -172,9 +179,11 @@ What happens underneath:
 - "Sign up" on the sign-in page and "Sign in" on the sign-up page go through
   the App Router (the provider passes it to the SDK): a route change, in
   which the other page's widget starts its own flow.
-- The provider keeps no auth state in this mode: gate pages on the server.
-- List the app's origin in its allowed origins, as for any page that shows a
-  sign-in widget.
+- The provider takes who is signed in from the server (`session`, below), so
+  `<SignedIn>` and `<SignedOut>` follow it; still gate pages on the server.
+- The app's origin is admitted from its redirect URIs: the callback's origin is
+  one of the app's origins. List an origin in the app's allowed origins only
+  for a page elsewhere that shows a sign-in widget.
 - **The user's address.** Every call the widget makes reaches the auth server
   from your server, so on its own the auth server would see your server's
   outbound address for every user. Its brute-force protection would then block
@@ -190,6 +199,38 @@ What happens underneath:
   balancer; 2 behind a CDN and a load balancer. Without `X-Forwarded-For` the
   route uses `X-Real-IP`. Whatever the browser sends under these names is
   dropped first, in either mode.
+
+### The signed-in widgets
+
+`<AccountSettings>`, `<OrganizationSwitcher>`, `<MemberManagement>` and the
+other signed-in widgets work on the same pages, with the browser still holding
+no refresh token (pontive-spec 52 §15). Nothing to set up for the user's own
+widgets (profile, sessions, approvals): pass `providerProps()` on whole.
+
+- `providerProps()` reads the request's cookies and gives the provider who is
+  signed in and where (`session: { user, organization }`, nothing secret),
+  the auth domain (`issuer`), and the region's management API and authz host
+  from the instance's runtime config (`apiBaseUrl`, `authzBaseUrl`).
+- A widget asks the SDK's route for its token: `POST {basePath}/widget-token`
+  with `{ "audience": "me" }` for the user's own `/v1/me`, or
+  `"management"` for the management API. The route draws it with the
+  session's refresh token, scoped to that one API, and keeps it in a cookie of
+  its own on `basePath` until a minute before it expires, so a page load draws
+  nothing new. Only a page on your origin, sending the SDK's header, can ask;
+  the audience is the route's to map, never the page's. The token goes to the
+  page, which calls the auth domain and the management API with it directly.
+- A widget's token is the scopes the session was signed in with, narrowed to
+  its API. The default scopes (`openid email profile pontive:me:read
+  pontive:me:manage`) cover the user's own widgets, and a new app allows
+  them. The member, billing and agent widgets need their own scopes: allow
+  them on the app and add them to `scopes`. The widget's setup hint names the
+  one missing.
+- The organization switcher switches through the switch route, which answers
+  it in JSON (`{ organization }`, or `403 not_a_member`), and reloads the page
+  in the new organization. A switch, a sign-in and a sign-out drop the
+  widgets' tokens.
+- A session the auth server no longer accepts answers `401`, with every cookie
+  cleared, and the widgets show the user as signed out.
 
 ## App builder previews
 
@@ -297,6 +338,9 @@ import { switchOrganizationPath } from "@pontive/nextjs/server";
 
 A switch the user cannot make (not a member) returns to `returnTo` with
 `?organization_error=not_a_member` and leaves the session exactly as it was.
+Asked for JSON (`Accept: application/json`, from a page on your origin), the
+route answers instead: `{ organization }`, or the refusal's code
+(`403 not_a_member`).
 
 ## The provider's props
 
@@ -304,8 +348,12 @@ A switch the user cannot make (not a member) returns to `returnTo` with
 SDK's own route for a confidential app, the auth proxy's path for a browser-SDK app) and, in
 keyless mode, `claimUrl`. A confidential app also gets `mode: "server"`, and its sign-in and
 sign-up pages as `signinUrl` and `signupUrl`
-([signing in on the app's own pages](#signing-in-on-the-apps-own-pages)). Call it in a server component and pass the result to the client component that
-renders the provider, so the browser never needs a `NEXT_PUBLIC_` copy of the client id
+([signing in on the app's own pages](#signing-in-on-the-apps-own-pages)), and what the
+signed-in widgets need: `session`, `issuer`, `scope`, `apiBaseUrl` and `authzBaseUrl`
+([the signed-in widgets](#the-signed-in-widgets)); `@pontive/nextjs` reads the request's
+cookies for `session`, and `@pontive/server`'s `providerProps(cookieHeader)` takes them. Call it
+in a server component and pass the result to the client component that renders the provider, so
+the browser never needs a `NEXT_PUBLIC_` copy of the client id
 ([the environment variables](keyless.md#the-variables)).
 
 It also carries the instance's runtime config, `runtimeConfig` (pontive-spec 52 §14.5): the

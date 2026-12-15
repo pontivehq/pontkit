@@ -23,14 +23,25 @@ export { FRONTEND_API_PREFIX } from "./frontend-api";
 export type { PageRuntimeConfig } from "./runtime-config";
 /** The auth proxy's header rules, which `@pontive/nextjs`'s `createAuthProxy` shares. */
 export { downstreamHeaders, upstreamHeaders } from "./proxy-headers";
-export type { ProviderProps, RefreshOutcome, ServerAuth, Session, SessionUser } from "./server-auth";
+export type {
+  ProviderProps,
+  ProviderSession,
+  ProviderSessionUser,
+  RefreshOutcome,
+  ServerAuth,
+  Session,
+  SessionUser,
+  WidgetAudience,
+} from "./server-auth";
+/** The signed-in widgets' token route in server mode (pontive-spec 52 §15.3). */
+export { WIDGET_TOKEN_HEADER, WIDGET_TOKEN_ROUTE } from "./server-auth";
 export {
   ORGANIZATION_ERROR_PARAM,
   SWITCH_ORGANIZATION_ROUTE,
   switchOrganizationPath,
   type Organization,
 } from "./organization";
-export type { ServerAuthConfig } from "./config";
+export { DEFAULT_SCOPES, type ServerAuthConfig } from "./config";
 export {
   actorLimitReached,
   ConsumeBusyError,

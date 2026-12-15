@@ -20,16 +20,14 @@ In the dashboard, create an app for the instance:
 
 | Setting | Value |
 |---|---|
-| Type / mode | **Web**, **OAuth** |
-| Client type | **Confidential** — then generate a client secret (shown once) |
+| Type | **Web app**: your server signs users in and keeps the tokens. It is a confidential client; the dashboard creates its client secret with it (shown once) |
 | Redirect URIs | `https://app.acme.com/api/auth/callback/pontive` |
 | Post-logout redirect URIs | `https://app.acme.com/` |
 | Sign-in URL (`initiate_login_uri`) | `https://app.acme.com/login` (step 4) |
-| Security → refresh token **Delivery** | **Response body** |
 
-The last one matters: a confidential app gets its refresh token as a browser
-cookie unless it asks for the response body, and NextAuth calls the token
-endpoint from your server, where a cookie is no use.
+A web app takes its refresh token in the token response's body, which is what
+NextAuth needs: it calls the token endpoint from your server, where a browser
+cookie is no use. Nothing to set.
 
 ## 2. Configure the provider
 

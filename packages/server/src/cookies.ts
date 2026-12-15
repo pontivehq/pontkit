@@ -24,6 +24,12 @@ export interface CookieAttributes {
   sameSite?: "Lax" | "None";
   /** `false` for a cookie the page's script reads (the prepared start, pontive-spec 52 §14.3). Default `true`. */
   httpOnly?: boolean;
+  /**
+   * The cookie's `Path`. Default `/`. A widget token's cookie is on the SDK's
+   * `basePath`, so page requests do not carry it (pontive-spec 52 §15.3 item 2).
+   * Never for a `__Host-` name, which browsers keep only with `Path=/`.
+   */
+  path?: string;
 }
 
 /** Parses a `Cookie` request header into name → value. */
@@ -50,7 +56,8 @@ export function formatCookieHeader(cookies: Map<string, string>): string {
 }
 
 /**
- * A `Set-Cookie` value. Always HttpOnly, host-only and `Path=/`, and
+ * A `Set-Cookie` value. HttpOnly unless `attrs` say otherwise, host-only,
+ * `Path=/` unless `attrs` name another, and
  * `SameSite=Lax` unless `attrs` say `None`: Lax is what lets the cookie ride
  * the top-level redirect back from the sign-in page, and nothing here is ever
  * for script. `SameSite=None` is always `Secure`, as browsers require.
@@ -62,7 +69,13 @@ export function formatCookieHeader(cookies: Map<string, string>): string {
  */
 export function serializeCookie(name: string, value: string, attrs: CookieAttributes): string {
   const sameSite = attrs.sameSite ?? "Lax";
-  const parts = [`${name}=${value}`, "Path=/", ...(attrs.httpOnly === false ? [] : ["HttpOnly"]), `SameSite=${sameSite}`, `Max-Age=${attrs.maxAge}`];
+  const parts = [
+    `${name}=${value}`,
+    `Path=${attrs.path ?? "/"}`,
+    ...(attrs.httpOnly === false ? [] : ["HttpOnly"]),
+    `SameSite=${sameSite}`,
+    `Max-Age=${attrs.maxAge}`,
+  ];
   if (attrs.secure || sameSite === "None") parts.push("Secure");
 
   return parts.join("; ");
