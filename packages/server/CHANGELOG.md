@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.18.1](https://github.com/revotech-group/pontkit/compare/server-v3.18.0...server-v3.18.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **server:** a field the API may answer null, or lets you set to null, is typed T | null, regenerated from pontive-sdk-gen 95734e7 ([96f7c26](https://github.com/revotech-group/pontkit/commit/96f7c2687ef956f29bcac5a3c2242e78edfc7ce5))
+* **server:** a request field is typed T | null only where null clears it, regenerated from pontive-sdk-gen f82447b ([aef75ac](https://github.com/revotech-group/pontkit/commit/aef75ac2f08b8686fbe38e33a0ac7a96542e794c))
+
 ## [3.18.0](https://github.com/revotech-group/pontkit/compare/server-v3.17.0...server-v3.18.0) (2026-12-15)
 
 
