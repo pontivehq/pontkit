@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.14.0](https://github.com/revotech-group/pontkit/compare/server-v3.13.0...server-v3.14.0) (2026-12-15)
+
+
+### Features
+
+* **server:** keyless mode and pontive init take a tenancy mode, tenancyMode or PONTIVE_TENANCY_MODE ([0833603](https://github.com/revotech-group/pontkit/commit/08336034ec013a1930213c99f11681d9705fda0f))
+* **server:** one browser can have several sign-ins pending at once, each completed by its own state ([d9704f7](https://github.com/revotech-group/pontkit/commit/d9704f7e45bd57cc32d2e095c2f1c93a9def3b77))
+* **server:** PontivePlatform previews and upgrades a project to b2b, with typed refusals ([b4008ba](https://github.com/revotech-group/pontkit/commit/b4008ba75e2845408806937bf72e1479d16ac2c9))
+
 ## [3.13.0](https://github.com/revotech-group/pontkit/compare/server-v3.12.0...server-v3.13.0) (2026-12-15)
 
 

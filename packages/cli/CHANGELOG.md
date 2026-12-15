@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.14.0](https://github.com/revotech-group/pontkit/compare/pontive-v3.13.0...pontive-v3.14.0) (2026-12-15)
+
+
+### Features
+
+* **server:** keyless mode and pontive init take a tenancy mode, tenancyMode or PONTIVE_TENANCY_MODE ([0833603](https://github.com/revotech-group/pontkit/commit/08336034ec013a1930213c99f11681d9705fda0f))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^3.13.0 to ^3.14.0
+
 ## [3.13.0](https://github.com/revotech-group/pontkit/compare/pontive-v3.12.0...pontive-v3.13.0) (2026-12-15)
 
 
