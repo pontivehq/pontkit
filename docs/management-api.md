@@ -79,9 +79,10 @@ Billing is typed like the rest: `pontive.billing.invoices.get(id)` resolves to
 an `Invoice`, and `pontive.billing.customers.create` takes a
 `CreateCustomerRequest`.
 
-A field the API may answer null, or lets you set to null, is typed `T | null`.
-In a request body, a key left out keeps what the API has and `null` sends null,
-which clears it:
+A field the API may answer null is typed `T | null`. In a request body, a field
+is `T | null` only where null clears something, as on an update: a key left out
+keeps what the API has and `null` sends null, which clears it. Any other
+optional field is a key you set or leave out:
 
 ```ts
 await pontive.agents.update("agt_…", { jwks_uri: null });          // clears it
