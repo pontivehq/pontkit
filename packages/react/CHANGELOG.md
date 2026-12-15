@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.14.1](https://github.com/revotech-group/pontkit/compare/react-v3.14.0...react-v3.14.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/react needs @pontive/oidc-client 1.16.0, whose switch between the sign-in and sign-up pages sends the other page's start as the route changes, safe beside the server's several pending sign-ins ([099021f](https://github.com/revotech-group/pontkit/commit/099021fa06865d3dc00b40b4a5ee1eda7c04f985))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.14.0 to ^3.14.1
+
 ## [3.14.0](https://github.com/revotech-group/pontkit/compare/react-v3.13.0...react-v3.14.0) (2026-12-15)
 
 
