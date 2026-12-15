@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.13.0](https://github.com/revotech-group/pontkit/compare/server-v3.12.0...server-v3.13.0) (2026-12-15)
+
+
+### Features
+
+* **server:** the management client has no user billing subject ([0cc04e9](https://github.com/revotech-group/pontkit/commit/0cc04e9fe05dd4db33dbb781ed85337638aac859))
+
 ## [3.12.0](https://github.com/revotech-group/pontkit/compare/server-v3.11.0...server-v3.12.0) (2026-12-15)
 
 
