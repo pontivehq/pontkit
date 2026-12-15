@@ -82,6 +82,8 @@ describe("the environment fallback (spec 47 §6.1)", () => {
       appId: "app_env",
       domain: "/api/auth",
       mode: "server",
+      signinUrl: "/login",
+      signupUrl: "/signup",
     });
     expect((await createServerAuth({ clientId: "app_passed" }, { projectDir: dir }).providerProps()).appId).toBe("app_passed");
   });
@@ -100,10 +102,18 @@ describe("the environment fallback (spec 47 §6.1)", () => {
     vi.stubEnv("PONTIVE_CLIENT_SECRET", "csk_env");
     vi.stubEnv("PONTIVE_SESSION_SECRET", "s".repeat(40));
 
-    expect(await createServerAuth({ authPath: "/auth/", basePath: "/auth/session/" }, { projectDir: dir }).providerProps()).toEqual({
+    expect(
+      await createServerAuth(
+        { authPath: "/auth/", basePath: "/auth/session/", signInPath: "/sign-in", signUpPath: "/sign-up" },
+        { projectDir: dir },
+      ).providerProps(),
+    ).toEqual({
       appId: "app_env",
       domain: "/auth/session",
       mode: "server",
+      // The pages whose flow the middleware starts with the page load (pontive-spec 52 §14.3).
+      signinUrl: "/sign-in",
+      signupUrl: "/sign-up",
     });
   });
 
@@ -164,6 +174,8 @@ describe("keyless mode (spec 47 §6.2)", () => {
       domain: "/api/auth",
       claimUrl: "/api/auth/claim",
       mode: "server",
+      signinUrl: "/login",
+      signupUrl: "/signup",
     });
     expect(calls).toHaveLength(1);
     const body = calls[0]!.body as { app: unknown; client: { name: string; version: string } };

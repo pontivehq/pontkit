@@ -137,6 +137,9 @@ export function createBrowserAuth(cfg: ResolvedConfig): CoreAuth {
 
     getSession: read,
 
+    // Browser mode's widgets start their own flows, from the page.
+    prepareFlow: async () => [],
+
     async refresh(request) {
       const cookieHeader = request.headers.get("cookie");
       const session = await read(cookieHeader);

@@ -63,6 +63,13 @@ export interface ServerAuthConfig {
   redirectUri?: string;
   /** The app's own sign-in page: failed sign-ins and signed-out users land here. Default `/login`. */
   signInPath?: string;
+  /**
+   * The app's own sign-up page. With `signInPath`, where the middleware starts
+   * the widget's flow with a browser's page load (pontive-spec 52 §14.3): set
+   * both to the pages that render `<Signin>` and `<Signup>`. In server mode
+   * `providerProps()` gives the provider the same two. Default `/signup`.
+   */
+  signUpPath?: string;
   /** Where a sign-in lands when it did not start from a page. Default `/`. */
   afterSignInPath?: string;
   /** An OIDC `prompt` to send, e.g. `login`. */
@@ -130,6 +137,7 @@ export interface ResolvedConfig {
   basePath: string;
   redirectUri?: string;
   signInPath: string;
+  signUpPath: string;
   afterSignInPath: string;
   prompt?: string;
   cookieName: string;
@@ -186,6 +194,7 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     basePath: (config.basePath ?? "/api/auth").replace(/\/+$/, ""),
     redirectUri: config.redirectUri,
     signInPath: config.signInPath ?? "/login",
+    signUpPath: config.signUpPath ?? "/signup",
     afterSignInPath: config.afterSignInPath ?? "/",
     prompt: config.prompt,
     cookieName: config.cookieName ?? "pontive_session",

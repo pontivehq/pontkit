@@ -128,7 +128,8 @@ is all it takes. The browser still never holds a token (pontive-spec 52).
 
 What happens underneath:
 
-- `providerProps()` gives the provider `mode: "server"` and `domain` the SDK's
+- `providerProps()` gives the provider `mode: "server"`, the sign-in and
+  sign-up pages (`signInPath`, `signUpPath`), and `domain` the SDK's
   own route (`basePath`, `/api/auth`). The widget reaches the auth server's
   frontend API through that route, so there is no auth proxy to run: the route
   you mounted for sign-in carries it, and keeps your session cookie to itself.
@@ -141,6 +142,18 @@ What happens underneath:
   pushed again once. The issuer must offer pushed authorization requests;
   without them the start answers `501` (`par_unsupported`). Not on an app
   builder's preview, which signs in through `/api/auth/login`.
+- **The first screen comes with the page.** When a browser loads the sign-in
+  page (`signInPath`, default `/login`) or the sign-up page (`signUpPath`,
+  default `/signup`) and nobody is signed in, the middleware starts that flow
+  itself, as the widget would, and sets its cookies on the page's response;
+  the widget then shows the first screen without a request of its own. Set
+  the two paths to the pages that render `<Signin>` and `<Signup>`;
+  `providerProps()` gives the provider the same two as `signinUrl` and
+  `signupUrl`. Only a real page load
+  starts one (a browser's navigation, never a prefetch, a route change or a
+  client that sends no fetch metadata), and not while a flow is already
+  running in that browser. If the start fails or takes over two seconds, or
+  the page asks for something else, the widget starts the flow as above.
 - The completed flow sends the page to `callback` with a one-time code, which
   is redeemed as after the hosted page, and on to the page's `redirect_url` (on
   this origin), else the provider's `signinRedirectUrl`, else `afterSignInPath`.
@@ -151,7 +164,7 @@ What happens underneath:
   endpoint: no browser holds that session. A hosted sign-in logs out as before.
 - "Sign up" on the sign-in page and "Sign in" on the sign-up page go through
   the App Router (the provider passes it to the SDK): a route change, in
-  which the other page's widget asks for its own `request_uri`.
+  which the other page's widget starts its own flow.
 - The provider keeps no auth state in this mode: gate pages on the server.
 - List the app's origin in its allowed origins, as for any page that shows a
   sign-in widget.
@@ -281,7 +294,8 @@ A switch the user cannot make (not a member) returns to `returnTo` with
 
 `pontive.providerProps()` gives the `<Provider>` what the server knows: `appId`, `domain` (the
 SDK's own route for a confidential app, the auth proxy's path for a browser-SDK app) and, in
-keyless mode, `claimUrl`. A confidential app also gets `mode: "server"`
+keyless mode, `claimUrl`. A confidential app also gets `mode: "server"`, and its sign-in and
+sign-up pages as `signinUrl` and `signupUrl`
 ([signing in on the app's own pages](#signing-in-on-the-apps-own-pages)). Call it in a server component and pass the result to the client component that
 renders the provider, so the browser never needs a `NEXT_PUBLIC_` copy of the client id
 ([the environment variables](keyless.md#the-variables)).

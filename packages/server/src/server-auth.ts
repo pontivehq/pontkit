@@ -1,4 +1,4 @@
-import type { JWTPayload } from "jose";
+import { base64url, type JWTPayload } from "jose";
 
 import { createBrowserAuth } from "./browser-mode";
 import { forwardFrontendApi } from "./frontend-api";
@@ -158,6 +158,18 @@ export interface ServerAuth {
    */
   refresh(request: Request): Promise<RefreshOutcome>;
   /**
+   * Starts the widget's flow with the page (pontive-spec 52 §14.3): on a
+   * browser's page load of `signInPath` or `signUpPath`, signed out, the
+   * sign-in or sign-up flow is started as the widget would start it, so the
+   * page arrives with its first screen. Returns the cookies to set on the
+   * page's response (the flow's, the sign-in's transaction, and the first
+   * screen for the widget), or none: in browser mode, on any other request,
+   * when a flow is already running in this browser, or when the start fails
+   * or takes over two seconds, and the widget then starts it as before. For
+   * middleware, which can set cookies on a page's response.
+   */
+  prepareFlow(request: Request): Promise<string[]>;
+  /**
    * What the app's `<Provider>` needs, from the server: the app's id (so no
    * `NEXT_PUBLIC_` copy of it is needed), the auth domain, and, while the
    * instance is an unclaimed one this project created (keyless mode), the
@@ -180,6 +192,14 @@ export interface ProviderProps {
   claimUrl?: string;
   /** `"server"`: confidential mode, where this server holds the session (pontive-spec 52). Absent in browser mode. */
   mode?: "server";
+  /**
+   * The sign-in and sign-up pages, `signInPath` and `signUpPath`, in server
+   * mode: the pages whose flow the middleware starts with the page load
+   * (pontive-spec 52 §14.3), so the widgets name the same ones. Absent in
+   * browser mode.
+   */
+  signinUrl?: string;
+  signupUrl?: string;
 }
 
 /**
@@ -188,6 +208,30 @@ export interface ProviderProps {
  * request it pushes (pontive-spec 52 §14.2).
  */
 const FLOW_START = /^v1\/frontend\/authflows\/[^/]+\/start$/;
+
+/**
+ * The first screen of a flow started with the page, for the widget to read
+ * (`@pontive/oidc-client`'s `takePreparedStart`): not HttpOnly, used once,
+ * `__Host-` on https. Deflated (zlib) and base64url-encoded: a first screen is
+ * over 3 KB of JSON, which as base64url alone outgrows a cookie.
+ */
+const PREPARED_START_COOKIE = "pontive_prepared_start";
+const PREPARED_START_MAX_AGE = 120;
+/** How long a page waits for its flow's start: past it, the widget starts it. */
+const PREPARE_BUDGET_MS = 2000;
+/** A cookie's name and value together stay under the 4096 bytes every browser keeps. */
+const COOKIE_BYTES = 4000;
+
+/** `text` deflated (zlib, RFC 1950), as `DecompressionStream("deflate")` reads it. */
+async function deflate(text: string): Promise<Uint8Array> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** auth-api's flow cookie for an intent (pontive-spec 52 F13): set, a flow is running in this browser. */
+function flowCookieName(intent: string): string {
+  return `__Host-pontive_authflow_session_${intent}`;
+}
 
 /** What a start asks the SDK to put on the authorization request it pushes: strings only, anything else ignored. */
 interface AskedAuthorizationRequest {
@@ -237,6 +281,20 @@ function requestUriRefused(status: number, text: string): boolean {
 
 const DEFAULT_ACCESS_TTL_SECONDS = 900;
 const TRANSACTION_MAX_AGE = 600;
+
+/**
+ * `raw` as a path with its query and fragment when it resolves on `base`'s
+ * origin, as the widget reads a page's `redirect_url`; else undefined.
+ */
+function pathOnOrigin(raw: string | null, base: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw, base);
+    return url.origin === new URL(base).origin ? `${url.pathname}${url.search}${url.hash}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Only a same-origin path may be returned to after sign-in: no open redirect. */
 function safePath(value: string | null | undefined, fallback: string): string {
@@ -616,6 +674,155 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     }
   }
 
+  /**
+   * Which flow a request's page starts with it (pontive-spec 52 §14.3), or
+   * null. Only a browser's load of the sign-in or sign-up page, never a
+   * prefetch, prerender or router fetch, nor a client that sends no fetch
+   * metadata (most bots, uptime checks and link previews start nothing). Not
+   * when a flow is already running in this browser, which the widget resumes
+   * or replaces as before, nor a link that resumes one, nor for anyone signed
+   * in, nor on an app builder's preview.
+   */
+  function preparableIntent(request: Request): "signin" | "signup" | null {
+    if (request.method !== "GET") return null;
+
+    const h = request.headers;
+    if (h.get("sec-fetch-mode") !== "navigate" || h.get("sec-fetch-dest") !== "document") return null;
+    if (h.has("sec-purpose") || h.has("purpose")) return null;
+
+    const url = new URL(request.url);
+    const intent = url.pathname === cfg.signInPath ? "signin" : url.pathname === cfg.signUpPath ? "signup" : null;
+    if (!intent) return null;
+    if (url.searchParams.has("resume") || url.searchParams.has("continue")) return null;
+
+    const cookies = parseCookies(h.get("cookie"));
+    if (cookies.has(flowCookieName(intent)) || readChunked(cookies, cfg.cookieName) !== null) return null;
+    if (usesPreviewCallback(request)) return null;
+
+    return intent;
+  }
+
+  async function prepareFlow(request: Request): Promise<string[]> {
+    const intent = preparableIntent(request);
+    if (!intent) return [];
+
+    // The start the widget would send from this page (oidc-client's
+    // startNewFlow): the page's URL and query, the app's sign-in and sign-up
+    // pages, and what its authorization request asks. Scope and flow are the
+    // pushed request's and the app's (pontive-spec 52 F25).
+    const origin = publicOrigin(cfg, request);
+    const url = new URL(request.url);
+    const page = `${url.pathname}${url.search}`;
+    const query = url.searchParams;
+
+    const asked: AskedAuthorizationRequest = {};
+    const returnTo = pathOnOrigin(query.get("redirect_url"), `${origin}${page}`);
+    if (returnTo) asked.return_to = returnTo;
+    for (const key of ["organization_id", "login_hint", "invite_token"] as const) {
+      const value = query.get(key);
+      if (value) asked[key] = value;
+    }
+    const locales = query.get("locales") || undefined;
+    const metadata: Record<string, string> = {};
+    query.forEach((value, key) => {
+      metadata[key] = value;
+    });
+
+    const body = {
+      app_id: cfg.clientId,
+      origin_url: `${origin}${page}`,
+      signin_url: cfg.signInPath,
+      signup_url: cfg.signUpPath,
+      ...(locales ? { locales } : {}),
+      metadata,
+      auth_base_url: `${origin}${cfg.basePath}`,
+      authorization_request: asked,
+    };
+
+    // As the widget's start arrives here: same-origin, from the user's browser
+    // (its cookies, language, agent and address), through step A's handler.
+    const headers = new Headers({
+      "content-type": "application/json",
+      accept: "application/json",
+      origin,
+      "sec-fetch-site": "same-origin",
+    });
+    for (const name of ["cookie", "user-agent", "accept-language", "x-forwarded-for", "x-real-ip"]) {
+      const value = request.headers.get(name);
+      if (value) headers.set(name, value);
+    }
+    const start = new Request(`${origin}${cfg.basePath}/v1/frontend/authflows/${intent}/start`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let started: Response | null;
+    try {
+      started = await Promise.race([
+        startFlow(start),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), PREPARE_BUDGET_MS);
+        }),
+      ]);
+    } catch (err) {
+      cfg.logger.warn("[pontive] could not start the flow with the page; the widget starts it:", err instanceof Error ? err.message : String(err));
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!started) {
+      cfg.logger.warn(`[pontive] the flow did not start with the page within ${PREPARE_BUDGET_MS} ms; the widget starts it`);
+      return [];
+    }
+    const text = await started.text();
+    if (!started.ok) {
+      cfg.logger.warn(`[pontive] could not start the flow with the page (${started.status}); the widget starts it:`, text.slice(0, 200));
+      return [];
+    }
+
+    let answer: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) answer = parsed as Record<string, unknown>;
+    } catch {
+      // Not a first screen.
+    }
+    // A start that is already the end, or moves on at once, is the widget's
+    // to start and follow: only a first screen comes with the page.
+    if (!answer || answer.auth_result != null || answer.redirection != null) return [];
+
+    let value: string;
+    try {
+      value = base64url.encode(
+        await deflate(
+          JSON.stringify({
+            v: 1,
+            intent,
+            page,
+            at: Date.now(),
+            asked: { authorization_request: asked, locales, signin_url: cfg.signInPath, signup_url: cfg.signUpPath },
+            response: answer,
+          }),
+        ),
+      );
+    } catch (err) {
+      // A runtime without CompressionStream.
+      cfg.logger.warn("[pontive] could not write the flow's first screen; the widget starts the flow:", err instanceof Error ? err.message : String(err));
+      return [];
+    }
+    const attrs = cookieAttrs(request, PREPARED_START_MAX_AGE);
+    const name = attrs.secure ? `__Host-${PREPARED_START_COOKIE}` : PREPARED_START_COOKIE;
+    if (name.length + value.length + 1 > COOKIE_BYTES) {
+      cfg.logger.warn("[pontive] the flow's first screen is too large for a cookie; the widget starts the flow");
+      return [];
+    }
+
+    return [...started.headers.getSetCookie(), serializeCookie(name, value, { ...attrs, httpOnly: false })];
+  }
+
   async function callback(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const cookies = parseCookies(request.headers.get("cookie"));
@@ -816,6 +1023,8 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
       // (pontive-spec 52 §6.1). The session and transaction cookies stay here.
       return forwardFrontendApi(request, frontendApi);
     },
+
+    prepareFlow,
 
     async getSession(cookieHeader) {
       const stored = await readStored(parseCookies(cookieHeader));

@@ -116,6 +116,7 @@ function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Pr
     },
     getSession: cookieHeader => core.getSession(cookieHeader),
     refresh: request => core.refresh(request),
+    prepareFlow: request => core.prepareFlow(request),
     async providerProps(): Promise<ProviderProps> {
       const found = await record();
       // A confidential app's widgets run in server mode (pontive-spec 52): the
@@ -127,7 +128,7 @@ function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Pr
         appId: cfg.clientId,
         domain: server ? cfg.basePath : cfg.authPath,
         ...(found ? { claimUrl: claimPath } : {}),
-        ...(server ? { mode: "server" as const } : {}),
+        ...(server ? { mode: "server" as const, signinUrl: cfg.signInPath, signupUrl: cfg.signUpPath } : {}),
       };
     },
   };
@@ -249,6 +250,14 @@ function createKeylessAuth(merged: ServerAuthConfig, options: ServerAuthOptions)
         return await (await auth()).refresh(request);
       } catch (err) {
         if (unavailable(err)) return { session: null, setCookies: [], cookieHeader: request.headers.get("cookie") ?? "" };
+        throw err;
+      }
+    },
+    async prepareFlow(request): Promise<string[]> {
+      try {
+        return await (await auth()).prepareFlow(request);
+      } catch (err) {
+        if (unavailable(err)) return [];
         throw err;
       }
     },

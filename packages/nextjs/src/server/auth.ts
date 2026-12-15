@@ -144,6 +144,7 @@ export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
       }
 
       let response = decide ? await decide(outcome.session, request) : undefined;
+      let prepared: string[] = [];
       if (!response) {
         // Pass the refreshed cookie on to whatever handles this request, so a
         // page rendered now reads the new token rather than the one the
@@ -151,9 +152,14 @@ export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
         const headers = new Headers(request.headers);
         headers.set("cookie", outcome.cookieHeader);
         response = NextResponse.next({ request: { headers } });
+
+        // A browser's load of the sign-in or sign-up page, signed out: the
+        // widget's flow starts with the page, which arrives with its first
+        // screen (pontive-spec 52 §14.3). Anything else sets nothing.
+        if (!outcome.session) prepared = await core.prepareFlow(request);
       }
 
-      return withCookies(response, outcome.setCookies);
+      return withCookies(response, [...outcome.setCookies, ...prepared]);
     },
   };
 }

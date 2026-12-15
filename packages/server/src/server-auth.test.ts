@@ -1,5 +1,7 @@
+import { randomBytes } from "node:crypto";
+import { inflateSync } from "node:zlib";
 import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetOidcCaches } from "./oidc";
 import { createServerAuth } from "./auth";
@@ -44,12 +46,17 @@ class FakeIssuer {
   refuseRequestUris = 0;
   /** A start's refusal for any other reason. */
   startRefusal: { status: number; code: string; message: string } | undefined;
+  /** Starts that never answer. */
+  hangStarts = false;
+  /** The start's answer, in place of the first screen. */
+  startAnswer: unknown;
 
   fetch: typeof fetch = async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
 
     if (url.startsWith(`${ISSUER}/v1/frontend/authflows/`) && url.endsWith("/start")) {
       this.startCalls.push({ url, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
+      if (this.hangStarts) return new Promise<Response>(() => {});
       if (this.refuseRequestUris > 0) {
         this.refuseRequestUris--;
         return Response.json(
@@ -63,7 +70,7 @@ class FakeIssuer {
       }
       const headers = new Headers({ "content-type": "application/json" });
       headers.append("set-cookie", "__Host-pontive_authflow_session_signin=f1; Path=/; Secure; HttpOnly; Expires=Wed, 21 Oct 2026 07:28:00 GMT");
-      return new Response(JSON.stringify({ state: "signin-view" }), { status: 201, headers });
+      return new Response(JSON.stringify(this.startAnswer ?? { state: "signin-view" }), { status: 201, headers });
     }
 
     if (url === `${ISSUER}/.well-known/openid-configuration`) {
@@ -1164,5 +1171,194 @@ describe("on a builder preview, through the hosted preview callback", () => {
     auth = makeAuth({});
     start = (await auth.handle(new Request(`${ORIGIN}/api/auth/login`)))!;
     expect(new URL(start.headers.get("location")!).searchParams.get("redirect_uri")).toBe(`${ORIGIN}/api/auth/callback`);
+  });
+});
+
+describe("the flow started with the page (pontive-spec 52 §14.3)", () => {
+  /** A browser's load of a page: fetch metadata, its cookies, language, agent and address. */
+  function pageLoad(path: string, jar = new Jar(), extra: Record<string, string> = {}) {
+    return new Request(`${ORIGIN}${path}`, {
+      headers: {
+        cookie: jar.header(),
+        "sec-fetch-mode": "navigate",
+        "sec-fetch-dest": "document",
+        "sec-fetch-site": "none",
+        "user-agent": "Mozilla/5.0 Test",
+        "accept-language": "de-DE,de;q=0.9",
+        "x-forwarded-for": "203.0.113.7",
+        ...extra,
+      },
+    });
+  }
+
+  function prepared(cookies: string[]) {
+    const cookie = cookies.find((c) => c.startsWith("__Host-pontive_prepared_start="))!;
+    const value = cookie.slice(cookie.indexOf("=") + 1, cookie.indexOf(";"));
+    // Deflated (zlib), base64url: as @pontive/oidc-client's takePreparedStart reads it.
+    return { cookie, value: JSON.parse(inflateSync(Buffer.from(value, "base64url")).toString("utf8")) };
+  }
+
+  it("starts the sign-in page's flow as the widget would, and leaves its first screen for the widget", async () => {
+    const jar = new Jar();
+    jar.apply(["other=1"]);
+    const cookies = await auth.prepareFlow(pageLoad("/login?redirect_url=%2Fprojects&login_hint=jane%40acme.test", jar));
+
+    expect(issuer.parCalls).toHaveLength(1);
+    expect(issuer.parCalls[0].body.get("login_hint")).toBe("jane@acme.test");
+    expect(issuer.startCalls).toHaveLength(1);
+    const sent = issuer.startCalls[0];
+    expect(sent.url).toBe(`${ISSUER}/v1/frontend/authflows/signin/start`);
+    expect(sent.body).toEqual({
+      app_id: CLIENT_ID,
+      origin_url: `${ORIGIN}/login?redirect_url=%2Fprojects&login_hint=jane%40acme.test`,
+      signin_url: "/login",
+      signup_url: "/signup",
+      metadata: { redirect_url: "/projects", login_hint: "jane@acme.test" },
+      auth_base_url: `${ORIGIN}/api/auth`,
+      request_uri: "urn:ietf:params:oauth:request_uri:r1",
+    });
+    // From the user's browser, as the widget's own start is.
+    expect(sent.headers.get("origin")).toBe(ORIGIN);
+    expect(sent.headers.get("sec-fetch-site")).toBe("same-origin");
+    expect(sent.headers.get("user-agent")).toBe("Mozilla/5.0 Test");
+    expect(sent.headers.get("accept-language")).toBe("de-DE,de;q=0.9");
+    expect(sent.headers.get("cookie")).toBe("other=1");
+
+    // The flow's cookie, the sign-in's transaction, and the first screen.
+    expect(cookies).toHaveLength(3);
+    expect(cookies[0].startsWith("__Host-pontive_authflow_session_signin=f1;")).toBe(true);
+    expect(cookies[1].startsWith("pontive_session_tx=")).toBe(true);
+    const { cookie, value } = prepared(cookies);
+    expect(cookie).not.toContain("HttpOnly");
+    expect(cookie).toContain("Secure");
+    expect(cookie).toContain("Max-Age=120");
+    expect(value).toMatchObject({
+      v: 1,
+      intent: "signin",
+      page: "/login?redirect_url=%2Fprojects&login_hint=jane%40acme.test",
+      asked: {
+        authorization_request: { return_to: "/projects", login_hint: "jane@acme.test" },
+        signin_url: "/login",
+        signup_url: "/signup",
+      },
+      response: { state: "signin-view" },
+    });
+    expect(Math.abs(value.at - Date.now())).toBeLessThan(5000);
+  });
+
+  it("is the flow the callback completes, returning to redirect_url", async () => {
+    const jar = new Jar();
+    jar.apply(await auth.prepareFlow(pageLoad("/login?redirect_url=%2Fprojects", jar)));
+    const pushed = issuer.parCalls[0].body;
+    issuer.nonce = pushed.get("nonce")!;
+
+    const cb = await auth.handle(request(`/api/auth/callback?code=c1&state=${pushed.get("state")}&iss=${encodeURIComponent(ISSUER)}`, jar));
+
+    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/projects`);
+  });
+
+  it("starts the sign-up page's flow at signUpPath", async () => {
+    auth = makeAuth({ signUpPath: "/register" });
+    const cookies = await auth.prepareFlow(pageLoad("/register?locales=fr"));
+
+    expect(issuer.startCalls[0].url).toBe(`${ISSUER}/v1/frontend/authflows/signup/start`);
+    expect(issuer.startCalls[0].body).toMatchObject({ signup_url: "/register", locales: "fr" });
+    expect(prepared(cookies).value).toMatchObject({ intent: "signup", asked: { locales: "fr", signup_url: "/register" } });
+  });
+
+  it("starts nothing for anything but a signed-out browser's load of the sign-in or sign-up page", async () => {
+    const running = new Jar();
+    running.apply(["__Host-pontive_authflow_session_signin=f0"]);
+    const signedIn = new Jar();
+    await signIn(signedIn);
+    issuer.parCalls = [];
+
+    const ignored: Request[] = [
+      new Request(`${ORIGIN}/login`, { method: "POST", headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } }),
+      new Request(`${ORIGIN}/login`),
+      pageLoad("/login", new Jar(), { "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" }),
+      pageLoad("/login", new Jar(), { "sec-fetch-dest": "iframe" }),
+      pageLoad("/login", new Jar(), { "sec-purpose": "prefetch;prerender" }),
+      pageLoad("/login", new Jar(), { purpose: "prefetch" }),
+      pageLoad("/projects"),
+      pageLoad("/login/extra"),
+      pageLoad("/login?resume=true"),
+      pageLoad("/signup?continue=c1"),
+      pageLoad("/login", running),
+      pageLoad("/login", signedIn),
+    ];
+    for (const req of ignored) expect(await auth.prepareFlow(req), req.url).toEqual([]);
+
+    expect(issuer.parCalls).toHaveLength(0);
+    expect(issuer.startCalls).toHaveLength(0);
+  });
+
+  it("starts nothing on an app builder's preview", async () => {
+    auth = makeAuth({ baseUrl: "https://abc.lovableproject.com" });
+    expect(await auth.prepareFlow(pageLoad("/login"))).toEqual([]);
+    expect(issuer.parCalls).toHaveLength(0);
+  });
+
+  it("leaves the start to the widget when it fails, setting nothing", async () => {
+    issuer.startRefusal = { status: 403, code: "origin_not_allowed", message: "the origin is not allowed" };
+    expect(await auth.prepareFlow(pageLoad("/login"))).toEqual([]);
+    expect(warnings.some((w) => w.includes("403"))).toBe(true);
+
+    issuer.startRefusal = undefined;
+    issuer.parRefusal = { status: 400, error: "invalid_request", error_description: "redirect_uri is not registered" };
+    expect(await auth.prepareFlow(pageLoad("/login"))).toEqual([]);
+  });
+
+  it("leaves it to the widget after two seconds", async () => {
+    issuer.hangStarts = true;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const pending = auth.prepareFlow(pageLoad("/login"));
+      await vi.advanceTimersByTimeAsync(2000);
+
+      expect(await pending).toEqual([]);
+      expect(warnings.some((w) => w.includes("2000 ms"))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves a start that is already the end, or moves on at once, to the widget", async () => {
+    issuer.startAnswer = { state: "", auth_result: { status: "completed" } };
+    expect(await auth.prepareFlow(pageLoad("/login"))).toEqual([]);
+
+    issuer.startAnswer = { state: "idp-redirect", redirection: { url: "https://idp.example/authorize" } };
+    expect(await auth.prepareFlow(pageLoad("/login"))).toEqual([]);
+  });
+
+  it("fits a real first screen, deflated", async () => {
+    // As large as the dashboard's on dev (3.4 KB of JSON: 4.3 KB as base64url alone).
+    const block = `<pont-field name="identifier" label="Email address" pont-id="e`;
+    const render_spec = Array.from({ length: 30 }, (_, i) => `${block}${i}"></pont-field>`).join("\n");
+    const messages = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`message_${i}`, "We couldn't reach the server. Check your connection."]));
+    issuer.startAnswer = { state: "signin-view", render_spec, data: { messages } };
+    expect(JSON.stringify(issuer.startAnswer).length).toBeGreaterThan(3000);
+
+    const { cookie, value } = prepared(await auth.prepareFlow(pageLoad("/login")));
+
+    expect(cookie.length).toBeLessThan(2500);
+    expect(value.response).toEqual(issuer.startAnswer);
+  });
+
+  it("leaves a first screen too large for a cookie to the widget", async () => {
+    // Random, so it does not deflate.
+    issuer.startAnswer = { state: "signin-view", render_spec: randomBytes(4000).toString("base64") };
+    expect(await auth.prepareFlow(pageLoad("/login"))).toEqual([]);
+    expect(warnings.some((w) => w.includes("too large"))).toBe(true);
+  });
+
+  it("names the cookie without __Host- on a plain-http origin, where the browser would refuse it", async () => {
+    auth = makeAuth({ baseUrl: "http://localhost:3000" });
+    const cookies = await auth.prepareFlow(
+      new Request("http://localhost:3000/login", { headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } }),
+    );
+    const cookie = cookies.find((c) => c.startsWith("pontive_prepared_start="));
+    expect(cookie).toBeDefined();
+    expect(cookie).not.toContain("Secure");
   });
 });

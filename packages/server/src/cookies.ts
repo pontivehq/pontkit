@@ -22,6 +22,8 @@ export interface CookieAttributes {
    * request (`ServerAuthConfig.iframeSafe`); it is always `Secure`.
    */
   sameSite?: "Lax" | "None";
+  /** `false` for a cookie the page's script reads (the prepared start, pontive-spec 52 §14.3). Default `true`. */
+  httpOnly?: boolean;
 }
 
 /** Parses a `Cookie` request header into name → value. */
@@ -60,7 +62,7 @@ export function formatCookieHeader(cookies: Map<string, string>): string {
  */
 export function serializeCookie(name: string, value: string, attrs: CookieAttributes): string {
   const sameSite = attrs.sameSite ?? "Lax";
-  const parts = [`${name}=${value}`, "Path=/", "HttpOnly", `SameSite=${sameSite}`, `Max-Age=${attrs.maxAge}`];
+  const parts = [`${name}=${value}`, "Path=/", ...(attrs.httpOnly === false ? [] : ["HttpOnly"]), `SameSite=${sameSite}`, `Max-Age=${attrs.maxAge}`];
   if (attrs.secure || sameSite === "None") parts.push("Secure");
 
   return parts.join("; ");

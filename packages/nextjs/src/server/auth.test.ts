@@ -6,6 +6,8 @@ import type { RefreshOutcome, Session } from "@pontive/server";
 // adds on top: forwarding the refreshed cookie to the request being handled,
 // appending Set-Cookie to whatever response goes out, and the app's decision.
 const outcome: { value: RefreshOutcome } = { value: { session: null, setCookies: [], cookieHeader: "" } };
+/** What the core's prepareFlow answers, and the requests it was asked about. */
+const prepare = { cookies: [] as string[], calls: [] as Request[] };
 
 vi.mock("@pontive/server", () => ({
   createServerAuth: () => ({
@@ -13,6 +15,10 @@ vi.mock("@pontive/server", () => ({
       new URL(req.url).pathname === "/api/auth/login" ? new Response(null, { status: 302 }) : null,
     getSession: async () => null,
     refresh: async () => outcome.value,
+    prepareFlow: async (req: Request) => {
+      prepare.calls.push(req);
+      return prepare.cookies;
+    },
     providerProps: async () => ({ appId: "app_1", domain: "https://i.example", claimUrl: "/api/auth/claim" }),
   }),
 }));
@@ -35,6 +41,8 @@ function req(path: string): Request {
 
 beforeEach(() => {
   outcome.value = { session, setCookies: [], cookieHeader: "pontive_session=old" };
+  prepare.cookies = [];
+  prepare.calls = [];
 });
 
 describe("pontiveAuth().middleware", () => {
@@ -129,5 +137,36 @@ describe("pontiveAuth().handlers", () => {
 describe("pontiveAuth().providerProps", () => {
   it("hands the provider's props from the server, claim route included", async () => {
     expect(await pontiveAuth().providerProps()).toEqual({ appId: "app_1", domain: "https://i.example", claimUrl: "/api/auth/claim" });
+  });
+});
+
+describe("pontiveAuth().middleware and the flow started with the page (pontive-spec 52 §14.3)", () => {
+  const started = [
+    "__Host-pontive_authflow_session_signin=f1; Path=/; Secure; HttpOnly",
+    "pontive_session_tx=t; Path=/; HttpOnly; SameSite=Lax; Max-Age=600; Secure",
+    "__Host-pontive_prepared_start=p; Path=/; SameSite=Lax; Max-Age=120; Secure",
+  ];
+
+  it("asks the core for a signed-out request it lets through, and sets what it answers after its own cookies", async () => {
+    outcome.value = { session: null, setCookies: ["pontive_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"], cookieHeader: "" };
+    prepare.cookies = started;
+
+    const res = await pontiveAuth(config).middleware(req("/login"), () => undefined);
+
+    expect(prepare.calls).toHaveLength(1);
+    expect(new URL(prepare.calls[0].url).pathname).toBe("/login");
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.getSetCookie()).toEqual([...outcome.value.setCookies, ...started]);
+  });
+
+  it("asks nothing for a signed-in request, or one the app answers itself", async () => {
+    prepare.cookies = started;
+
+    await pontiveAuth(config).middleware(req("/login"));
+    outcome.value = { session: null, setCookies: [], cookieHeader: "" };
+    const redirected = await pontiveAuth(config).middleware(req("/projects"), () => Response.redirect("https://app.example/login", 307));
+
+    expect(prepare.calls).toHaveLength(0);
+    expect(redirected.headers.getSetCookie()).toEqual([]);
   });
 });
