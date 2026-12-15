@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.16.0](https://github.com/revotech-group/pontkit/compare/server-v3.15.0...server-v3.16.0) (2026-12-15)
+
+
+### Features
+
+* actor limits and the Last used badge setting, regenerated from management-api 451cd2b ([718a1fb](https://github.com/revotech-group/pontkit/commit/718a1fbdb60ae6cc3441f09af11f8a6563de2732))
+
 ## [3.15.0](https://github.com/revotech-group/pontkit/compare/server-v3.14.2...server-v3.15.0) (2026-12-15)
 
 
