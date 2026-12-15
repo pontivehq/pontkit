@@ -242,7 +242,7 @@ export interface CreateSecretKeyRequest {
   /**
    * What the key is for (0–500 characters); null or absent for none
    */
-  description?: string;
+  description?: string | null;
   /**
    * When the key stops working; null for never. Must be in the future.
    */
@@ -1373,7 +1373,7 @@ export interface ProjectUpgradeCharges {
    * The end of the current billing period, where b2b_project_prorated stops; null where nothing is
    * prorated: no uplift on the contract, or a trial.
    */
-  b2b_project_prorated_until?: string;
+  b2b_project_prorated_until?: string | null;
   /**
    * The uplift each billing period after the current one, at the contract's prices: a month's on a
    * monthly contract, a year's on an annual one; zero where the contract carries no uplift.
@@ -1553,7 +1553,7 @@ export interface SecretKey {
  */
 export interface SecretKeyCreator {
   email?: string;
-  id?: string;
+  id?: string | null;
   name?: string;
 }
 
@@ -1698,7 +1698,7 @@ export interface UpdateSecretKeyRequest {
   /**
    * A new description; null clears it, and leaving it out keeps it
    */
-  description?: string;
+  description?: string | null;
   /**
    * A new name (1–100 characters)
    */

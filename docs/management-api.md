@@ -79,6 +79,15 @@ Billing is typed like the rest: `pontive.billing.invoices.get(id)` resolves to
 an `Invoice`, and `pontive.billing.customers.create` takes a
 `CreateCustomerRequest`.
 
+A field the API may answer null, or lets you set to null, is typed `T | null`.
+In a request body, a key left out keeps what the API has and `null` sends null,
+which clears it:
+
+```ts
+await pontive.agents.update("agt_…", { jwks_uri: null });          // clears it
+await pontive.billing.actorLimits.update("alim_…", { warn_at: [50, 80] });
+```
+
 ## Lists
 
 A list method's result is awaited for one page, or iterated with `for await`

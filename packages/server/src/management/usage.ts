@@ -114,7 +114,7 @@ export type EntitlementDenialReason =
  * if (d.reason === "actor_limit_reached") return agentOverLimit(d.limit); // d.limit: ActorLimitReached
  * ```
  */
-export type EntitlementDecision<T extends { allowed: boolean; reason: string; limit: unknown }> =
+export type EntitlementDecision<T extends { allowed: boolean; reason: string | null; limit: unknown }> =
   | (Omit<T, "allowed" | "reason" | "limit"> & {
       allowed: false;
       reason: "actor_limit_reached";
