@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.17.0](https://github.com/revotech-group/pontkit/compare/server-v3.16.0...server-v3.17.0) (2026-12-15)
+
+
+### Features
+
+* **server:** actor limits' refusals as typed errors, and an actor limit's denial typed on check and consume ([af20037](https://github.com/revotech-group/pontkit/commit/af20037c516ef6e7d611941e1b7e9de5c0a95ca8))
+
 ## [3.16.0](https://github.com/revotech-group/pontkit/compare/server-v3.15.0...server-v3.16.0) (2026-12-15)
 
 
