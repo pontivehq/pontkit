@@ -1,6 +1,7 @@
 import type { APIPromise, RequestOptions } from "./core";
 import { PontiveAPIError } from "./errors";
 import type {
+  ActorLimitReached,
   CheckEntitlementRequest,
   CheckEntitlementResponse,
   ConsumeEntitlementRequest,
@@ -8,6 +9,7 @@ import type {
   GetEntitlementCustomerParams,
   GetEntitlementCustomerResponse,
   IngestResult,
+  MeteredEntitlement,
   SchemaIssue,
   SentUsageEventInput,
 } from "./generated/types";
@@ -88,6 +90,71 @@ export interface UsageTrackResult {
   id?: string;
   /** Schema warnings (`warn` validation), `reserved_property`, and `invalid_actor` for attribution dropped. */
   warnings: SchemaIssue[];
+}
+
+/** Why a check or consume was denied (pontive-spec 39, *Check, list, consume*). */
+export type EntitlementDenialReason =
+  | "not_entitled"
+  | "allowance_exhausted"
+  | "balance_exhausted"
+  | "access_restricted"
+  | "budget_reached"
+  | "actor_limit_reached";
+
+/**
+ * A check's or consume's answer with its `limit` typed by its `reason`. On
+ * `actor_limit_reached` it is the actor limit that refused, the first in the
+ * order plan, manual, customer: `{ actor_limit_id, source, target, counts,
+ * measure, allowance, used }`, `used` being the target's usage before the
+ * request. Otherwise it is a metered feature's limit as read, or null for a
+ * boolean or numeric feature.
+ *
+ * ```ts
+ * const d = await pontive.entitlements.fromToken(principal).consume({ feature: "ai_credits", quantity: 12, transactionId: req.id });
+ * if (d.reason === "actor_limit_reached") return agentOverLimit(d.limit); // d.limit: ActorLimitReached
+ * ```
+ */
+export type EntitlementDecision<T extends { allowed: boolean; reason: string; limit: unknown }> =
+  | (Omit<T, "allowed" | "reason" | "limit"> & {
+      allowed: false;
+      reason: "actor_limit_reached";
+      limit: ActorLimitReached;
+    })
+  | (Omit<T, "reason" | "limit"> & {
+      /** Set when `allowed` is false. */
+      reason: Exclude<EntitlementDenialReason, "actor_limit_reached"> | null;
+      limit: MeteredEntitlement | null;
+    });
+
+/** `entitlements.fromToken(principal).check`'s answer, its `limit` typed by its `reason`. */
+export type CheckDecision = EntitlementDecision<CheckEntitlementResponse>;
+/** `entitlements.fromToken(principal).consume`'s answer, its `limit` typed by its `reason`. */
+export type ConsumeDecision = EntitlementDecision<ConsumeEntitlementResponse>;
+
+/** What {@link actorLimitReached} and {@link meteredLimit} read: any check's or consume's answer. */
+export interface DecisionLimit {
+  reason?: string | null;
+  limit?: unknown;
+}
+
+/**
+ * The actor limit that refused a check or consume, on `reason:
+ * "actor_limit_reached"`; null for any other answer. It reads any decision:
+ * `fromToken`'s, `pontive.billing.entitlements`' `check` and `consume`, and
+ * the end user's `pontive.me.billing.checkEntitlement`.
+ */
+export function actorLimitReached(decision: DecisionLimit): ActorLimitReached | null {
+  return decision.reason === "actor_limit_reached" && decision.limit ? (decision.limit as ActorLimitReached) : null;
+}
+
+/**
+ * A metered feature's limit as a check or consume read it: allowance, used,
+ * remaining and the period. Null for a boolean or numeric feature, and on an
+ * actor limit's denial, whose `limit` is the actor limit
+ * ({@link actorLimitReached}).
+ */
+export function meteredLimit(decision: DecisionLimit): MeteredEntitlement | null {
+  return decision.reason !== "actor_limit_reached" && decision.limit ? (decision.limit as MeteredEntitlement) : null;
 }
 
 /** A check for `entitlements.fromToken(principal).check`. */
@@ -497,15 +564,16 @@ export class EntitlementsFromToken extends FromToken {
   /**
    * Whether the token's Customer may use `quantity` of `feature`, the token's
    * actor included (`POST /v1/entitlements/check`). No side effects. A denial
-   * is `allowed: false` with a `reason`; `warnings` lists attribution dropped
-   * (`invalid_actor`). Rejects with {@link CustomerUnresolvedError} when no
-   * Customer pays.
+   * is `allowed: false` with a `reason`, never an error; on
+   * `actor_limit_reached` its `limit` is the actor limit that refused.
+   * `warnings` lists attribution dropped (`invalid_actor`). Rejects with
+   * {@link CustomerUnresolvedError} when no Customer pays.
    */
-  async check(input: TokenCheck, options?: RequestOptions): Promise<CheckEntitlementResponse> {
+  async check(input: TokenCheck, options?: RequestOptions): Promise<CheckDecision> {
     required(input?.feature, "feature");
     const quantity = decimal(input.quantity);
     const customerId = await this.customerId();
-    return this.api.check(
+    const decision = await this.api.check(
       {
         customer_id: customerId,
         feature: input.feature,
@@ -514,21 +582,23 @@ export class EntitlementsFromToken extends FromToken {
       },
       options,
     );
+    return decision as CheckDecision;
   }
 
   /**
    * Decides as `check` does and, when allowed, records the usage event,
    * attributed to the token (`POST /v1/entitlements/consume`). A retry with
    * the same `transactionId` answers the first decision (`replayed`) and never
-   * consumes twice. A `429 consume_busy` is retried after its `Retry-After`.
-   * Rejects with {@link CustomerUnresolvedError} when no Customer pays.
+   * consumes twice. A `429 consume_busy` is retried after its `Retry-After`;
+   * one left after the retries rejects with `ConsumeBusyError`. Rejects with
+   * {@link CustomerUnresolvedError} when no Customer pays.
    */
-  async consume(input: TokenConsume, options?: RequestOptions): Promise<ConsumeEntitlementResponse> {
+  async consume(input: TokenConsume, options?: RequestOptions): Promise<ConsumeDecision> {
     required(input?.feature, "feature");
     required(input.transactionId, "transactionId");
     const quantity = decimal(input.quantity);
     const customerId = await this.customerId();
-    return this.api.consume(
+    const decision = await this.api.consume(
       {
         customer_id: customerId,
         feature: input.feature,
@@ -540,6 +610,7 @@ export class EntitlementsFromToken extends FromToken {
       },
       options,
     );
+    return decision as ConsumeDecision;
   }
 }
 
@@ -629,6 +700,7 @@ export class Usage {
  *
  * ```ts
  * const r = await pontive.entitlements.fromToken(principal).consume({ feature: "ai_credits", quantity: 12, transactionId: req.id });
+ * if (r.reason === "actor_limit_reached") return agentOverLimit(r.limit); // the actor limit that refused
  * if (!r.allowed) return new Response(r.reason, { status: 402 });
  * ```
  */

@@ -32,11 +32,17 @@ export {
 } from "./organization";
 export type { ServerAuthConfig } from "./config";
 export {
+  actorLimitReached,
+  ConsumeBusyError,
   CustomerUnresolvedError,
+  meteredLimit,
   Pontive,
   PontiveAPIError,
   PontiveConnectionError,
   UsageEventRejectedError,
+  type CheckDecision,
+  type ConsumeDecision,
+  type EntitlementDenialReason,
   type FromTokenOptions,
   type PontiveOptions,
   type TokenPrincipal,

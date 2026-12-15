@@ -7,9 +7,17 @@
 export { Pontive, secretKeyRegion, type PontiveOptions } from "./client";
 export { APIPromise, Page, PagePromise, type RequestOptions } from "./core";
 export {
+  ActorLimitConflictError,
+  ActorLimitFromPlanError,
+  ActorLimitMeasureUnsupportedError,
+  ActorLimitNotAllowedError,
+  ActorLimitNotEditableError,
+  ActorLimitQuotaReachedError,
+  ActorLimitTargetInvalidError,
   AuthenticationError,
   BadRequestError,
   ConflictError,
+  ConsumeBusyError,
   InternalServerError,
   NotFoundError,
   OrganizationLimitExceededError,
@@ -24,6 +32,7 @@ export {
   type ErrorDetail,
 } from "./errors";
 export {
+  actorLimitReached,
   attributionFromToken,
   CustomerUnresolvedError,
   Entitlements,
@@ -32,6 +41,12 @@ export {
   Usage,
   UsageEventRejectedError,
   UsageFromToken,
+  meteredLimit,
+  type CheckDecision,
+  type ConsumeDecision,
+  type DecisionLimit,
+  type EntitlementDecision,
+  type EntitlementDenialReason,
   type FromTokenOptions,
   type TokenCheck,
   type TokenConsume,

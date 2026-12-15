@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  ActorLimitConflictError,
+  ActorLimitFromPlanError,
+  ActorLimitMeasureUnsupportedError,
+  ActorLimitNotAllowedError,
+  ActorLimitNotEditableError,
+  ActorLimitQuotaReachedError,
+  ActorLimitTargetInvalidError,
+  ConflictError,
+  ConsumeBusyError,
   NotFoundError,
+  PermissionDeniedError,
   Pontive,
   PontiveAPIError,
   PontiveConnectionError,
@@ -176,6 +186,55 @@ describe("requests", () => {
 
     const nf = client(() => json(404, { error: { code: "not_found" } }));
     await expect(nf.pontive.users.get("user_x")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  // pontive-spec 39, Error Handling: each actor-limit refusal and consume_busy
+  // is its own class beneath its status's.
+  it.each([
+    ["actor_limit_conflict", 409, ActorLimitConflictError, ConflictError],
+    ["actor_limit_quota_reached", 409, ActorLimitQuotaReachedError, ConflictError],
+    ["actor_limit_from_plan", 409, ActorLimitFromPlanError, ConflictError],
+    ["actor_limit_not_allowed", 403, ActorLimitNotAllowedError, PermissionDeniedError],
+    ["actor_limit_not_editable", 403, ActorLimitNotEditableError, PermissionDeniedError],
+    ["actor_limit_target_invalid", 422, ActorLimitTargetInvalidError, UnprocessableEntityError],
+    ["actor_limit_measure_unsupported", 422, ActorLimitMeasureUnsupportedError, UnprocessableEntityError],
+    ["consume_busy", 429, ConsumeBusyError, RateLimitError],
+  ] as const)("raises %s at %i as its own class", async (code, status, Kind, Parent) => {
+    const { pontive } = client(() => json(status, { error: { code, message: code, param: "target.actor_id" } }, { "retry-after": "0" }));
+    const err = await pontive.billing.actorLimits.update("alim_1", { allowance: "10" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Kind);
+    expect(err).toBeInstanceOf(Parent);
+    expect(err).toMatchObject({ status, code, name: Kind.name, param: "target.actor_id" });
+  });
+
+  it("keeps a code's class to the status it is documented at", async () => {
+    const { pontive } = client(() => json(422, { error: { code: "actor_limit_conflict" } }));
+    const err = await pontive.billing.actorLimits.create({ customer_id: "cus_1" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnprocessableEntityError);
+    expect(err).not.toBeInstanceOf(ActorLimitConflictError);
+    const odd = client(() => json(409, { error: { code: "constructor" } }));
+    await expect(odd.pontive.billing.actorLimits.create({})).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("names Retry-After on a 429 left after the retries, in seconds", async () => {
+    const busy = client(() => json(429, { error: { code: "consume_busy" } }, { "retry-after": "0" }));
+    const err = await busy.pontive.billing.entitlements.consume({ customer_id: "cus_1", feature: "f", transaction_id: "tx_1" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConsumeBusyError);
+    expect((err as ConsumeBusyError).retryAfter).toBe(0);
+    expect(busy.calls).toHaveLength(3);
+    expect(new Set(busy.calls.map((c) => c.body)).size).toBe(1);
+
+    const date = new Date(Date.now() + 30_000).toUTCString();
+    const limited = client(() => json(429, { error: { code: "rate_limited" } }, { "retry-after": date }));
+    const late = await limited.pontive.users.get("user_1", { maxRetries: 0 }).catch((e: unknown) => e);
+    expect(late).toBeInstanceOf(RateLimitError);
+    expect(late).not.toBeInstanceOf(ConsumeBusyError);
+    expect((late as RateLimitError).retryAfter).toBeGreaterThan(25);
+    expect((late as RateLimitError).retryAfter).toBeLessThanOrEqual(30);
+
+    const bare = client(() => json(429, { error: { code: "rate_limited" } }));
+    const none = await bare.pontive.users.get("user_1", { maxRetries: 0 }).catch((e: unknown) => e);
+    expect((none as RateLimitError).retryAfter).toBeUndefined();
   });
 
   it("raises a network failure as a connection error", async () => {

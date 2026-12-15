@@ -226,6 +226,10 @@ const page = await pontive.users.list({ limit: 50 }); // or one page: page.data,
 - **Errors.** A refusal throws `PontiveAPIError`, a subclass per status
   (`NotFoundError`, `ConflictError`, `RateLimitError`, …), with `code`,
   `details` and `requestId`. No answer at all is `PontiveConnectionError`.
+  Actor limits' refusals have their own: `ActorLimitConflictError`,
+  `ActorLimitQuotaReachedError`, `ActorLimitFromPlanError`,
+  `ActorLimitNotAllowedError`, `ActorLimitNotEditableError`,
+  `ActorLimitTargetInvalidError` and `ActorLimitMeasureUnsupportedError`.
 - **Headers.** `await call.withResponse()` gives `{ data, response }`, for a
   header such as the `ETag` an `if_match` update needs.
 - **Billing** is typed like the rest: `pontive.billing.customers.create({ name:
@@ -292,6 +296,7 @@ const usage = pontive.usage.fromToken(principal);
 await usage.track({ transactionId: req.id, eventType: "llm_completion", properties: { model, input_tokens } });
 
 const r = await pontive.entitlements.fromToken(principal).consume({ feature: "ai_credits", quantity: 12, transactionId: req.id });
+if (r.reason === "actor_limit_reached") return agentOverLimit(r.limit); // r.limit: the actor limit that refused
 if (!r.allowed) return new Response(r.reason, { status: 402 });
 
 pontive.usage.fromToken(principal, { customerId: "cus_…" }); // pays whatever the token carries
@@ -323,7 +328,18 @@ pontive.usage.fromToken(principal, { customerId: "cus_…" }); // pays whatever 
 - **Decisions.** `check` and `consume` carry the same attribution and
   Customer. `warnings` lists attribution Pontive dropped (`invalid_actor`); a
   `429 consume_busy` is retried after its `Retry-After`, with the same
-  `transactionId`, which never consumes twice.
+  `transactionId`, which never consumes twice, and one still busy after the
+  retries rejects with `ConsumeBusyError` (`retryAfter` in seconds).
+- **Actor limits.** A limit on a member, an agent or third-party clients
+  denies with `reason: "actor_limit_reached"`, and the decision's `limit` is
+  then typed as the actor limit that refused: `actor_limit_id`, `source`
+  (`plan`, `manual` or `customer`), `target`, `counts`, `measure`,
+  `allowance` and `used` before the request. Otherwise `limit` is the metered
+  feature's. `actorLimitReached(decision)` and `meteredLimit(decision)` read
+  either off any decision, `pontive.billing.entitlements.check`'s included.
+  The vendor's limits are `pontive.billing.actorLimits`; an end customer's,
+  with their `me` token, `pontive.me.billing.listActorLimits`,
+  `setActorLimit` and `deleteActorLimit`.
 
 ## Using Pontive with a coding agent
 

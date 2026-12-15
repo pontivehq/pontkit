@@ -18,8 +18,14 @@ import { requireBearer, requirePermission } from "@pontive/server/resource-serve
 import { approvalToolError, principalOf } from "@pontive/server/resource-server/mcp";
 import { ApprovalRequiredError, createAuthorizationClient } from "@pontive/server/authorization";
 import { envVarsFor } from "@pontive/server/keyless";
-import { CustomerUnresolvedError, Pontive as RootPontive } from "@pontive/server";
-import { Pontive, type User } from "@pontive/server/management";
+import {
+  actorLimitReached,
+  ConsumeBusyError,
+  CustomerUnresolvedError,
+  Pontive as RootPontive,
+  type ConsumeDecision,
+} from "@pontive/server";
+import { ActorLimitNotAllowedError, Pontive, type ActorLimit, type User } from "@pontive/server/management";
 import { Provider as NextProvider } from "@pontive/nextjs";
 import { pontiveAuth, type PontiveAuth } from "@pontive/nextjs/server";
 import {
@@ -109,9 +115,14 @@ export const typed: [
   NotAny<Awaited<ReturnType<ReturnType<Pontive["usage"]["fromToken"]>["track"]>>>,
   NotAny<Awaited<ReturnType<ReturnType<Pontive["entitlements"]["fromToken"]>["consume"]>>>,
   NotAny<CustomerUnresolvedError>,
+  NotAny<ConsumeBusyError>,
+  NotAny<ActorLimitNotAllowedError>,
+  NotAny<ActorLimit>,
+  NotAny<typeof actorLimitReached>,
+  NotAny<ConsumeDecision>,
 ] = [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-  true, true, true, true, true, true, true, true, true,
+  true, true, true, true, true, true, true, true, true, true, true, true, true, true,
 ];
 
 export const elements: [
@@ -134,6 +145,11 @@ export const elements: [
 /** A ref to a wrapper is the element, with its own properties. */
 export function signinRef(element: PontSigninElement): HTMLElement {
   return element;
+}
+
+/** On `actor_limit_reached` a decision's `limit` is the actor limit that refused; otherwise the feature's. */
+export function refusedBy(decision: ConsumeDecision): string | undefined {
+  return decision.reason === "actor_limit_reached" ? decision.limit.actor_limit_id : decision.limit?.meter_id;
 }
 
 /** The resource server's principal is what `fromToken` takes. */

@@ -1,5 +1,5 @@
 import { clientCredentialsToken } from "../oidc";
-import { PontiveAPIError, PontiveConnectionError } from "./errors";
+import { PontiveAPIError, PontiveConnectionError, retryAfterSeconds } from "./errors";
 
 /** The host an operation is served on: api.{region}, authz.{region}, ingest.{region}, or the instance's auth domain (`/v1/me`). */
 export type Host = "api" | "authz" | "ingest" | "auth";
@@ -171,13 +171,8 @@ function retryable(status: number, repeatable: boolean): boolean {
 
 /** Honours Retry-After (seconds or an HTTP date, at most a minute), else 0.5s doubling, at most 8s, with jitter. */
 export function backoff(attempt: number, headers?: Headers): number {
-  const ra = headers?.get("retry-after")?.trim();
-  if (ra) {
-    const secs = Number(ra);
-    if (Number.isFinite(secs) && secs >= 0) return Math.min(secs * 1000, MAX_RETRY_WAIT_MS);
-    const at = Date.parse(ra);
-    if (!Number.isNaN(at)) return Math.min(Math.max(at - Date.now(), 0), MAX_RETRY_WAIT_MS);
-  }
+  const secs = retryAfterSeconds(headers);
+  if (secs !== undefined) return Math.min(secs * 1000, MAX_RETRY_WAIT_MS);
   const base = Math.min(500 * 2 ** attempt, 8000);
   return base * (0.75 + Math.random() * 0.5);
 }

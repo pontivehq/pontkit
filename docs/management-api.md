@@ -127,6 +127,24 @@ A refusal throws a `PontiveAPIError` with the API's error envelope: `status`,
 `UnprocessableEntityError`, `RateLimitError` and `InternalServerError`. A call
 that got no answer throws `PontiveConnectionError`.
 
+Some codes have a class of their own beneath their status's. The actor-limit
+refusals of `pontive.billing.actorLimits` and `pontive.me.billing`'s
+`setActorLimit` and `deleteActorLimit`:
+
+| Class | Status | `code` |
+| --- | --- | --- |
+| `ActorLimitConflictError` | 409 | `actor_limit_conflict`: one already exists in the source for the target, `counts` and measure |
+| `ActorLimitQuotaReachedError` | 409 | `actor_limit_quota_reached`: the Customer's 100 in a source, or the instance's `limits.actor_limits` |
+| `ActorLimitFromPlanError` | 409 | `actor_limit_from_plan`: a plan limit changes by a contract edit or in billing settings |
+| `ActorLimitNotAllowedError` | 403 | `actor_limit_not_allowed`: the package's `self_service.actor_limits` is off; a delete still works |
+| `ActorLimitNotEditableError` | 403 | `actor_limit_not_editable`: only the source that set a limit changes it |
+| `ActorLimitTargetInvalidError` | 422 | `actor_limit_target_invalid`: a target the source does not take; `param` names the field |
+| `ActorLimitMeasureUnsupportedError` | 422 | `actor_limit_measure_unsupported`: a measure an actor limit cannot count |
+
+`ConsumeBusyError`, a `RateLimitError`, is a `429 consume_busy` still busy
+after the retries. A `RateLimitError`'s `retryAfter` is the seconds its
+`Retry-After` asked for.
+
 ```ts
 import { ConflictError, NotFoundError } from "@pontive/server/management";
 
@@ -151,6 +169,7 @@ pontive.usage.track({ transactionId: req.id, customerId: "cus_…", eventType: "
 // A secret key with the usage_consume role: the Customer and who used come from the token
 await pontive.usage.fromToken(principal).track({ transactionId: req.id, eventType: "llm_completion", properties: { model } });
 const r = await pontive.entitlements.fromToken(principal).consume({ feature: "ai_credits", quantity: 12, transactionId: req.id });
+if (r.reason === "actor_limit_reached") return agentOverLimit(r.limit); // the actor limit that refused
 
 await pontive.usage.close(); // on SIGTERM: sends what is queued
 ```
@@ -175,7 +194,18 @@ A batch goes at 500 events, at 1 MiB or a second after its first event; a
 when ingest has taken the event and rejects with `UsageEventRejectedError`
 for one it refused; not awaiting it is safe. `flush()` sends the queue now,
 for a serverless handler to await before it returns. A `429 consume_busy` is
-retried after its `Retry-After`.
+retried after its `Retry-After`; one still busy after the retries rejects with
+`ConsumeBusyError`, to retry later with the same `transactionId`.
+
+A denial is `allowed: false` with a `reason`, never an error. `check` and
+`consume` answer a `CheckDecision` and a `ConsumeDecision`, whose `limit` is
+typed by the `reason`: on `actor_limit_reached` it is the actor limit that
+refused, `{ actor_limit_id, source, target, counts, measure, allowance, used }`,
+the first in the order plan, manual, customer, with `used` its target's usage
+before the request; otherwise the metered feature's limit, or null.
+`actorLimitReached(decision)` and `meteredLimit(decision)` read the same off
+any decision, `pontive.billing.entitlements`' and the end user's
+`pontive.me.billing.checkEntitlement` included.
 
 ## Response headers
 

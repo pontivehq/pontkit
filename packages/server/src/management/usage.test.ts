@@ -6,10 +6,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetOidcCaches } from "../oidc";
 import { BearerError, createResourceServer } from "../resource-server";
 import {
+  actorLimitReached,
+  ConsumeBusyError,
   CustomerUnresolvedError,
   InternalServerError,
+  meteredLimit,
   Pontive,
   UsageEventRejectedError,
+  type CheckMyEntitlementResponse,
   type TokenPrincipal,
   type UsageAttribution,
 } from "./index";
@@ -582,6 +586,104 @@ describe("entitlements.fromToken", () => {
       actor: { type: "agent", id: "agt_research", instance: "pod-7f3" },
       on_behalf_of: { type: "user", id: "user_alice" },
     });
+  });
+
+  it("rejects with ConsumeBusyError, its Retry-After named, once consume_busy outlasts the retries", async () => {
+    const { pontive, decisions } = api({
+      decision: () => json(429, { error: { type: "rate_limit_error", code: "consume_busy", message: "busy" } }, { "retry-after": "0" }),
+    });
+    const err = await pontive.entitlements
+      .fromToken(delegated)
+      .consume({ feature: "ai_credits", transactionId: "req_1" })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConsumeBusyError);
+    expect(err).toMatchObject({ status: 429, code: "consume_busy", retryAfter: 0 });
+    expect(decisions("consume")).toHaveLength(3);
+    expect(new Set(decisions("consume").map((b) => b.transaction_id))).toEqual(new Set(["req_1"]));
+  });
+
+  // pontive-spec 39, Actor limits, Decision: on actor_limit_reached the
+  // decision's limit is the actor limit that refused, not the feature's.
+  const refused = {
+    actor_limit_id: "alim_01",
+    source: "customer",
+    target: { type: "actor", actor_type: "agent", actor_id: "agt_research", per: null },
+    counts: null,
+    measure: { feature: "ai_credits", pricing_unit: null },
+    allowance: "100",
+    used: "96",
+  };
+  const metered = {
+    allowance: "1000",
+    used: "12",
+    remaining: "988",
+    limit: "hard",
+    overage: "block",
+    meter_id: "mtr_1",
+    period_start: "2026-12-01T00:00:00Z",
+    period_end: "2027-01-01T00:00:00Z",
+  };
+
+  it("types an actor limit's denial: its limit is the actor limit that refused", async () => {
+    const { pontive } = api({
+      decision: (path) =>
+        json(200, {
+          object: path.endsWith("consume") ? "entitlement_consumption" : "entitlement_check",
+          allowed: false,
+          value: "1000",
+          reason: "actor_limit_reached",
+          limit: refused,
+          warnings: [],
+          ...(path.endsWith("consume") ? { event_id: null, replayed: false } : {}),
+        }),
+    });
+    const e = pontive.entitlements.fromToken(delegated);
+    for (const d of [await e.check({ feature: "ai_credits", quantity: 5 }), await e.consume({ feature: "ai_credits", quantity: 5, transactionId: "req_1" })]) {
+      expect(d.allowed).toBe(false);
+      if (d.reason !== "actor_limit_reached") throw new Error("expected actor_limit_reached");
+      // Narrowed by reason: no cast.
+      expect(d.limit.actor_limit_id).toBe("alim_01");
+      expect(d.limit.source).toBe("customer");
+      expect(d.limit.target).toMatchObject({ type: "actor", actor_type: "agent", actor_id: "agt_research" });
+      expect(d.limit.used).toBe("96");
+      expect(actorLimitReached(d)).toEqual(refused);
+      expect(meteredLimit(d)).toBeNull();
+    }
+  });
+
+  it("types any other answer's limit as the metered feature's, or null", async () => {
+    let answer: Record<string, unknown> = { allowed: true, value: "1000", reason: null, limit: metered, warnings: [] };
+    const { pontive } = api({ decision: () => json(200, { object: "entitlement_check", ...answer }) });
+    const e = pontive.entitlements.fromToken(delegated);
+
+    const allowed = await e.check({ feature: "ai_credits" });
+    expect(allowed.reason).toBeNull();
+    if (allowed.reason === "actor_limit_reached") throw new Error("not an actor limit's denial");
+    expect(allowed.limit?.remaining).toBe("988");
+    expect(meteredLimit(allowed)).toEqual(metered);
+    expect(actorLimitReached(allowed)).toBeNull();
+
+    answer = { allowed: false, value: "1000", reason: "allowance_exhausted", limit: { ...metered, remaining: "0" }, warnings: [] };
+    const exhausted = await e.check({ feature: "ai_credits" });
+    expect(meteredLimit(exhausted)?.remaining).toBe("0");
+    expect(actorLimitReached(exhausted)).toBeNull();
+
+    answer = { allowed: true, value: true, reason: null, limit: null, warnings: [] };
+    const flag = await e.check({ feature: "sso" });
+    expect(meteredLimit(flag)).toBeNull();
+    expect(actorLimitReached(flag)).toBeNull();
+  });
+
+  it("reads the actor limit off the generated check, consume and the end user's check alike", async () => {
+    const denial = { allowed: false, value: "1000", reason: "actor_limit_reached", limit: refused, warnings: [] };
+    const { pontive } = api({ decision: () => json(200, denial) });
+    const byCustomer = await pontive.billing.entitlements.check({ customer_id: "cus_1", feature: "ai_credits", actor: { type: "agent", id: "agt_research" } });
+    expect(actorLimitReached(byCustomer)?.actor_limit_id).toBe("alim_01");
+    const consumed = await pontive.billing.entitlements.consume({ customer_id: "cus_1", feature: "ai_credits", transaction_id: "tx_1" });
+    expect(actorLimitReached(consumed)?.allowance).toBe("100");
+    // The end user's check answers the same shape.
+    const mine = { ...denial, object: "entitlement_check" } as unknown as CheckMyEntitlementResponse;
+    expect(actorLimitReached(mine)?.source).toBe("customer");
   });
 
   it("answers a check's warnings and a denial as the API does", async () => {
