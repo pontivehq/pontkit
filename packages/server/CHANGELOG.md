@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.12.0](https://github.com/revotech-group/pontkit/compare/server-v3.11.0...server-v3.12.0) (2026-12-15)
+
+
+### Features
+
+* **server:** the sign-in and sign-up pages arrive with their first screen: the middleware starts the flow with a browser's page load (pontive-spec 52 §14.3) ([3dcf112](https://github.com/revotech-group/pontkit/commit/3dcf1120a8e91836a2bde548cd3222e21f920894))
+
 ## [3.11.0](https://github.com/revotech-group/pontkit/compare/server-v3.10.0...server-v3.11.0) (2026-12-14)
 
 
