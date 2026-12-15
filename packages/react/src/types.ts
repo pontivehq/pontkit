@@ -248,7 +248,7 @@ export interface CheckoutProps extends AccountWidgetProps {
   cancelUrl?: string;
   /** A checkout session the client's server created (`chks_...`); `packages` is then ignored. */
   session?: string;
-  /** The Customer's subject, `org_...` or `user_...` (default: as billing-svc resolves it). */
+  /** The Customer's subject, `org_...`: there is no user subject (default: as billing-svc resolves it, the token's organization). */
   subject?: string;
   heading?: string;
   /** `page`: laid out as a whole page, the plans and summary beside the payment card (default `embedded`). */
@@ -261,8 +261,9 @@ export interface CheckoutProps extends AccountWidgetProps {
  */
 export interface BillingPortalProps extends AccountWidgetProps {
   /**
-   * The Customer's subject, `org_...` or `user_...` (default: as billing-svc
-   * resolves it). A suspended organization's owner reaches it this way.
+   * The Customer's subject, `org_...`: there is no user subject (default: as
+   * billing-svc resolves it, the token's organization). A suspended
+   * organization's owner reaches it this way.
    */
   subject?: string;
   heading?: string;
