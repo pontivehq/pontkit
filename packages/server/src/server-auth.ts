@@ -281,6 +281,17 @@ function requestUriRefused(status: number, text: string): boolean {
 
 const DEFAULT_ACCESS_TTL_SECONDS = 900;
 const TRANSACTION_MAX_AGE = 600;
+/**
+ * Sign-ins one browser can have pending at once, each completed by its own
+ * `state`: a tab's, another tab's, a start begun for the page a switch goes
+ * to. A new one is added in front; past this many, the oldest goes.
+ */
+const PENDING_SIGN_INS = 4;
+/** The transaction cookie's value stays under what every browser keeps. */
+const TRANSACTION_COOKIE_BYTES = 3800;
+
+/** A pending sign-in, and when it began (ms since the epoch, this server's clock). */
+type PendingSignIn = SignInTransaction & { at: number };
 
 /**
  * `raw` as a path with its query and fragment when it resolves on `base`'s
@@ -445,6 +456,44 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
   const txCookie = `${cfg.cookieName}_tx`;
   const coordinator = new RefreshCoordinator<StoredSession | null>();
 
+  /** The sign-ins pending in this browser, newest first, none older than the transaction's lifetime. */
+  async function pendingSignIns(cookies: Map<string, string>): Promise<PendingSignIn[]> {
+    const raw = cookies.get(txCookie);
+    const sealed = raw ? await unseal<{ pending?: unknown }>(raw, cfg.sessionSecret) : null;
+    const now = Date.now();
+
+    return (Array.isArray(sealed?.pending) ? (sealed.pending as unknown[]) : []).filter(
+      (tx): tx is PendingSignIn =>
+        !!tx &&
+        typeof tx === "object" &&
+        typeof (tx as PendingSignIn).state === "string" &&
+        typeof (tx as PendingSignIn).at === "number" &&
+        now - (tx as PendingSignIn).at < TRANSACTION_MAX_AGE * 1000,
+    );
+  }
+
+  /**
+   * The transaction cookie holding `pending`, newest first: as many as fit,
+   * dropping the oldest, the newest always. None: the cookie is cleared.
+   */
+  async function transactionCookie(request: Request, pending: PendingSignIn[]): Promise<string> {
+    for (let kept = Math.min(pending.length, PENDING_SIGN_INS); kept > 0; kept--) {
+      const sealed = await seal({ pending: pending.slice(0, kept) }, cfg.sessionSecret, TRANSACTION_MAX_AGE);
+      if (kept === 1 || sealed.length + txCookie.length + 1 <= TRANSACTION_COOKIE_BYTES) {
+        return serializeCookie(txCookie, sealed, cookieAttrs(request, TRANSACTION_MAX_AGE));
+      }
+    }
+
+    return serializeCookie(txCookie, "", cookieAttrs(request, 0));
+  }
+
+  /** The transaction cookie with `tx` added in front of the sign-ins this browser already has pending. */
+  async function withSignIn(request: Request, tx: SignInTransaction): Promise<string> {
+    const pending = await pendingSignIns(parseCookies(request.headers.get("cookie")));
+
+    return transactionCookie(request, [{ ...tx, at: Date.now() }, ...pending.filter((p) => p.state !== tx.state)]);
+  }
+
   const secure = (request: Request) => cfg.secureCookies ?? publicOrigin(cfg, request).startsWith("https:");
   // On an app builder's preview host the page is framed on the builder's
   // site, where a Lax cookie is never sent (ServerAuthConfig.iframeSafe).
@@ -538,9 +587,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
       loginHint: url.searchParams.get("login_hint") ?? undefined,
     });
 
-    const sealed = await seal({ ...tx }, cfg.sessionSecret, TRANSACTION_MAX_AGE);
-
-    return redirect(location, [serializeCookie(txCookie, sealed, cookieAttrs(request, TRANSACTION_MAX_AGE))]);
+    return redirect(location, [await withSignIn(request, tx)]);
   }
 
   /**
@@ -665,10 +712,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
       // Copied rather than reused, each Set-Cookie on its own: the flow cookie
       // the auth server set, then, once the flow is started, the transaction.
       const headers = downstreamHeaders(started);
-      if (started.ok) {
-        const sealed = await seal({ ...pushed.tx }, cfg.sessionSecret, TRANSACTION_MAX_AGE);
-        headers.append("set-cookie", serializeCookie(txCookie, sealed, cookieAttrs(request, TRANSACTION_MAX_AGE)));
-      }
+      if (started.ok) headers.append("set-cookie", await withSignIn(request, pushed.tx));
 
       return new Response(text, { status: started.status, statusText: started.statusText, headers });
     }
@@ -826,11 +870,20 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
   async function callback(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const cookies = parseCookies(request.headers.get("cookie"));
-    // Single use, whatever happens next.
-    const setCookies = [serializeCookie(txCookie, "", cookieAttrs(request, 0))];
 
-    const raw = cookies.get(txCookie);
-    const tx = raw ? await unseal<SignInTransaction>(raw, cfg.sessionSecret) : null;
+    // The pending sign-in this callback ends, found by its state, and used
+    // once whatever happens next. The others pending in this browser (another
+    // tab's, a start begun for another page) stay for their own callbacks. An
+    // answer without a state (an issuer's error may leave it out) can only be
+    // the browser's one pending sign-in.
+    const state = url.searchParams.get("state");
+    const pending = await pendingSignIns(cookies);
+    const tx = state
+      ? (pending.find((p) => p.state === state) ?? null)
+      : pending.length === 1
+        ? pending[0]
+        : null;
+    const setCookies = tx ? [await transactionCookie(request, pending.filter((p) => p !== tx))] : [];
     const code = url.searchParams.get("code");
     // A sign-in that ran in a popup ends by handing back to its opener —
     // unless it went through the hosted preview callback, which handed back
@@ -843,9 +896,7 @@ function createSessionAuth(cfg: ResolvedConfig): CoreAuth {
     const issuerError = url.searchParams.get("error");
     if (issuerError) return finish(toSignIn(request, issuerError));
 
-    if (!tx || !code || url.searchParams.get("state") !== tx.state) {
-      return finish(toSignIn(request, "invalid_state"));
-    }
+    if (!tx || !code || state !== tx.state) return finish(toSignIn(request, "invalid_state"));
 
     // A response the page forwarded from the hosted preview callback names
     // its issuer (RFC 9207); one naming another is not this sign-in's.

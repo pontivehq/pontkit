@@ -1362,3 +1362,120 @@ describe("the flow started with the page (pontive-spec 52 §14.3)", () => {
     expect(cookie).not.toContain("Secure");
   });
 });
+
+describe("sign-ins pending at once in one browser (pontive-spec 52 §14.3)", () => {
+  /** A hosted sign-in begun: its state and nonce, its transaction now in the jar. */
+  async function begin(jar: Jar, returnTo: string) {
+    const start = await auth.handle(request(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`, jar));
+    jar.applyResponse(start!);
+    const authorize = new URL(start!.headers.get("location")!);
+
+    return { state: authorize.searchParams.get("state")!, nonce: authorize.searchParams.get("nonce")! };
+  }
+
+  async function complete(jar: Jar, begun: { state: string; nonce: string }) {
+    issuer.nonce = begun.nonce;
+    const cb = await auth.handle(request(`/api/auth/callback?code=c1&state=${begun.state}`, jar));
+    jar.applyResponse(cb!);
+
+    return cb!.headers.get("location");
+  }
+
+  it("completes an earlier sign-in after a later one began, and then the later one", async () => {
+    const jar = new Jar();
+    const first = await begin(jar, "/first");
+    const second = await begin(jar, "/second");
+
+    expect(await complete(jar, first)).toBe(`${ORIGIN}/first`);
+    // Only the ended one is gone: the other is still pending.
+    expect(jar.cookies.has("pontive_session_tx")).toBe(true);
+    expect(await complete(jar, second)).toBe(`${ORIGIN}/second`);
+    expect(jar.cookies.has("pontive_session_tx")).toBe(false);
+  });
+
+  it("uses each one once", async () => {
+    const jar = new Jar();
+    const begun = await begin(jar, "/once");
+
+    expect(await complete(jar, begun)).toBe(`${ORIGIN}/once`);
+    expect(await complete(jar, begun)).toBe(`${ORIGIN}/login?error=invalid_state`);
+  });
+
+  it("leaves the pending ones alone on a callback whose state is none of theirs", async () => {
+    const jar = new Jar();
+    const begun = await begin(jar, "/kept");
+
+    const forged = await auth.handle(request("/api/auth/callback?code=c1&state=forged", jar));
+    expect(forged!.headers.get("location")).toBe(`${ORIGIN}/login?error=invalid_state`);
+    jar.applyResponse(forged!);
+
+    expect(await complete(jar, begun)).toBe(`${ORIGIN}/kept`);
+  });
+
+  it("never completes a sign-in from a callback without a state, even with one pending", async () => {
+    const jar = new Jar();
+    const begun = await begin(jar, "/x");
+    issuer.nonce = begun.nonce;
+
+    const cb = await auth.handle(request("/api/auth/callback?code=c1", jar));
+
+    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/login?error=invalid_state`);
+  });
+
+  it("keeps the four newest, the oldest going first", async () => {
+    const jar = new Jar();
+    const begun = [];
+    for (let i = 0; i < 5; i++) begun.push(await begin(jar, `/p${i}`));
+
+    expect(await complete(jar, begun[0])).toBe(`${ORIGIN}/login?error=invalid_state`);
+    for (let i = 4; i >= 1; i--) expect(await complete(jar, begun[i])).toBe(`${ORIGIN}/p${i}`);
+  });
+
+  it("drops one older than the transaction's ten minutes", async () => {
+    const jar = new Jar();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const old = await begin(jar, "/old");
+      vi.setSystemTime(Date.now() + 9 * 60_000);
+      const recent = await begin(jar, "/recent");
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+
+      expect(await complete(jar, old)).toBe(`${ORIGIN}/login?error=invalid_state`);
+      expect(await complete(jar, recent)).toBe(`${ORIGIN}/recent`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stays under a cookie's size, dropping the oldest to keep the newest", async () => {
+    const jar = new Jar();
+    const long = `/${"a".repeat(900)}`;
+    const begun = [];
+    for (let i = 0; i < 4; i++) begun.push(await begin(jar, `${long}${i}`));
+
+    expect(jar.cookies.get("pontive_session_tx")!.length).toBeLessThan(3800);
+    expect(await complete(jar, begun[3])).toBe(`${ORIGIN}${long}3`);
+    expect(await complete(jar, begun[0])).toBe(`${ORIGIN}/login?error=invalid_state`);
+  });
+
+  it("completes the sign-in on screen after a start was begun for another page beside it", async () => {
+    // The sign-in page's flow, then a start for the sign-up page a switch went
+    // to, which the user never took: the sign-in still completes.
+    const jar = new Jar();
+    const start = (path: string, asked: Record<string, unknown>) =>
+      new Request(`${ORIGIN}/api/auth/v1/frontend/authflows/${path}/start`, {
+        method: "POST",
+        headers: { cookie: jar.header(), origin: ORIGIN, "sec-fetch-site": "same-origin", "content-type": "application/json" },
+        body: JSON.stringify({ app_id: CLIENT_ID, authorization_request: asked }),
+      });
+
+    jar.applyResponse((await auth.handle(start("signin", { return_to: "/signed-in" })))!);
+    const signin = issuer.parCalls[0].body;
+    jar.applyResponse((await auth.handle(start("signup", { return_to: "/signed-up" })))!);
+
+    issuer.nonce = signin.get("nonce")!;
+    const cb = await auth.handle(request(`/api/auth/callback?code=c1&state=${signin.get("state")}`, jar));
+
+    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/signed-in`);
+  });
+});

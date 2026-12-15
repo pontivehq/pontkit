@@ -114,6 +114,11 @@ starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
   the auth server's short reuse grace window; no shared lock is needed.
 - **Nothing in the page.** Both tokens live only in an HttpOnly cookie,
   encrypted with your session secret. Page JavaScript never sees either.
+- **Several sign-ins at once.** Each sign-in's transaction (its `state`,
+  nonce and PKCE verifier) waits in one encrypted cookie beside the others
+  pending in the same browser: up to four, for ten minutes each. A sign-in in
+  one tab does not undo one in another, and the callback ends only the one
+  whose `state` it carries.
 
 ### Signing in on the app's own pages
 
