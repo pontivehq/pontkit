@@ -58,9 +58,12 @@ export function Providers({ children, ...props }: Pick<ProviderProps, "appId" | 
 }
 ```
 
-`providerProps()` answers `{ appId, domain, claimUrl? }`: the app's id; the issuer for a
-confidential app, or the auth proxy's path (`authPath`, default `/__pontive`) for a browser-SDK
-app; and, while the instance is an unclaimed one this project created, the claim route (below).
+`providerProps()` answers `{ appId, domain, claimUrl?, … }`: the app's id; the SDK's route
+(`basePath`, default `/api/auth`) for a confidential app, or the auth proxy's path (`authPath`,
+default `/__pontive`) for a browser-SDK app; and, while the instance is an unclaimed one this
+project created, the claim route (below). A confidential app's props also carry server mode and
+its sign-in pages, and every app's the instance's runtime config
+([the provider's props](server-sessions.md#the-providers-props)).
 
 ## Keyless mode
 

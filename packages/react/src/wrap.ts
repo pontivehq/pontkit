@@ -6,8 +6,9 @@ import React, {
   useRef,
   useState,
 } from "react";
+import * as ReactDOM from "react-dom";
 import { createPortal } from "react-dom";
-import { loadWebComponents } from "@pontive/pontkit-loader";
+import { kitPreloads, loadWebComponents, type PageRuntimeConfig } from "@pontive/pontkit-loader";
 
 /**
  * React components over the custom elements the core SDK defines.
@@ -94,6 +95,36 @@ export interface WrapOptions {
  * children and `fallback` are whatever its props type says, because only the
  * provider takes children and only the flow widgets honour a fallback.
  */
+/**
+ * Names the kit's files in the page's head as the provider renders, on the
+ * server too, so the browser fetches them with the HTML rather than after the
+ * app's script has run (pontive-spec 52 §14.5, C1): the module and stylesheet
+ * the loader will load for the runtime config the page arrived with, exactly as
+ * it will ask for them (the same URLs, CORS mode and hashes), and the
+ * published theme the provider will link. Nothing without that runtime config,
+ * and nothing on React 18, whose `react-dom` has no resource hints.
+ *
+ * Read through the namespace: a named import of `preload` from React 18's
+ * `react-dom` fails to link under Node's ESM loader.
+ */
+function preloadKit(page: PageRuntimeConfig | undefined, domain: string | undefined, theme: unknown): void {
+  const kit = kitPreloads(page);
+  const hints = ReactDOM as {
+    preload?: (href: string, options: { as: "style"; crossOrigin?: string; integrity?: string }) => void;
+    preloadModule?: (href: string, options: { as: "script"; crossOrigin?: string; integrity?: string }) => void;
+  };
+  if (!kit || typeof hints.preload !== "function" || typeof hints.preloadModule !== "function") return;
+
+  const { module, style } = kit;
+  hints.preloadModule(module.href, { as: "script", crossOrigin: "anonymous", ...(module.integrity ? { integrity: module.integrity } : {}) });
+  // The loader asks for the stylesheet with CORS only when it checks a hash.
+  hints.preload(style.href, { as: "style", ...(style.integrity ? { crossOrigin: "anonymous", integrity: style.integrity } : {}) });
+
+  // `<pont-provider>` links `{domain}/v1/frontend/theme` unless `theme` is "none".
+  const base = domain?.startsWith("/") && !domain.startsWith("//") ? domain.replace(/\/+$/, "") : undefined;
+  if (base && theme !== "none") hints.preload(`${base}/v1/frontend/theme`, { as: "style" });
+}
+
 export function wrap<T extends HTMLElement, P = {}>(
   tagName: string,
   options: WrapOptions = {},
@@ -124,6 +155,8 @@ export function wrap<T extends HTMLElement, P = {}>(
     const eventCallbacks: UnknownProps = {};
 
     for (const [key, value] of Object.entries(rest)) {
+      // The binding's, not the element's: it goes to the loader (below).
+      if (isProvider && key === "runtimeConfig") continue;
       if (eventProps.has(key)) eventCallbacks[key] = value;
       else (DOM_PROPS.has(key) ? domProps : elementProps)[key] = value;
     }
@@ -136,9 +169,13 @@ export function wrap<T extends HTMLElement, P = {}>(
     // says where the frontend API is: a confidential app's is its SDK route
     // (`/api/auth`), where the release the platform names is read.
     const domain = isProvider && typeof rest.domain === "string" ? rest.domain : undefined;
+    // The runtime config the app's server read for the page, when it gave one
+    // (`providerProps()`): the loader then asks for nothing first.
+    const runtimeConfig = isProvider ? (rest.runtimeConfig as PageRuntimeConfig | undefined) : undefined;
+    if (isProvider) preloadKit(runtimeConfig, domain, rest.theme);
     useEffect(() => {
       if (!isProvider) return;
-      loadWebComponents({ domain }).catch(console.error);
+      loadWebComponents({ domain, runtimeConfig }).catch(console.error);
     }, []);
 
     /**

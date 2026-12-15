@@ -31,6 +31,19 @@ export interface RuntimeConfig {
   integrity?: { js: string; css: string };
 }
 
+/**
+ * The runtime config the app's server read for the page (`@pontive/server`'s
+ * `providerProps().runtimeConfig`, pontive-spec 52 §14.5, C1): the body as the
+ * auth server sent it, and the URL it answers for on this page, the provider's
+ * `domain` followed by `/v1/frontend/runtime-config`. Given it, the page asks
+ * for neither: the loader picks the release from it, and pontkit-core's
+ * provider reads the instance's branding and settings from it.
+ */
+export interface PageRuntimeConfig {
+  url: string;
+  body: unknown;
+}
+
 export const RUNTIME_CONFIG_PATHS = [
   "/__pontive/v1/frontend/runtime-config",
   "/v1/frontend/runtime-config",
@@ -61,6 +74,38 @@ function isHttpUrl(value: unknown): value is string {
 /** Whether `value` is a well-formed SRI value the browser will accept. */
 export function isSriHash(value: unknown): value is string {
   return typeof value === "string" && /^sha(256|384|512)-[A-Za-z0-9+/]+=*$/.test(value);
+}
+
+/**
+ * A runtime-config body, read as the loader trusts it: null unless it names
+ * one exact release. Assets only as a pair of absolute URLs, integrity only as
+ * a pair of SRI hashes.
+ */
+export function parseRuntimeConfig(body: unknown): RuntimeConfig | null {
+  if (!body || typeof body !== "object") return null;
+  const answer = body as Partial<RuntimeConfig>;
+  if (!isExactVersion(answer.pontkit_version)) return null;
+
+  const config: RuntimeConfig = {
+    pontkit_version: answer.pontkit_version,
+    source: typeof answer.source === "string" ? answer.source : undefined,
+    catalog_revision:
+      typeof answer.catalog_revision === "number" ? answer.catalog_revision : undefined,
+  };
+
+  // Assets are taken only as a pair of absolute URLs; anything else means
+  // "load from the CDN list by version".
+  if (answer.assets && isHttpUrl(answer.assets.js) && isHttpUrl(answer.assets.css)) {
+    config.assets = { js: answer.assets.js, css: answer.assets.css };
+  }
+
+  // Half a pair is no pair: the browser would check one file and not the
+  // other, and nobody would notice the unchecked one.
+  if (answer.integrity && isSriHash(answer.integrity.js) && isSriHash(answer.integrity.css)) {
+    config.integrity = { js: answer.integrity.js, css: answer.integrity.css };
+  }
+
+  return config;
 }
 
 /**
@@ -129,29 +174,7 @@ async function readOne(
     });
     if (!response.ok) return null;
 
-    const body = (await response.json()) as Partial<RuntimeConfig> | null;
-    if (!body || !isExactVersion(body.pontkit_version)) return null;
-
-    const config: RuntimeConfig = {
-      pontkit_version: body.pontkit_version,
-      source: typeof body.source === "string" ? body.source : undefined,
-      catalog_revision:
-        typeof body.catalog_revision === "number" ? body.catalog_revision : undefined,
-    };
-
-    // Assets are taken only as a pair of absolute URLs; anything else means
-    // "load from the CDN list by version".
-    if (body.assets && isHttpUrl(body.assets.js) && isHttpUrl(body.assets.css)) {
-      config.assets = { js: body.assets.js, css: body.assets.css };
-    }
-
-    // Half a pair is no pair: the browser would check one file and not the
-    // other, and nobody would notice the unchecked one.
-    if (body.integrity && isSriHash(body.integrity.js) && isSriHash(body.integrity.css)) {
-      config.integrity = { js: body.integrity.js, css: body.integrity.css };
-    }
-
-    return config;
+    return parseRuntimeConfig(await response.json());
   } catch {
     return null;
   } finally {

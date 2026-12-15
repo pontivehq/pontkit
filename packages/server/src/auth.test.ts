@@ -32,10 +32,13 @@ beforeEach(async () => {
   for (const name of PONTIVE_VARS) vi.stubEnv(name, "");
   logger.warn.mockReset();
   resetKeylessState();
+  // No test reaches the network: what the issuer is not faked to answer is a 404.
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("not found", { status: 404 })));
 });
 
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -159,6 +162,58 @@ describe("the environment fallback (spec 47 §6.1)", () => {
   });
 });
 
+describe("providerProps and the instance's runtime config (pontive-spec 52 §14.5, C1)", () => {
+  const BODY = { pontkit_version: "1.131.0", branding: { show_watermark: true }, unclaimed: null };
+
+  function issuerServing(body: unknown, init: ResponseInit = {}) {
+    const asked: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(url);
+      if (url === `${ISSUER}/v1/frontend/runtime-config`) {
+        return new Response(JSON.stringify(body), { headers: { "cache-control": "public, max-age=60, stale-while-revalidate=300" }, ...init });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+    return { asked, fetchImpl };
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PONTIVE_ISSUER", ISSUER);
+    vi.stubEnv("PONTIVE_CLIENT_ID", "app_env");
+  });
+
+  it("gives the page the issuer's answer, for the URL the widgets read it at under the SDK's route", async () => {
+    vi.stubEnv("PONTIVE_CLIENT_SECRET", "csk_env");
+    vi.stubEnv("PONTIVE_SESSION_SECRET", "s".repeat(40));
+    const { asked, fetchImpl } = issuerServing(BODY);
+    const auth = createServerAuth({ fetch: fetchImpl }, { projectDir: dir });
+
+    expect((await auth.providerProps()).runtimeConfig).toEqual({ url: "/api/auth/v1/frontend/runtime-config", body: BODY });
+    // Kept: the next page asks nothing.
+    expect((await auth.providerProps()).runtimeConfig?.body).toEqual(BODY);
+    expect(asked).toEqual([`${ISSUER}/v1/frontend/runtime-config`]);
+  });
+
+  it("in browser mode, for the URL under the auth proxy", async () => {
+    const { fetchImpl } = issuerServing(BODY);
+    const props = await createServerAuth({ fetch: fetchImpl }, { projectDir: dir }).providerProps();
+
+    expect(props).toEqual({ appId: "app_env", domain: "/__pontive", runtimeConfig: { url: "/__pontive/v1/frontend/runtime-config", body: BODY } });
+  });
+
+  it("leaves it out when the issuer doesn't answer with one, and the page asks for it as before", async () => {
+    for (const { body, init } of [
+      { body: { error: { code: "instance_unavailable" } }, init: { status: 403 } },
+      { body: ["not", "an", "object"], init: {} },
+    ]) {
+      const { fetchImpl } = issuerServing(body, init);
+      expect(await createServerAuth({ fetch: fetchImpl }, { projectDir: dir }).providerProps()).toEqual({ appId: "app_env", domain: "/__pontive" });
+    }
+  });
+});
+
 describe("keyless mode (spec 47 §6.2)", () => {
   beforeEach(() => {
     vi.stubEnv("NODE_ENV", "development");
@@ -178,7 +233,8 @@ describe("keyless mode (spec 47 §6.2)", () => {
       signinUrl: "/login",
       signupUrl: "/signup",
     });
-    expect(calls).toHaveLength(1);
+    // The instance, then its runtime config for the page (pontive-spec 52 §14.5), which this fake doesn't serve.
+    expect(calls.map((c) => c.url)).toEqual([`${API}/v1/unclaimed-instances`, `${ISSUER}/v1/frontend/runtime-config`]);
     const body = calls[0]!.body as { app: unknown; client: { name: string; version: string } };
     expect(body.app).toEqual({ type: "web", redirect_uris: ["http://localhost/api/auth/callback", "http://127.0.0.1/api/auth/callback"] });
     expect(body.client).toEqual({ name: "@pontive/nextjs", version: "0.0.0-test" });
@@ -197,7 +253,7 @@ describe("keyless mode (spec 47 §6.2)", () => {
 
     // A second auth in the same process (another module graph) creates nothing.
     await createServerAuth({ fetch: fetchImpl, logger }, { projectDir: dir }).providerProps();
-    expect(calls).toHaveLength(1);
+    expect(calls.filter((c) => c.url === `${API}/v1/unclaimed-instances`)).toHaveLength(1);
     // The confidential mode is on: the login route redirects to the issuer (whose discovery 404s here).
     expect(await auth.getSession(null)).toBeNull();
   });

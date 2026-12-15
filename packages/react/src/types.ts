@@ -11,6 +11,7 @@
  * The core types are imported as types only; see ./elements.generated.ts.
  */
 import type { ReactNode } from "react";
+import type { PageRuntimeConfig } from "@pontive/pontkit-loader";
 import type {
   AccountClient,
   AccountMenuItem,
@@ -110,6 +111,14 @@ export interface ProviderInputProps {
    * the banner links to the docs on claiming.
    */
   claimUrl?: string;
+  /**
+   * The instance's runtime config, as the app's server read it
+   * (`@pontive/nextjs`'s `providerProps()` sets it). The page then loads the
+   * kit without asking for it first, and names the kit's files in its head
+   * when rendered on the server (pontive-spec 52 §14.5). Leave it to
+   * `providerProps()`; without it the runtime config is read in the browser.
+   */
+  runtimeConfig?: PageRuntimeConfig;
   /** Extra request headers for the SDK and the default account client. */
   headers?: Record<string, string>;
   /** The app's own account client; wins over the default one. */

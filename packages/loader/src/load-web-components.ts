@@ -1,5 +1,10 @@
 import { PONTKIT_CORE_VERSION } from "./pontkit-core-version";
-import { fetchRuntimeConfig } from "./runtime-config";
+import {
+  fetchRuntimeConfig,
+  parseRuntimeConfig,
+  type PageRuntimeConfig,
+  type RuntimeConfig,
+} from "./runtime-config";
 
 let core: any = null;
 
@@ -43,6 +48,72 @@ const CSS_TEMPLATES = [
 // release this package was built and tested with — is the fallback when that
 // endpoint cannot be read.
 const FALLBACK_VERSION = PONTKIT_CORE_VERSION;
+
+/**
+ * Where the release is loaded from, in the order tried: the platform's own
+ * asset location when the runtime config names one, then the public CDNs for
+ * the same version (the stamped one without a config), each with the
+ * release's hashes.
+ */
+function kitSources(runtime: RuntimeConfig | null): { js: string[]; css: string[]; integrity?: { js: string; css: string } } {
+  const version = runtime?.pontkit_version ?? FALLBACK_VERSION;
+  const js = CDN_TEMPLATES.map((fn) => fn(version));
+  const css = CSS_TEMPLATES.map((fn) => fn(version));
+
+  // The platform's own asset location goes first when it names one; the public
+  // CDNs stay as the fallback list for the same version.
+  if (runtime?.assets) {
+    js.unshift(runtime.assets.js);
+    css.unshift(runtime.assets.css);
+  }
+
+  // The hashes describe the npm release's bytes, which every source serves
+  // verbatim, so they apply to all of them — not only to the platform's. A
+  // source whose bytes differ is a source that must not run.
+  return { js, css, integrity: runtime?.integrity };
+}
+
+/** What the page should fetch early, as the loader will ask for it. */
+export interface KitPreloads {
+  /** The module: fetch it as a module script (`modulepreload`), CORS, with `integrity` when there is one. */
+  module: { href: string; integrity?: string };
+  /** The stylesheet: CORS with `integrity` when there is one, else a plain stylesheet fetch. */
+  style: { href: string; integrity?: string };
+}
+
+/**
+ * The module and stylesheet the loader will try first for the runtime config
+ * the page arrived with, for a server renderer to name in the page's head so
+ * the browser fetches them with the HTML. Null when the config is not one the
+ * loader would trust: the loader then asks for its own, and what it loads is
+ * not known yet.
+ */
+export function kitPreloads(page: PageRuntimeConfig | undefined): KitPreloads | null {
+  const runtime = page ? parseRuntimeConfig(page.body) : null;
+  if (!runtime) return null;
+  const { js, css, integrity } = kitSources(runtime);
+
+  return {
+    module: { href: js[0]!, ...(integrity ? { integrity: integrity.js } : {}) },
+    style: { href: css[0]!, ...(integrity ? { integrity: integrity.css } : {}) },
+  };
+}
+
+/**
+ * Starts fetching the module while the stylesheet loads. It is not run: the
+ * script that follows takes it from the browser's module map, after the
+ * stylesheet, so the elements never render unstyled. Nothing where the browser
+ * has no `modulepreload`; a failed preload only means the script fetches it.
+ */
+function preloadModule(url: string, integrity?: string) {
+  const link = document.createElement("link");
+  if (!link.relList?.supports?.("modulepreload")) return;
+  link.rel = "modulepreload";
+  link.href = url;
+  link.crossOrigin = "anonymous";
+  if (integrity) link.integrity = integrity;
+  document.head.appendChild(link);
+}
 
 function loadCss(url: string, integrity?: string) {
   return new Promise<void>((resolve, reject) => {
@@ -99,6 +170,14 @@ export interface LoadWebComponentsOptions {
    * on a page decides: later ones share its load.
    */
   domain?: string;
+  /**
+   * The runtime config the app's server read for the page (`@pontive/server`'s
+   * `providerProps().runtimeConfig`). When the loader trusts it, nothing is
+   * asked for: the release loads at once, and pontkit-core's provider reads the
+   * instance's settings from it (pontive-spec 52 §14.5, C1). Otherwise the
+   * runtime config is read as without it.
+   */
+  runtimeConfig?: PageRuntimeConfig;
 }
 
 export async function loadWebComponents(options: LoadWebComponentsOptions = {}): Promise<any> {
@@ -123,7 +202,7 @@ export async function loadWebComponents(options: LoadWebComponentsOptions = {}):
   }
 
   if (!loadPromise) {
-    loadPromise = loadFromCdn(options.domain).catch((err) => {
+    loadPromise = loadFromCdn(options.domain, options.runtimeConfig).catch((err) => {
       loadPromise = null;
       window.__pontLoading = undefined;
       throw err;
@@ -135,24 +214,18 @@ export async function loadWebComponents(options: LoadWebComponentsOptions = {}):
   return loadPromise;
 }
 
-async function loadFromCdn(domain: string | undefined): Promise<any> {
-  const runtime = await fetchRuntimeConfig({ domain });
+async function loadFromCdn(domain: string | undefined, page: PageRuntimeConfig | undefined): Promise<any> {
+  // The page's own answer when it is one the loader trusts, and then also
+  // pontkit-core's, put where its provider looks before the kit is imported.
+  const given = page && typeof page.url === "string" ? parseRuntimeConfig(page.body) : null;
+  if (given && page) window.__pontRuntimeConfig = { url: page.url, body: page.body };
+  const runtime = given ?? (await fetchRuntimeConfig({ domain }));
   const resolvedVersion = runtime?.pontkit_version ?? FALLBACK_VERSION;
 
-  const CDN_SOURCES = CDN_TEMPLATES.map((fn) => fn(resolvedVersion));
-  const CSS_SOURCES = CSS_TEMPLATES.map((fn) => fn(resolvedVersion));
-
-  // The platform's own asset location goes first when it names one; the public
-  // CDNs stay as the fallback list for the same version.
-  if (runtime?.assets) {
-    CDN_SOURCES.unshift(runtime.assets.js);
-    CSS_SOURCES.unshift(runtime.assets.css);
-  }
-
-  // The hashes describe the npm release's bytes, which every source below
-  // serves verbatim, so they apply to all of them — not only to the
-  // platform's. A source whose bytes differ is a source that must not run.
-  const integrity = runtime?.integrity;
+  const sources = kitSources(runtime);
+  const CDN_SOURCES = sources.js;
+  const CSS_SOURCES = sources.css;
+  const integrity = sources.integrity;
 
   let lastError: unknown = null;
 
@@ -161,7 +234,9 @@ async function loadFromCdn(domain: string | undefined): Promise<any> {
     const cssCdn = CSS_SOURCES[i];
 
     try {
-      // The stylesheet first, so the elements never render unstyled.
+      // The module is fetched while the stylesheet loads, and run after it,
+      // so the elements never render unstyled.
+      preloadModule(cdn, integrity?.js);
       await loadCss(cssCdn, integrity?.css);
 
       // Then the module.

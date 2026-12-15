@@ -15,6 +15,12 @@ declare global {
      * do not reach the project's auth server from this page.
      */
     __pontRuntimeConfigUrl?: string;
+    /**
+     * The runtime config the page arrived with (`loadWebComponents`'s
+     * `runtimeConfig`), put here before the kit is imported so pontkit-core's
+     * provider reads that URL from it instead of asking (pontive-spec 52 §14.5).
+     */
+    __pontRuntimeConfig?: { url: string; body: unknown };
   }
 
   /**

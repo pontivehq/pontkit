@@ -307,6 +307,16 @@ sign-up pages as `signinUrl` and `signupUrl`
 renders the provider, so the browser never needs a `NEXT_PUBLIC_` copy of the client id
 ([the environment variables](keyless.md#the-variables)).
 
+It also carries the instance's runtime config, `runtimeConfig` (pontive-spec 52 §14.5): the
+answer of the issuer's `/v1/frontend/runtime-config`, which the server keeps as the issuer's
+`Cache-Control` allows (60 seconds fresh, then served for up to 300 more while one read
+refreshes it). With it the page asks for nothing before the kit loads: the provider names the
+kit's module, stylesheet and theme in the page's head when rendered on the server, the loader
+takes the release from it, and pontkit-core's provider takes the instance's branding and
+settings from it. Nothing to set up: pass the props on whole. A page waits for the read only
+while the server has no copy, and at most 150 ms; past that, or when the issuer can't answer,
+the props leave it out and the page reads it itself, as before.
+
 ## Other frameworks
 
 `@pontive/server` is the same thing on plain Web `Request`/`Response`:

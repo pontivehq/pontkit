@@ -1,5 +1,6 @@
 import { resolveConfig, type ResolvedConfig, type ServerAuthConfig } from "./config";
 import { isDevelopment, keylessApplies, keylessTenancyMode, processEnv, withEnvFallback } from "./env";
+import { createRuntimeConfigCache, RUNTIME_CONFIG_PATH } from "./runtime-config";
 import {
   claimLinkFor,
   ENV_FILE,
@@ -88,9 +89,14 @@ function text(status: number, body: string): Response {
  * The provider's props, and `{basePath}/claim` while the instance is this
  * project's unclaimed one: it mints a claim link with the claim token kept on
  * the server and sends the browser there. The token never reaches the page.
+ *
+ * The props carry the instance's runtime config when this server has it, so
+ * the page loads the kit without asking for it first (pontive-spec 52 §14.5,
+ * C1; ./runtime-config.ts).
  */
 function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Promise<KeylessRecord | null>): ServerAuth {
   const claimPath = `${cfg.basePath}/${CLAIM_ROUTE}`;
+  const runtimeConfig = createRuntimeConfigCache({ url: `${cfg.issuer}${RUNTIME_CONFIG_PATH}`, fetch: cfg.fetch });
 
   async function claim(found: KeylessRecord): Promise<Response> {
     try {
@@ -118,17 +124,20 @@ function withProviderProps(cfg: ResolvedConfig, core: CoreAuth, record: () => Pr
     refresh: request => core.refresh(request),
     prepareFlow: request => core.prepareFlow(request),
     async providerProps(): Promise<ProviderProps> {
-      const found = await record();
+      const [found, body] = await Promise.all([record(), runtimeConfig.forPage()]);
       // A confidential app's widgets run in server mode (pontive-spec 52): the
       // frontend API through this SDK's own route, each flow bound to an
       // authorization request this server pushes, ending in a code for its
       // callback. Nothing to configure: rendering <Signin> is embedded sign-in.
       const server = cfg.mode === "server";
+      // Where the widgets reach the frontend API, which forwards it to the issuer as it is.
+      const domain = server ? cfg.basePath : cfg.authPath;
       return {
         appId: cfg.clientId,
-        domain: server ? cfg.basePath : cfg.authPath,
+        domain,
         ...(found ? { claimUrl: claimPath } : {}),
         ...(server ? { mode: "server" as const, signinUrl: cfg.signInPath, signupUrl: cfg.signUpPath } : {}),
+        ...(body ? { runtimeConfig: { url: `${domain}${RUNTIME_CONFIG_PATH}`, body } } : {}),
       };
     },
   };

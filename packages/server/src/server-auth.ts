@@ -36,6 +36,7 @@ import {
   previewCallbackRedirectUri,
 } from "./preview-hosts";
 import { RefreshCoordinator } from "./refresh";
+import type { PageRuntimeConfig } from "./runtime-config";
 import { seal, unseal } from "./seal";
 import {
   ORGANIZATION_ERROR_PARAM,
@@ -200,6 +201,14 @@ export interface ProviderProps {
    */
   signinUrl?: string;
   signupUrl?: string;
+  /**
+   * The instance's runtime config, as this server last read it from the
+   * issuer, and the URL it answers for on the page (`{domain}/v1/frontend/runtime-config`):
+   * the page then loads the kit without asking for it first (pontive-spec 52
+   * §14.5, C1). Absent while this server has no copy and none came within
+   * 150 ms; the page asks for it then, as before.
+   */
+  runtimeConfig?: PageRuntimeConfig;
 }
 
 /**
