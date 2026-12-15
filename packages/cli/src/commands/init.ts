@@ -57,10 +57,22 @@ function frameworkOption(ctx: Context): Framework | undefined {
   return value as Framework;
 }
 
-function tenancyOption(ctx: Context): "b2b" | "b2c" | undefined {
-  const value = option(ctx, "tenancy-mode");
+type TenancyMode = "b2b" | "b2c";
+
+/**
+ * The tenancy mode to provision with (spec 47 §6.4, 54 §3 point 16): `--tenancy-mode`, else
+ * `PONTIVE_TENANCY_MODE` from the environment or ${ENV_FILE}, else none, which the API takes as
+ * `b2c`. Anything else is refused: a typo never provisions a b2c instance for a b2b app.
+ */
+function tenancyOption(ctx: Context, envFile: Map<string, string>): TenancyMode | undefined {
+  const flag = option(ctx, "tenancy-mode");
+  if (flag !== undefined) {
+    if (flag !== "b2b" && flag !== "b2c") throw new CliError("invalid_arguments", "--tenancy-mode must be b2b or b2c.");
+    return flag;
+  }
+  const value = ctx.env.PONTIVE_TENANCY_MODE?.trim() || envFile.get("PONTIVE_TENANCY_MODE")?.trim() || undefined;
   if (value === undefined) return undefined;
-  if (value !== "b2b" && value !== "b2c") throw new CliError("invalid_arguments", "--tenancy-mode must be b2b or b2c.");
+  if (value !== "b2b" && value !== "b2c") throw new CliError("invalid_arguments", `PONTIVE_TENANCY_MODE must be b2b or b2c, not ${JSON.stringify(value)}.`);
   return value;
 }
 
@@ -83,10 +95,14 @@ async function install(ctx: Context, project: Project, plan: ScaffoldPlan): Prom
   return missing;
 }
 
-async function provision(ctx: Context, project: Project, plan: ScaffoldPlan): Promise<{ response: UnclaimedInstance; secrets: ProvisionedSecrets }> {
+async function provision(
+  ctx: Context,
+  project: Project,
+  plan: ScaffoldPlan,
+  tenancy: TenancyMode | undefined,
+): Promise<{ response: UnclaimedInstance; secrets: ProvisionedSecrets }> {
   const key = await ephemeralKey();
   const region = option(ctx, "region") ?? ctx.env.PONTIVE_REGION;
-  const tenancy = tenancyOption(ctx);
 
   const body: CreateUnclaimedInstanceRequest = {
     name: option(ctx, "name") ?? projectName(project),
@@ -117,16 +133,27 @@ async function provision(ctx: Context, project: Project, plan: ScaffoldPlan): Pr
   return { response, secrets };
 }
 
-const REPLACED_ON_RESET = new Set(["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_CLIENT_SECRET", "PONTIVE_SECRET_KEY", "PONTIVE_INSTANCE_ID"]);
+const REPLACED_ON_RESET = new Set([
+  "PONTIVE_ISSUER",
+  "PONTIVE_CLIENT_ID",
+  "PONTIVE_CLIENT_SECRET",
+  "PONTIVE_SECRET_KEY",
+  "PONTIVE_INSTANCE_ID",
+  "PONTIVE_TENANCY_MODE",
+]);
 
 /**
  * The §6.1 variables, as pontkit's dev server writes them (envVarsFor), from
  * the decrypted secrets. A session secret only for a web app, the one that
- * seals a session; one already in .env.local is reused.
+ * seals a session; one already in .env.local is reused. PONTIVE_TENANCY_MODE
+ * when the instance is not b2c, so keyless mode provisions in the same mode,
+ * and over a line already there, which --reset replaces.
  */
 function envVars(response: UnclaimedInstance, secrets: ProvisionedSecrets, envFile: Map<string, string>): Record<string, string | undefined> {
   const vars = envVarsFor({ ...response, ...secrets }, envFile.get("PONTIVE_SESSION_SECRET") || generateSessionSecret());
   if (!secrets.client_secret) delete vars.PONTIVE_SESSION_SECRET;
+  const mode = response.tenancy_mode || "b2c";
+  if (mode !== "b2c" || envFile.has("PONTIVE_TENANCY_MODE")) vars.PONTIVE_TENANCY_MODE = mode;
   return vars;
 }
 
@@ -204,6 +231,7 @@ async function run(ctx: Context): Promise<CommandResult> {
 
   const envFile = await readEnvLocal(ctx.cwd);
   const configuredIssuer = envFile.get("PONTIVE_ISSUER") || ctx.env.PONTIVE_ISSUER;
+  const tenancy = tenancyOption(ctx, envFile);
 
   let instance: InstanceOutcome;
   let env: EnvWrite = { added: [], kept: [], replaced: [] };
@@ -232,7 +260,7 @@ async function run(ctx: Context): Promise<CommandResult> {
       const raced = reset ? null : await readKeyless(ctx.cwd);
       if (raced) return { kind: "raced", keyless: raced };
 
-      const { response, secrets } = await provision(ctx, project, plan);
+      const { response, secrets } = await provision(ctx, project, plan, tenancy);
       const keyless: KeylessRecord = {
         instance_id: response.instance_id,
         issuer: response.issuer,
@@ -332,12 +360,15 @@ Options:
   --framework <name>     ${FRAMEWORKS.join(" | ")} (default: detected)
   --region <region>      us, eu or au (default: PONTIVE_REGION, else nearest)
   --name <name>          The project's name (default: from package.json, pyproject.toml or go.mod)
-  --tenancy-mode <mode>  b2c (default) or b2b
+  --tenancy-mode <mode>  b2c or b2b, the new instance's (default: PONTIVE_TENANCY_MODE, else b2c);
+                         b2b for fine-grained authorization, which a b2c instance cannot enable
   --skip-install         Do not install the @pontive package
   --mcp <agent>          Connect this agent to Pontive's MCP server: ${MCP_AGENTS.join(", ")}
   --no-mcp               Do not offer to connect an agent
 
-Environment: PONTIVE_API_URL (default https://api.pontive.com), PONTIVE_REGION.`,
+Environment: PONTIVE_API_URL (default https://api.pontive.com), PONTIVE_REGION,
+PONTIVE_TENANCY_MODE. A b2b instance's mode is written to ${ENV_FILE} as
+PONTIVE_TENANCY_MODE, so the dev server's keyless mode provisions in it too.`,
   options: {
     reset: { type: "boolean" },
     framework: { type: "string" },

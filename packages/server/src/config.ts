@@ -1,3 +1,5 @@
+import type { TenancyMode } from "./env";
+
 /**
  * What an app tells the SDK, and the defaults for everything it doesn't.
  *
@@ -24,6 +26,14 @@
  * off; outside development a missing issuer is an error.
  */
 export interface ServerAuthConfig {
+  /**
+   * Keyless mode only: the tenancy mode of the instance it provisions, `b2c` (one organization per
+   * user) or `b2b` (organizations as your customers). An app that needs fine-grained authorization
+   * asks for `b2b`: a `b2c` instance cannot enable it until its project is upgraded. Read when an
+   * instance is provisioned, never after: a reused instance keeps its mode. Default
+   * `PONTIVE_TENANCY_MODE`, else `b2c`.
+   */
+  tenancyMode?: TenancyMode;
   /** The Pontive auth domain, e.g. `https://acme.auth.us.pontive.com`. Default `PONTIVE_ISSUER`. */
   issuer?: string;
   /** The app's id. Default `PONTIVE_CLIENT_ID`. */

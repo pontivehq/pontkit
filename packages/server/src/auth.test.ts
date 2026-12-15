@@ -20,6 +20,7 @@ const PONTIVE_VARS = [
   "PONTIVE_REGION",
   "PONTIVE_API_URL",
   "PONTIVE_PROXY_HOPS",
+  "PONTIVE_TENANCY_MODE",
 ];
 
 let dir: string;
@@ -199,6 +200,31 @@ describe("keyless mode (spec 47 §6.2)", () => {
     expect(calls).toHaveLength(1);
     // The confidential mode is on: the login route redirects to the issuer (whose discovery 404s here).
     expect(await auth.getSession(null)).toBeNull();
+  });
+
+  it("provisions in the tenancy mode the config names, else PONTIVE_TENANCY_MODE, else the API's b2c (pontive-spec 54 §3 point 16)", async () => {
+    const asked = async (config: { tenancyMode?: "b2b" | "b2c" }, envMode?: string) => {
+      resetKeylessState();
+      await rm(join(dir, KEYLESS_FILE), { force: true });
+      await rm(join(dir, ".env.local"), { force: true });
+      vi.stubEnv("PONTIVE_TENANCY_MODE", envMode ?? "");
+      for (const name of ["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_CLIENT_SECRET", "PONTIVE_SECRET_KEY", "PONTIVE_INSTANCE_ID"]) vi.stubEnv(name, "");
+      const { calls, fetchImpl } = fakeApi();
+      await createServerAuth({ fetch: fetchImpl, logger, ...config }, { projectDir: dir }).providerProps();
+      return (calls[0]!.body as { tenancy_mode?: string }).tenancy_mode;
+    };
+
+    expect(await asked({})).toBeUndefined();
+    expect(await asked({}, "b2b")).toBe("b2b");
+    expect(await asked({ tenancyMode: "b2c" }, "b2b")).toBe("b2c");
+    expect(await asked({ tenancyMode: "b2b" })).toBe("b2b");
+  });
+
+  it("refuses a tenancy mode that is neither b2b nor b2c, provisioning nothing", () => {
+    vi.stubEnv("PONTIVE_TENANCY_MODE", "B2B ");
+    const { calls, fetchImpl } = fakeApi();
+    expect(() => createServerAuth({ fetch: fetchImpl, logger }, { projectDir: dir })).toThrow(/tenancyMode must be b2b or b2c.*PONTIVE_TENANCY_MODE/);
+    expect(calls).toHaveLength(0);
   });
 
   it("the claim route mints a claim link with the token from keyless.json and redirects to it", async () => {

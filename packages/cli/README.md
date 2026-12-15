@@ -18,7 +18,7 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 | `pontive init` | Detects the framework, installs the matching @pontive package with your package manager, writes the auth route and middleware, and creates an unclaimed development instance. |
 | `pontive claim` | Mints a claim link, opens it in your browser, and waits up to 5 minutes for the claim. |
 | `pontive status` | The instance, its region, when it is deleted unless claimed (or that it is claimed), and which `PONTIVE_*` variables are set. Names only, never values. |
-| `pontive init --reset` | Creates a new unclaimed instance and points `.env.local` at it, after asking (or with `--yes`). |
+| `pontive init --reset` | Creates a new unclaimed instance and points `.env.local` at it, after asking (or with `--yes`). Takes `--tenancy-mode` as `init` does. |
 | `pontive migrate` | Moves users, passwords, TOTP, social sign-ins and organizations from Auth0, Clerk, Supabase, Firebase or Cognito into an instance. See [Migrating users](#migrating-users-pontive-migrate). |
 
 `pontive <command> --help` lists each command's options.
@@ -67,7 +67,7 @@ configured in `.env.local`, is used rather than replaced.
 | --- | --- |
 | `--region <us\|eu\|au>` | Where the instance lives, for good. Default `PONTIVE_REGION`, else the region nearest you. |
 | `--name <name>` | The project's name. Default: from `package.json`. |
-| `--tenancy-mode <b2c\|b2b>` | Default `b2c`. |
+| `--tenancy-mode <b2c\|b2b>` | The new instance's mode. Default `PONTIVE_TENANCY_MODE`, else `b2c`. `b2b` is written to `.env.local` as `PONTIVE_TENANCY_MODE`, so the dev server's keyless mode creates any later instance in it too. An app that needs fine-grained authorization starts in `b2b`: a `b2c` instance can't enable it until its project is upgraded. |
 | `--mcp <agent>` | Connect `claude-code`, `cursor`, `gemini-cli` or `codex` to Pontive's MCP server with the new secret key. |
 | `--no-mcp` | Do not offer to. |
 

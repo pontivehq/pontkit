@@ -1,5 +1,5 @@
 import { resolveConfig, type ResolvedConfig, type ServerAuthConfig } from "./config";
-import { isDevelopment, keylessApplies, processEnv, withEnvFallback } from "./env";
+import { isDevelopment, keylessApplies, keylessTenancyMode, processEnv, withEnvFallback } from "./env";
 import {
   claimLinkFor,
   ENV_FILE,
@@ -152,6 +152,7 @@ export function resetKeylessState(): void {
  */
 function createKeylessAuth(merged: ServerAuthConfig, options: ServerAuthOptions): ServerAuth {
   const logger = merged.logger ?? console;
+  const tenancyMode = keylessTenancyMode(merged);
   let ready: Promise<ServerAuth> | undefined;
   let gone: KeylessInstanceGoneError | undefined;
   let warnedUnavailable = false;
@@ -165,6 +166,7 @@ function createKeylessAuth(merged: ServerAuthConfig, options: ServerAuthOptions)
         dir,
         redirectUris: merged.redirectUri ? [merged.redirectUri] : loopbackCallbacks(basePath),
         client: { name: options.clientName ?? "@pontive/server", version: PONTIVE_SERVER_VERSION },
+        ...(tenancyMode ? { tenancyMode } : {}),
         fetch: merged.fetch,
       });
       instances.set(dir, pending);

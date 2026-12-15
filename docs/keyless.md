@@ -15,9 +15,10 @@ when a field is not passed. A value passed in code always wins.
 | `PONTIVE_INSTANCE_ID` | the instance's id, not secret | support, `X-Pontive-Instance-ID` callers |
 | `PONTIVE_PROXY_HOPS` | how many proxies in front of the app's server append to `X-Forwarded-For` (default 1) | `proxyHops` |
 
-Keyless mode adds three switches: `PONTIVE_KEYLESS` (`0` turns it off), `PONTIVE_API_URL`
-(where the provisioning routes live, default `https://api.pontive.com`) and `PONTIVE_REGION`
-(`us`, `eu`, `au`; default: the region nearest you).
+Keyless mode adds four switches: `PONTIVE_KEYLESS` (`0` turns it off), `PONTIVE_API_URL`
+(where the provisioning routes live, default `https://api.pontive.com`), `PONTIVE_REGION`
+(`us`, `eu`, `au`; default: the region nearest you) and `PONTIVE_TENANCY_MODE` (`b2c` or `b2b`,
+the mode a new instance is created in; `tenancyMode` in code; default `b2c`, below).
 
 So a Next.js app needs no configuration in code:
 
@@ -93,6 +94,16 @@ on the first request it creates an **unclaimed development instance** and uses i
    so, and a `401` from the instance (its keys revoked) is reported the same way. The SDK never
    creates a second instance over the first, since the new one would have none of the users you
    created. `npx pontive init --reset` creates a new one.
+
+**The tenancy mode.** An instance is created `b2c` unless you ask for `b2b`, with
+`tenancyMode: "b2b"` or `PONTIVE_TENANCY_MODE=b2b` (`npx pontive init --tenancy-mode b2b` writes the
+variable for you). In `b2c` every user gets one organization of their own, their space, and
+fine-grained authorization (custom resource types) can't be turned on until the project is
+upgraded to `b2b`, once and for good. An app that shares resources between users, or needs
+resource types, starts in `b2b`; its B2B uplift and organization meter start when it is claimed.
+The mode is read only when an instance is created: a reused one keeps the mode it was created
+in, and anything but `b2b` or `b2c` stops the app with an error rather than creating a `b2c`
+instance.
 
 An edge runtime has no file system: there keyless mode can't run, and a middleware on it lets
 requests through without a session until the dev server restarts with the variables in

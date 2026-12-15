@@ -108,6 +108,60 @@ describe("pontive init, signed out", () => {
     expect((result as { next_steps: string[] }).next_steps.join("\n")).toContain(step);
   });
 
+  it("--tenancy-mode b2b provisions b2b and writes PONTIVE_TENANCY_MODE, which a b2c instance leaves out (pontive-spec 54 §3 point 16)", async () => {
+    const dir = tempProject(NEXT);
+    const b2b = fakeFetch((call) => provisioned(call, { tenancy_mode: call.body?.tenancy_mode ?? "b2c" }));
+    const { code } = await runCli(dir, ["init", "--skip-install", "--tenancy-mode", "b2b"], { fetch: b2b.fetch });
+    expect(code).toBe(0);
+    expect(b2b.calls[0].body.tenancy_mode).toBe("b2b");
+    expect((await readEnvLocal(dir)).get("PONTIVE_TENANCY_MODE")).toBe("b2b");
+
+    const plain = tempProject(NEXT);
+    const b2c = api();
+    await runCli(plain, ["init", "--skip-install"], { fetch: b2c.fetch });
+    expect(b2c.calls[0].body).not.toHaveProperty("tenancy_mode");
+    expect((await readEnvLocal(plain)).has("PONTIVE_TENANCY_MODE")).toBe(false);
+  });
+
+  it("takes the tenancy mode from PONTIVE_TENANCY_MODE when --tenancy-mode is not given, and the flag wins", async () => {
+    const fromEnv = fakeFetch((call) => provisioned(call, { tenancy_mode: call.body?.tenancy_mode ?? "b2c" }));
+    await runCli(tempProject(NEXT), ["init", "--skip-install"], { fetch: fromEnv.fetch, env: { CLAUDECODE: "1", PONTIVE_TENANCY_MODE: "b2b" } });
+    expect(fromEnv.calls[0].body.tenancy_mode).toBe("b2b");
+
+    const fromFile = fakeFetch((call) => provisioned(call, { tenancy_mode: call.body?.tenancy_mode ?? "b2c" }));
+    await runCli(tempProject({ ...NEXT, ".env.local": "PONTIVE_TENANCY_MODE=b2b\n" }), ["init", "--skip-install"], { fetch: fromFile.fetch });
+    expect(fromFile.calls[0].body.tenancy_mode).toBe("b2b");
+
+    const flag = fakeFetch((call) => provisioned(call, { tenancy_mode: call.body?.tenancy_mode ?? "b2c" }));
+    await runCli(tempProject(NEXT), ["init", "--skip-install", "--tenancy-mode", "b2c"], { fetch: flag.fetch, env: { CLAUDECODE: "1", PONTIVE_TENANCY_MODE: "b2b" } });
+    expect(flag.calls[0].body.tenancy_mode).toBe("b2c");
+  });
+
+  it("refuses a tenancy mode that is neither b2b nor b2c, provisioning nothing", async () => {
+    for (const [argv, env] of [
+      [["init", "--skip-install", "--tenancy-mode", "B2B"], { CLAUDECODE: "1" }],
+      [["init", "--skip-install"], { CLAUDECODE: "1", PONTIVE_TENANCY_MODE: "team" }],
+    ] as const) {
+      const { fetch, calls } = api();
+      const { code, result } = await runCli(tempProject(NEXT), [...argv], { fetch, env });
+      expect(code).toBe(1);
+      expect(result.error.code).toBe("invalid_arguments");
+      expect(calls).toHaveLength(0);
+    }
+  });
+
+  it("--reset replaces the PONTIVE_TENANCY_MODE line with the new instance's mode", async () => {
+    const dir = tempProject(NEXT);
+    const echo = () => fakeFetch((call) => provisioned(call, { tenancy_mode: call.body?.tenancy_mode ?? "b2c", instance_id: "ins_02new" }));
+    await runCli(dir, ["init", "--skip-install", "--tenancy-mode", "b2b"], { fetch: echo().fetch });
+    expect((await readEnvLocal(dir)).get("PONTIVE_TENANCY_MODE")).toBe("b2b");
+
+    const reset = echo();
+    await runCli(dir, ["init", "--reset", "--yes", "--skip-install", "--tenancy-mode", "b2c"], { fetch: reset.fetch });
+    expect(reset.calls[0].body.tenancy_mode).toBe("b2c");
+    expect((await readEnvLocal(dir)).get("PONTIVE_TENANCY_MODE")).toBe("b2c");
+  });
+
   it("never overwrites a PONTIVE_ line already in .env.local", async () => {
     const dir = tempProject({ ...NEXT, ".env.local": "PONTIVE_SESSION_SECRET=mine-mine-mine-mine-mine-mine-mine\n" });
     const { fetch } = api();

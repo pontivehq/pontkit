@@ -17,7 +17,7 @@
  */
 export { CLAIM_ROUTE, createServerAuth, PONTIVE_SERVER_VERSION } from "./auth";
 export type { ServerAuthOptions } from "./auth";
-export { PONTIVE_ENV } from "./env";
+export { PONTIVE_ENV, type TenancyMode } from "./env";
 export { ACCESS_COOKIE, SESSION_HINT_COOKIE } from "./browser-mode";
 export { FRONTEND_API_PREFIX } from "./frontend-api";
 /** The auth proxy's header rules, which `@pontive/nextjs`'s `createAuthProxy` shares. */
