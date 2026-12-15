@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.18.0](https://github.com/revotech-group/pontkit/compare/server-v3.17.0...server-v3.18.0) (2026-12-15)
+
+
+### Features
+
+* **server:** the signed-in widgets draw their tokens from the app's server in server mode ([f46f3a4](https://github.com/revotech-group/pontkit/commit/f46f3a41fea34720ff297cf2eafa3bf8f83d0a91))
+
 ## [3.17.0](https://github.com/revotech-group/pontkit/compare/server-v3.16.0...server-v3.17.0) (2026-12-15)
 
 
