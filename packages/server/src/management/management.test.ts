@@ -202,6 +202,23 @@ describe("requests", () => {
     const { pontive } = client(() => new Response(null, { status: 204 }));
     await expect(pontive.users.delete("user_1")).resolves.toBeUndefined();
   });
+
+  // There is no user billing subject: a subject is an organization or an
+  // external id, resolved to its own Customer, with no context organization
+  // to act in (pontive-spec 54-personal-organizations.md, D10).
+  it("checks and lists entitlements for an organization subject, with no context organization", async () => {
+    const { pontive, calls } = client(() => json(200, { object: "entitlement_check", allowed: true }));
+    await pontive.billing.entitlements.check({ subject: { type: "organization", id: "org_1" }, feature: "sso" });
+    expect(calls[0].url.origin + calls[0].url.pathname).toBe("https://authz.test.example/v1/entitlements/check");
+    expect(JSON.parse(calls[0].body!)).toEqual({ subject: { type: "organization", id: "org_1" }, feature: "sso" });
+    await pontive.billing.entitlements.get({ subject_type: "organization", subject_id: "org_1" });
+    expect(calls[1].url.search).toBe("?subject_type=organization&subject_id=org_1");
+
+    // @ts-expect-error context_organization_id is gone with the user subject.
+    await pontive.billing.entitlements.check({ subject: { type: "organization", id: "org_1" }, context_organization_id: "org_1", feature: "sso" });
+    // @ts-expect-error context_organization_id is gone with the user subject.
+    await pontive.billing.entitlements.get({ subject_type: "organization", subject_id: "org_1", context_organization_id: "org_1" });
+  });
 });
 
 describe("paging", () => {
