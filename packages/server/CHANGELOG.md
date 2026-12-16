@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.20.0](https://github.com/revotech-group/pontkit/compare/server-v3.19.0...server-v3.20.0) (2026-12-16)
+
+
+### Features
+
+* **server:** decisions, billing holds and access explanation, regenerated from pontive-sdk-gen cfcbbf4 ([e60e47d](https://github.com/revotech-group/pontkit/commit/e60e47d331ed3883496d156ef12f6f1c612f724f))
+* **server:** Express and MCP adapters hold a paid call to one decision ([5853051](https://github.com/revotech-group/pontkit/commit/5853051dd463937b733cf6880e70768373a14b41))
+* **server:** fromToken checks and consumes by subject, and remembers each feature's on_unavailable ([a982b86](https://github.com/revotech-group/pontkit/commit/a982b86eda3510fcad5021328b9abd1e04a4c666))
+* **server:** pontive.decisions.requireAndConsume and requireAndHold ([0d31413](https://github.com/revotech-group/pontkit/commit/0d31413c12db8eb227637fbcd87932403f5a1c06))
+* **server:** the authorization client tests scopes before it asks ([2862ba9](https://github.com/revotech-group/pontkit/commit/2862ba94cfc80f4ff205f837e06d567c095604bb))
+
 ## [3.19.0](https://github.com/revotech-group/pontkit/compare/server-v3.18.1...server-v3.19.0) (2026-12-16)
 
 
