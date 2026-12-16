@@ -328,8 +328,11 @@ without deciding, needs only `sys:meter:ingest` and is idempotent on its
 `transaction_id`. `requireAndConsume` sends one under the call's
 `transactionId`; a held call's settle sends one per line above zero under
 `{transactionId}:{n}`, n the place in the hold of the line billing's settle
-would record it over. Those are the ids a consume, a settle or an expiry that
-did land recorded, so the usage is recorded once. `onBackgroundError` hears a
+would record it over. Those are the ids a consume or a settle that did land
+recorded, so the usage is recorded once. Once every line is recorded, a hold
+whose answer was lost is released by `transactionId`, so it never expires at
+its held amounts, its estimates and its call marker; a line billing refuses
+leaves the hold to expire instead, the backstop. `onBackgroundError` hears a
 refusal with `kind: "record_only"`.
 
 ## Metered LLM calls
@@ -360,7 +363,8 @@ The hold is the only call made before the provider's; the provider's count
 endpoint is added only near a limit or after a refusal for an amount. The
 settle and the release share the decisions' background queue. A call sent
 while billing did not answer is recorded as decisions record it, by one
-record-only consume per settle line under `{transactionId}:{n}`. The key needs
+record-only consume per settle line under `{transactionId}:{n}`, then the
+release of any hold its lost answer left. The key needs
 the `decision` role, as decisions do.
 
 ## Response headers

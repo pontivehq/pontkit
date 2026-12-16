@@ -24,8 +24,9 @@ import { HoldLinesInvalidError, HoldSettler, lateRecords, type HoldsApi } from "
  * expiry's, recorded under `{transaction_id}:{n}`, n the held line's place,
  * each matched to the first held line of its feature not yet taken; a line
  * whose id holds an event already records nothing again and answers that
- * event. So a hold that landed while its answer was lost, and is settled or
- * expires after the SDK's record-only consumes, records each line once.
+ * event; a release records nothing and closes the hold. So a hold that landed
+ * while its answer was lost records each line once, and, released once every
+ * line is recorded, never expires at its estimate.
  */
 
 interface StoredEvent {
@@ -47,6 +48,9 @@ class FakeBilling {
   readonly holds: FakeHold[] = [];
   /** The hold is made, and its answer lost. */
   loseHoldAnswers = false;
+  /** Record-only consumes refused, by transaction id. */
+  readonly refuse = new Set<string>();
+  releases = 0;
   private ids = 0;
 
   /** Stores the event unless its transaction id holds one already: ON CONFLICT DO NOTHING. */
@@ -108,9 +112,11 @@ class FakeBilling {
     },
     release: async (): Promise<Hold> => ({}) as Hold,
     releaseByTransaction: async (body: ReleaseHoldByTransactionRequest): Promise<Hold> => {
+      this.releases++;
       const hold = this.holds.findLast((h) => h.transactionId === body.transaction_id);
       if (!hold) throw new PontiveAPIError(404, new Headers(), { error: { code: "hold_not_found" } });
       if (hold.status === "held") hold.status = "released";
+      if (hold.status !== "released") throw new PontiveAPIError(409, new Headers(), { error: { code: "hold_closed" } });
       return {} as Hold;
     },
   };
@@ -127,6 +133,9 @@ class FakeBilling {
 
   readonly consume = async (body: ConsumeEntitlementRequest): Promise<ConsumeEntitlementResponse> => {
     if (!body.record_only) throw new Error("the late write sends record-only consumes only");
+    if (this.refuse.has(body.transaction_id!)) {
+      throw new PontiveAPIError(422, new Headers(), { error: { code: "schema_mismatch", message: "the event does not fit its schema" } });
+    }
     const replayed = this.events.has(body.transaction_id!);
     const id = this.store(body.transaction_id!, {
       feature: body.feature!,
@@ -198,45 +207,70 @@ describe("the late write: record-only consumes under a settle's ids", () => {
     ]);
   });
 
-  it("refuses a line the hold lacks, as billing's settle does, and records nothing", async () => {
+  it("refuses a line the hold lacks, as billing's settle does, records nothing and releases nothing", async () => {
     const billing = new FakeBilling();
+    await billing.api.create(hold);
     const { s, errors, terms } = settler(billing);
     await s.recordHeld(payer, hold, [...settled, { feature: "out", quantity: "1" }], terms);
     expect(errors).toEqual([expect.any(HoldLinesInvalidError)]);
     expect(billing.events.size).toBe(0);
+    expect(billing.holds[0]!.status).toBe("held");
     expect(() => lateRecords(payer, hold, [{ feature: "other", quantity: "1" }])).toThrow(HoldLinesInvalidError);
   });
 
-  it("a hold that landed and then expires records nothing again over the recorded lines", async () => {
+  it("releases a hold that landed once every line is recorded: a settle with no input never expires at the input's estimate", async () => {
     const billing = new FakeBilling();
     await billing.api.create(hold);
     const { s, errors, terms } = settler(billing);
 
-    await s.recordHeld(payer, hold, settled, terms);
+    // No input used, as under a full cache hit: held line 1, which carries the call marker, records nothing.
+    await s.recordHeld(payer, hold, [{ feature: "in", quantity: "0" }, { feature: "out", quantity: "301", properties: { call: true } }], terms);
     billing.expire("hold_1");
 
     expect(errors).toEqual([]);
-    expect(billing.used("in")).toBe(812);
+    expect(billing.holds[0]!.status).toBe("released");
+    expect(billing.used("in")).toBe(0);
     expect(billing.used("out")).toBe(301);
-    expect(billing.events.size).toBe(2);
+    expect([...billing.events.keys()]).toEqual(["tx_9:2"]);
     expect([...billing.events.values()].filter((e) => e.properties.call === true)).toHaveLength(1);
   });
 
-  it("a hold that landed and is settled later answers the recorded events and records nothing again", async () => {
+  it("leaves the hold to expire, the backstop, when billing refuses a line, and reports it", async () => {
     const billing = new FakeBilling();
     await billing.api.create(hold);
-    const { s, terms } = settler(billing);
+    billing.refuse.add("tx_9:2");
+    const { s, errors, terms } = settler(billing);
 
     await s.recordHeld(payer, hold, settled, terms);
-    const before = [...billing.events.values()].map((e) => e.id);
-    const answer = await billing.api.settle("hold_1", { lines: settled });
+    expect(errors).toEqual([expect.objectContaining({ code: "schema_mismatch" })]);
+    expect(billing.releases).toBe(0);
+    expect(billing.holds[0]!.status).toBe("held");
 
-    expect(answer.event_ids).toEqual(before);
+    // The expiry records the refused line at its held amount, and nothing again over the recorded one.
+    billing.expire("hold_1");
     expect(billing.used("in")).toBe(812);
-    expect(billing.used("out")).toBe(301);
+    expect(billing.used("out")).toBe(1024);
+    expect(billing.events.size).toBe(2);
   });
 
-  it("a late write sent again, or after a hold that expired first, is answered by the stored events", async () => {
+  it("billing's settle and expiry answer the record-only events: a hold closed after them records each line once", async () => {
+    for (const close of ["settle", "expire"] as const) {
+      const billing = new FakeBilling();
+      await billing.api.create(hold);
+      const records = lateRecords(payer, hold, settled);
+      const ids = [];
+      for (const r of records) ids.push((await billing.consume(r)).event_id);
+
+      if (close === "settle") expect((await billing.api.settle("hold_1", { lines: settled })).event_ids).toEqual(ids);
+      else billing.expire("hold_1");
+
+      expect(billing.used("in")).toBe(812);
+      expect(billing.used("out")).toBe(301);
+      expect(billing.events.size).toBe(2);
+    }
+  });
+
+  it("a late write sent again, or after a hold that expired first, is answered by the stored events and hold_closed is no error", async () => {
     const billing = new FakeBilling();
     await billing.api.create(hold);
     billing.expire("hold_1");
@@ -250,6 +284,15 @@ describe("the late write: record-only consumes under a settle's ids", () => {
     expect(billing.used("in")).toBe(1200);
     expect(billing.used("out")).toBe(1024);
     expect(billing.events.size).toBe(2);
+  });
+
+  it("with no hold landed, the release's hold_not_found is no error", async () => {
+    const billing = new FakeBilling();
+    const { s, errors, terms } = settler(billing);
+    await s.recordHeld(payer, hold, settled, terms);
+    expect(errors).toEqual([]);
+    expect(billing.releases).toBe(1);
+    expect(billing.used("in") + billing.used("out")).toBe(1113);
   });
 
   it("in consume mode, one record-only consume under the plain transaction_id answers a consume that landed", async () => {
@@ -271,46 +314,44 @@ describe("the late write: record-only consumes under a settle's ids", () => {
     expect(billing.used("ai_credits")).toBe(12);
   });
 
-  it("the metered client, its hold's answer lost and the hold expiring later, records each line once", async () => {
-    const billing = new FakeBilling();
-    billing.loseHoldAnswers = true;
-    const memory = new OnUnavailableMemory();
-    for (const f of ["llm_input_tokens", "llm_cached_input_tokens", "llm_cache_write_tokens", "llm_output_tokens"])
-      memory.remember({ customerId: "cus_acme" }, f, "allow");
-    const ai = new AI({
-      holds: billing.api,
-      consume: billing.consume,
-      memory,
-      queue: new BackgroundQueue({ sleep: async () => {} }),
-      sleep: async () => {},
-      newId: () => "llm_1",
-    });
-    const message = {
-      id: "msg_1",
-      type: "message",
-      role: "assistant",
-      model: "claude-opus-5-5",
-      content: [{ type: "text", text: "Hi" }],
-      usage: { input_tokens: 120, cache_read_input_tokens: 300, cache_creation_input_tokens: 40, output_tokens: 42 },
-    };
-    const provider = (async () => Response.json(message)) as typeof fetch;
+  it("the metered client, its hold's answer lost, records the call once and releases the hold before it can expire", async () => {
+    for (const usage of [
+      { input_tokens: 120, cache_read_input_tokens: 300, cache_creation_input_tokens: 40, output_tokens: 42 },
+      // A full cache hit: no input and no cache write, which the hold held at its estimate and at 1.
+      { input_tokens: 0, cache_read_input_tokens: 300, cache_creation_input_tokens: 0, output_tokens: 42 },
+    ]) {
+      const billing = new FakeBilling();
+      billing.loseHoldAnswers = true;
+      const memory = new OnUnavailableMemory();
+      for (const f of ["llm_input_tokens", "llm_cached_input_tokens", "llm_cache_write_tokens", "llm_output_tokens"])
+        memory.remember({ customerId: "cus_acme" }, f, "allow");
+      const ai = new AI({
+        holds: billing.api,
+        consume: billing.consume,
+        memory,
+        queue: new BackgroundQueue({ sleep: async () => {} }),
+        sleep: async () => {},
+        newId: () => "llm_1",
+      });
+      const message = { id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-5", content: [{ type: "text", text: "Hi" }], usage };
+      const provider = (async () => Response.json(message)) as typeof fetch;
 
-    const res = await ai.forCustomer("cus_acme").fetch({ preset: "ai_credits_starter", fetch: provider })("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ model: "claude-opus-5-5", max_tokens: 1024, messages: [{ role: "user", content: "Hello" }] }),
-    });
-    expect(res.status).toBe(200);
-    await ai.flush();
-    // The hold billing made while its answer was lost expires after the late write.
-    expect(billing.holds).toHaveLength(1);
-    billing.expire("hold_1");
+      const res = await ai.forCustomer("cus_acme").fetch({ preset: "ai_credits_starter", fetch: provider })("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "claude-opus-5-5", max_tokens: 1024, messages: [{ role: "user", content: "Hello" }] }),
+      });
+      expect(res.status).toBe(200);
+      await ai.flush();
+      // The hold billing made while its answer was lost is released, so its expiry records nothing.
+      expect(billing.holds.map((h) => h.status)).toEqual(["released"]);
+      billing.expire("hold_1");
 
-    expect(billing.used("llm_input_tokens")).toBe(120);
-    expect(billing.used("llm_cached_input_tokens")).toBe(300);
-    expect(billing.used("llm_cache_write_tokens")).toBe(40);
-    expect(billing.used("llm_output_tokens")).toBe(42);
-    expect([...billing.events.keys()].sort()).toEqual(["llm_1:1", "llm_1:2", "llm_1:3", "llm_1:4"]);
-    expect([...billing.events.values()].filter((e) => e.properties.call === true)).toHaveLength(1);
+      expect(billing.used("llm_input_tokens")).toBe(usage.input_tokens);
+      expect(billing.used("llm_cached_input_tokens")).toBe(usage.cache_read_input_tokens);
+      expect(billing.used("llm_cache_write_tokens")).toBe(usage.cache_creation_input_tokens);
+      expect(billing.used("llm_output_tokens")).toBe(42);
+      expect([...billing.events.values()].filter((e) => e.properties.call === true)).toHaveLength(1);
+    }
   });
 });

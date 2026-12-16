@@ -486,8 +486,10 @@ try {
   `requireAndConsume` one under the call's `transactionId`, and for a hold one
   per line the handle settles, under `{transactionId}:{n}`, the id billing's
   settle gives the line. A write that did land under those ids is answered,
-  not counted again. A feature never seen, or `deny`, throws
-  `EntitlementUnavailableError`. The values are kept in memory, per process.
+  not counted again, and once every line is recorded a hold that landed is
+  released, so it never expires at its held amounts. A feature never seen, or
+  `deny`, throws `EntitlementUnavailableError`. The values are kept in memory,
+  per process.
 
 Express, from `@pontive/server/resource-server/express`, holds a route to one
 decision, as `requirePermission` holds it to a permission:
@@ -602,8 +604,8 @@ const gpt = createOpenAI({ fetch: ai.fetch({ preset: "ai_credits_starter" }) })(
 - **When billing does not answer,** each feature's last `on_unavailable`
   decides, as for decisions: `allow` on every line sends the call, and once
   billing answers its usage is recorded by billing's record-only consume, one
-  per line under the settle's own id, `{transactionId}:{n}`, so a hold whose
-  answer was lost, settled or expired later, records each line once;
+  per line under the settle's own id, `{transactionId}:{n}`, then a hold
+  whose answer was lost is released, so it is never charged at its estimate;
   otherwise the billing error is thrown.
 - **Shutdown.** `await pontive.ai.flush()` before a serverless handler
   returns, `close()` on `SIGTERM`; it shares `pontive.decisions`' queue.

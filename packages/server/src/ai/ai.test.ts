@@ -848,7 +848,8 @@ describe("billing not answering", () => {
       record(3, "llm_cache_write_tokens", "40", { ...held, ...settled }),
       record(4, "llm_output_tokens", "42", { ...held, ...settled }),
     ]);
-    expect(of("release_by_transaction")).toEqual([]);
+    // Then any hold the lost answer left is released, so it never expires at its estimate.
+    expect(calls.at(-1)).toEqual({ op: "release_by_transaction", transactionId: "llm_1" });
   });
 
   it("numbers each late line by the held line a settle would record it over", async () => {
@@ -899,6 +900,8 @@ describe("billing not answering", () => {
     const ids = calls.filter((c) => c.op === "consume").map((c) => (c as { body: { transaction_id: string } }).body.transaction_id);
     // Line 1 asked again after the 503, line 2 refused and not asked again.
     expect(ids).toEqual(["llm_1:1", "llm_1:1", "llm_1:2"]);
+    // A line not recorded leaves any hold to expire at its held amounts: no release.
+    expect(calls.some((c) => c.op === "release_by_transaction")).toBe(false);
     expect(reported).toHaveLength(1);
     expect(reported[0]).toMatchObject([{ code: "schema_mismatch" }, { kind: "record_only", transactionId: "llm_1" }]);
   });

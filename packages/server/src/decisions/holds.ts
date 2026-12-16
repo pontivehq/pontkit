@@ -187,13 +187,23 @@ export class HoldSettler {
    * held line of its feature not yet taken, and recorded under that line's
    * settle id, `{transaction_id}:{n}`, with the held line's event type and
    * its properties, the line's merged over them, as a settle records them.
-   * So a hold that did land, and is settled or expires later, answers the
-   * events recorded here and records each line once.
+   * So a hold that did land, and is settled later, answers the events
+   * recorded here and records each line once.
+   *
+   * Once every line above zero is recorded, the hold a lost answer may have
+   * left is released by `transaction_id` in the same job: a release records
+   * nothing and closes the hold, so it never expires at its held amounts,
+   * which would record a line the settle left out or at zero at its estimate,
+   * held line 1's call marker with it, and would keep its amounts held for
+   * its TTL. `hold_not_found`, the usual answer, means nothing was held;
+   * `hold_closed`, that it was settled or expired first, keeping its usage.
    *
    * The lines are sent in order, one request each; a line recorded is not
    * sent again when the rest is retried. A line billing refuses is reported,
-   * and the others are still recorded. A line the hold lacks is refused, as
-   * billing's settle refuses it, and nothing is recorded.
+   * the others are still recorded, and the hold is not released: it is left
+   * to expire at its held amounts, the backstop. A line the hold lacks is
+   * refused, as billing's settle refuses it, and nothing is recorded or
+   * released.
    */
   recordHeld(payer: Payer, hold: CreateHoldRequest, lines: SettleLineInput[], terms: BackgroundTerms): Promise<void> {
     let records: ConsumeEntitlementRequest[];
@@ -204,6 +214,7 @@ export class HoldSettler {
       return Promise.resolve();
     }
     const sent = new Set<number>();
+    let refused = false;
     return this.queue.add({
       key: `record-hold:${payerKey(payer)}:${hold.transaction_id}`,
       ...terms,
@@ -216,9 +227,18 @@ export class HoldSettler {
           } catch (err) {
             // A line billing may still take is asked again, with the lines after it; a refusal is told, and the rest go on.
             if (!(err instanceof FinalError)) throw err;
+            refused = true;
             tell(terms, err.error);
           }
           sent.add(i);
+        }
+        // A line not recorded leaves the hold to expire at its held amounts, the backstop.
+        if (refused) return;
+        try {
+          await attempt(() => this.holds.releaseByTransaction({ ...wirePayer(payer), transaction_id: hold.transaction_id }, ONCE));
+        } catch (err) {
+          if (err instanceof FinalError && isCode(err.error, "hold_not_found", "hold_closed")) return;
+          throw err;
         }
       },
     });

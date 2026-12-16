@@ -47,8 +47,10 @@ import { HoldSettler, type HoldsApi } from "./holds";
  *   billing answers, by billing's record-only consume, which records without
  *   deciding: in `consume` mode under the call's `transaction_id`, in `hold`
  *   mode one per settled line under `{transaction_id}:{n}`, the ids a write
- *   that landed recorded, so the usage is recorded once. Anything else, a
- *   feature never seen included, throws `EntitlementUnavailableError`.
+ *   that landed recorded, so the usage is recorded once, then a release by
+ *   `transaction_id` of any hold that landed, so it never expires at its
+ *   held amounts. Anything else, a feature never seen included, throws
+ *   `EntitlementUnavailableError`.
  * - **Off the response path:** a hold's settle and release, the release of a
  *   refused retry's hold, and usage owed while billing was down are sent in
  *   the background, retried until billing answers. `flush()` waits for them,

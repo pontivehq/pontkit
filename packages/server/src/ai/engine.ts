@@ -590,9 +590,10 @@ class MeteredCalls {
    * place in the hold of the line billing's settle would record it over,
    * with that held line's event type and properties, the call marker
    * included, and the settle line's over them. Billing records it without
-   * deciding, so a call that already ran is never refused now, and a hold
-   * whose answer was lost, settled or expired later, answers these events
-   * and records each line once.
+   * deciding, so a call that already ran is never refused now. Once every
+   * line is recorded, a hold whose answer was lost is released by
+   * `transaction_id`, so it never expires at its estimate; a line billing
+   * refused leaves it to expire, the backstop.
    */
   private writeLate(payer: Payer, hold: CreateHoldRequest, lines: SettleLineInput[], report: Reporter): Promise<void> {
     return this.engine.settler.recordHeld(payer, hold, lines, {
