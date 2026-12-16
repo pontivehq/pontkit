@@ -4,8 +4,19 @@ import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { ApprovalError, ApprovalRequiredError, approvalToolError } from "./approval";
+import type {
+  BackgroundCall,
+  DecisionHoldLine,
+  Decisions,
+  HeldCall,
+  RequireAndConsumeOptions,
+  RequireAndHoldOptions,
+  SettleLine,
+} from "./decisions/decisions";
+import { decisionToolError } from "./decisions/respond";
+import type { UsagePropertyValue } from "./management/usage";
 import { PRINCIPAL_KEY, toMcpAuthInfo } from "./mcp-auth-info";
-import { BearerError, type BearerOptions, type Principal, type ResourceServer } from "./resource-server";
+import { BearerError, type BearerOptions, type Principal, type ResourceRef, type ResourceServer } from "./resource-server";
 
 /**
  * The MCP TypeScript SDK's bearer-auth verifier, over a resource server from
@@ -80,6 +91,71 @@ export function principalOf(info: AuthInfo | undefined): Principal | undefined {
   return info?.extra?.[PRINCIPAL_KEY] as Principal | undefined;
 }
 
+/** A value read from a tool call's arguments and the verified principal. */
+export type FromToolCall<T> = (args: Record<string, unknown>, principal: Principal) => T | Promise<T>;
+
+/**
+ * One tool's decision (pontive-spec 56 §6.2): the permission it needs on an
+ * object, and what it costs. A tool with `quantity`, or neither `quantity`
+ * nor `lines`, is consumed before it runs (`requireAndConsume`); a tool
+ * with `lines` is priced after it runs (`requireAndHold`): its worst case is
+ * held, then settled from `usage` when it returns, or released when it fails.
+ */
+export interface ToolDecision {
+  /** The customer's permission key. */
+  permission: string;
+  /** The object the permission is checked on, from the arguments. */
+  resource: ResourceRef | FromToolCall<ResourceRef>;
+  /** The feature a consume uses; required unless `lines` is given. */
+  feature?: string;
+  /** A decimal, or read from the arguments; 1 when unset. */
+  quantity?: number | string | FromToolCall<number | string | undefined>;
+  eventType?: string;
+  properties?: FromToolCall<Record<string, UsagePropertyValue> | undefined>;
+  /** Each line's worst case, for a tool priced after it runs. */
+  lines?: DecisionHoldLine[] | FromToolCall<DecisionHoldLine[]>;
+  /**
+   * The actual usage, from the tool's result: what a held tool settles.
+   * Default, or when it answers undefined: the held lines as they are.
+   */
+  usage?: (result: unknown, args: Record<string, unknown>) => SettleLine[] | undefined;
+  /** Seconds, 30 to 3600. Default 600. */
+  holdTtl?: number;
+  estimateMargin?: number | string;
+  /** What an approver reads, where an approval rule gates the call. */
+  summary?: FromToolCall<string | undefined>;
+  /** The call's details, digested to bind a one-call approval. Default: the arguments. */
+  details?: FromToolCall<unknown>;
+  /** The `cus_` id of the Customer that pays. Default: the token's organization's. */
+  customerId?: FromToolCall<string | undefined>;
+  /**
+   * The call's transaction id. Default: the MCP session id and the JSON-RPC
+   * request id, `{sessionId}:{requestId}`, stable across the transport's
+   * retries of one call. A server without sessions must give one.
+   */
+  transactionId?: (args: Record<string, unknown>, extra: ToolCallExtra) => string | undefined;
+}
+
+/** What the MCP SDK hands a tool besides its arguments, as the decision reads it. */
+export interface ToolCallExtra {
+  authInfo?: AuthInfo;
+  requestId?: string | number;
+  sessionId?: string;
+}
+
+/** `withToolScopes`' options. */
+export interface ToolScopesOptions {
+  /** `pontive.decisions`, from a `Pontive` client with a `decision` key; needed for `tools`. */
+  decisions?: Pick<Decisions, "requireAndConsume" | "requireAndHold">;
+  /** Per tool name, the decision each call is held to. A tool not in the map makes none. */
+  tools?: Record<string, ToolDecision>;
+  /** Told when a held tool's settle or release is given up. Default: a warning. */
+  onBackgroundError?: (err: unknown, call: BackgroundCall) => void;
+}
+
+const valueOf = async <T>(v: T | FromToolCall<T> | undefined, args: Record<string, unknown>, principal: Principal) =>
+  typeof v === "function" ? await (v as FromToolCall<T>)(args, principal) : v;
+
 /**
  * Holds every tool registered on `server` from now on to the scopes that list
  * it (pontive-spec 44 §12; `rs.authorizeTool`): `registerTool` and `tool`
@@ -106,14 +182,39 @@ export function principalOf(info: AuthInfo | undefined): Principal | undefined {
  * this wrapper is what holds when that is missed. Register tools after
  * wrapping; tools registered before are left as they are.
  *
+ * **Paid tools** (pontive-spec 56 §6.2): `options.tools` maps a tool to the
+ * decision each call is held to, after its scope and approval gates and
+ * before it runs: the permission on an object, and its consume or its hold
+ * (`pontive.decisions`, always asked, D8). A refusal is a tool error naming
+ * the reason, and for an entitlement the limit ("limit reached for this
+ * agent (496 of 500 ai_credits)"), never the explanation; an approval the
+ * decision needs is asked by URL-mode elicitation, as above. A held tool is
+ * settled from the usage its result reports (`usage`), or at its held lines,
+ * and released when it fails or answers a tool error.
+ *
  * ```ts
  * const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs);
  * server.registerTool("read_file", { description: "Read a file" }, handler); // needs a scope listing read_file
+ *
+ * const billed = withToolScopes(new McpServer({ name: "acme-pay", version: "1.0.0" }), rs, {
+ *   decisions: pontive.decisions,
+ *   tools: {
+ *     pay_invoice: { permission: "invoice_pay", resource: (args) => ({ type: "invoice", id: String(args.id) }), feature: "ai_credits", quantity: 12 },
+ *     summarize: {
+ *       permission: "document_summarize", resource: (args) => ({ type: "document", id: String(args.id) }),
+ *       lines: [{ feature: "llm_output_tokens", quantity: 4096 }],
+ *       usage: (result) => [{ feature: "llm_output_tokens", quantity: (result as Summary).outputTokens }],
+ *     },
+ *   },
+ * });
  * ```
  */
-export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServer): S {
+export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServer, options: ToolScopesOptions = {}): S {
   type Callback = (...args: unknown[]) => unknown;
-  type Extra = { authInfo?: AuthInfo; requestId?: string | number };
+  type Extra = ToolCallExtra;
+  if (options.tools && Object.keys(options.tools).length && !options.decisions) {
+    throw new Error("pontive: withToolScopes' tools need decisions: pass pontive.decisions");
+  }
 
   // While a person must approve: URL-mode elicitation when the client
   // declared it, then one retry; the error that stands, or none once allowed.
@@ -171,8 +272,99 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
         const refused = err instanceof ApprovalRequiredError ? await askApproval(err, authorize, extra) : err;
         if (refused) return approvalToolError(name, refused);
       }
-      return callback(...args);
+      const paid = options.tools?.[name];
+      if (!paid) return callback(...args);
+      return decide(name, paid, principal, (toolArgs ?? {}) as Record<string, unknown>, extra, () => callback(...args));
     };
+
+  // The tool's decision, before it runs (pontive-spec 56 §6.2): a consume, or a hold settled or released after.
+  const decide = async (
+    name: string,
+    paid: ToolDecision,
+    principal: Principal,
+    args: Record<string, unknown>,
+    extra: Extra | undefined,
+    run: () => unknown,
+  ): Promise<unknown> => {
+    const decisions = options.decisions!;
+    const transactionId =
+      paid.transactionId?.(args, extra ?? {}) ??
+      (extra?.sessionId && extra.requestId !== undefined ? `${extra.sessionId}:${extra.requestId}` : undefined);
+    if (!transactionId) {
+      throw new Error(`pontive: the tool "${name}" has no transaction id: no MCP session; give transactionId in its decision`);
+    }
+    const [resource, summary, details, customerId] = await Promise.all([
+      valueOf(paid.resource, args, principal),
+      paid.summary?.(args, principal),
+      paid.details ? paid.details(args, principal) : args,
+      paid.customerId?.(args, principal),
+    ]);
+    const common = {
+      permission: paid.permission,
+      resource: resource!,
+      transactionId,
+      approval: { ...(summary ? { summary } : {}), ...(details !== undefined ? { details } : {}) },
+      ...(customerId ? { customerId } : {}),
+      ...(options.onBackgroundError ? { onBackgroundError: options.onBackgroundError } : {}),
+    };
+
+    // An approval the decision needs is asked as the tool gate's is: elicitation, then one retry.
+    const withApproval = async <T>(ask: () => Promise<T>): Promise<{ value: T } | { result: unknown }> => {
+      let value: T | undefined;
+      const once = async () => {
+        value = await ask();
+      };
+      try {
+        await once();
+      } catch (err) {
+        if (err instanceof ApprovalError) {
+          const refused = err instanceof ApprovalRequiredError ? await askApproval(err, () => once(), extra) : err;
+          if (refused) return { result: approvalToolError(name, refused) };
+        } else {
+          const refused = decisionToolError(name, err);
+          if (refused) return { result: refused };
+          throw err;
+        }
+      }
+      return { value: value as T };
+    };
+
+    if (!paid.lines) {
+      const [quantity, properties] = await Promise.all([valueOf(paid.quantity, args, principal), paid.properties?.(args, principal)]);
+      if (!paid.feature) throw new Error(`pontive: the tool "${name}"'s decision needs feature or lines`);
+      const consume: RequireAndConsumeOptions = {
+        ...common,
+        feature: paid.feature,
+        ...(quantity !== undefined ? { quantity } : {}),
+        ...(paid.eventType ? { eventType: paid.eventType } : {}),
+        ...(properties ? { properties } : {}),
+      };
+      const decided = await withApproval(() => decisions.requireAndConsume(principal, consume));
+      if ("result" in decided) return decided.result;
+      return run();
+    }
+
+    const lines = (await valueOf(paid.lines, args, principal)) ?? [];
+    const hold: RequireAndHoldOptions = {
+      ...common,
+      lines,
+      ...(paid.holdTtl !== undefined ? { holdTtl: paid.holdTtl } : {}),
+      ...(paid.estimateMargin !== undefined ? { estimateMargin: paid.estimateMargin } : {}),
+    };
+    const decided = await withApproval<HeldCall>(() => decisions.requireAndHold(principal, hold));
+    if ("result" in decided) return decided.result;
+    const held = decided.value;
+    let result: unknown;
+    try {
+      result = await run();
+    } catch (err) {
+      void held.release();
+      throw err;
+    }
+    if ((result as { isError?: unknown } | undefined)?.isError === true) void held.release();
+    else void held.settle(paid.usage?.(result, args) ?? lines.map(settledAsHeld));
+    return result;
+  };
 
   // The tool's current name and title, which a later update changes, so the
   // handler is held to the scopes of the name it is called by.
@@ -208,4 +400,10 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
   return server;
 }
 
+/** A held line, settled at what was held. */
+function settledAsHeld(line: DecisionHoldLine): SettleLine {
+  return { feature: line.feature, quantity: line.quantity, ...(line.properties ? { properties: line.properties } : {}) };
+}
+
 export { approvalToolError } from "./approval";
+export { decisionToolError } from "./decisions/respond";

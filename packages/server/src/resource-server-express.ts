@@ -1,4 +1,14 @@
 import { ApprovalError } from "./approval";
+import type {
+  AllowedDecision,
+  BackgroundCall,
+  DecisionHoldLine,
+  Decisions,
+  HeldCall,
+  SettleLine,
+} from "./decisions/decisions";
+import { decisionErrorResponse } from "./decisions/respond";
+import type { UsagePropertyValue } from "./management/usage";
 import { PRINCIPAL_KEY, toMcpAuthInfo, type McpAuthInfo } from "./mcp-auth-info";
 import {
   approvalResponse,
@@ -8,6 +18,7 @@ import {
   type ToolCallsOptions,
   type PermissionRouteOptions,
   type Principal,
+  type ResourceRef,
   type ResourceServer,
 } from "./resource-server";
 
@@ -34,6 +45,8 @@ import {
  * `requireToolScopes` after it holds each `tools/call` to the scopes that list
  * the tool. `requirePermission` holds a route to a permission, asking Pontive
  * when the token lists it in `approval_permissions` (pontive-spec 51 §10.1).
+ * `requireAndConsume` and `requireAndHold` hold a paid route to one decision
+ * (pontive-spec 56 §6.1).
  */
 
 /** The part of an Express or Node request the adapters read. `requireBearer` sets `principal` and `auth`. */
@@ -170,6 +183,212 @@ export function requireToolScopes(rs: ResourceServer, options?: ToolCallsOptions
       },
     );
   };
+}
+
+// --- decisions (pontive-spec 56 §6.1) ---------------------------------------------------------------
+
+/** `pontive.decisions`, or anything with its two calls. */
+export type DecisionsClient = Pick<Decisions, "requireAndConsume" | "requireAndHold">;
+
+/** A value read from the request and the verified principal. */
+export type FromRequest<R, T> = (request: R, principal: Principal) => T | Promise<T>;
+
+/** What both decision middlewares take: the bearer options, and the decision's. */
+export interface DecisionRouteOptions<R> extends BearerOptions {
+  /** `pontive.decisions`, from a `Pontive` client with a `decision` key. */
+  decisions: DecisionsClient;
+  /** The customer's permission key. */
+  permission: string;
+  /** The object the permission is checked on. */
+  resource: FromRequest<R, ResourceRef>;
+  /**
+   * The call's transaction id, one per call and stable across its retries:
+   * the caller's `Idempotency-Key`, say. A request without one is answered
+   * `400 transaction_id_required`.
+   */
+  transactionId: FromRequest<R, string | undefined>;
+  /** What an approver reads, where an approval rule gates the call. */
+  summary?: FromRequest<R, string | undefined>;
+  /** The call's details, digested to bind a one-call approval (read the parsed body: `express.json()` first). */
+  details?: FromRequest<R, unknown>;
+  /** The `cus_` id of the Customer that pays. Default: the token's organization's. */
+  customerId?: FromRequest<R, string | undefined>;
+  /** Milliseconds within which `consume_busy` is retried. Default 10 000. */
+  deadline?: number;
+  /** Told when a settle, a release or usage owed is given up. Default: a warning. */
+  onBackgroundError?: (err: unknown, call: BackgroundCall) => void;
+}
+
+/** `requireAndConsume`'s options. */
+export interface ConsumeRouteOptions<R> extends DecisionRouteOptions<R> {
+  feature: string;
+  /** A decimal, or read from the request; 1 when unset. */
+  quantity?: number | string | FromRequest<R, number | string | undefined>;
+  eventType?: string;
+  properties?: FromRequest<R, Record<string, UsagePropertyValue> | undefined>;
+}
+
+/** `requireAndHold`'s options. */
+export interface HoldRouteOptions<R> extends DecisionRouteOptions<R> {
+  /** Each line's worst case, or read from the request. */
+  lines: DecisionHoldLine[] | FromRequest<R, DecisionHoldLine[]>;
+  /** Seconds, 30 to 3600. Default 600. */
+  holdTtl?: number;
+  estimateMargin?: number | string;
+}
+
+/** A response with Express's `locals`, where the middlewares put the decision and read the usage. */
+export interface DecisionResponseLike extends NodeResponseLike {
+  locals?: Record<string, unknown>;
+}
+
+/** A response whose end the hold middleware hears, to settle or release. */
+export interface HeldResponseLike extends DecisionResponseLike {
+  on(event: "finish" | "close", listener: () => void): unknown;
+}
+
+async function decisionOptions<R extends NodeRequestLike>(req: R, principal: Principal, options: DecisionRouteOptions<R>) {
+  const [resource, transactionId, summary, details, customerId] = await Promise.all([
+    options.resource(req, principal),
+    options.transactionId(req, principal),
+    options.summary?.(req, principal),
+    options.details?.(req, principal),
+    options.customerId?.(req, principal),
+  ]);
+  const approval = summary !== undefined || details !== undefined ? { ...(summary ? { summary } : {}), ...(details !== undefined ? { details } : {}) } : undefined;
+  return {
+    permission: options.permission,
+    resource,
+    transactionId: transactionId ?? "",
+    ...(approval ? { approval } : {}),
+    ...(customerId ? { customerId } : {}),
+    ...(options.deadline !== undefined ? { deadline: options.deadline } : {}),
+    ...(options.onBackgroundError ? { onBackgroundError: options.onBackgroundError } : {}),
+  };
+}
+
+function decided<R extends NodeRequestLike, S extends NodeResponseLike>(
+  rs: ResourceServer,
+  options: BearerOptions,
+  decide: (req: R, res: S, principal: Principal) => Promise<void>,
+) {
+  return (req: R, res: S, next: NextFunction): void => {
+    (async () => {
+      const principal = await rs.verify(req, options);
+      req.principal = principal;
+      req.auth = toMcpAuthInfo(rs, principal);
+      await decide(req, res, principal);
+    })().then(
+      () => next(),
+      (err: unknown) => {
+        const response = err instanceof BearerError ? err.toResponse() : decisionErrorResponse(err, rs.metadataUrl);
+        if (response) send(response, res).catch(next);
+        else next(err);
+      },
+    );
+  };
+}
+
+/**
+ * Holds a paid route to one decision (pontive-spec 56 §6.1): a valid bearer
+ * token with `scopes` (as `requireBearer`, whose `req.principal` and
+ * `req.auth` it sets), then `pontive.decisions.requireAndConsume`, which
+ * decides the permission and consumes `quantity` of `feature` together. The
+ * allowed decision is `res.locals.decision`. A refusal is answered here:
+ * `403 insufficient_permission`, the `403` approval answer, `402` with the
+ * entitlement's `reason` and `limit`, `429 consume_busy` after the retries,
+ * `503` when Pontive cannot decide, `400 transaction_id_required`. Any other
+ * error goes to `next(err)`.
+ *
+ * ```ts
+ * app.post("/invoices/:id/pay", express.json(), requireAndConsume(rs, {
+ *   decisions: pontive.decisions,
+ *   permission: "invoice_pay",
+ *   resource: (req) => ({ type: "invoice", id: req.params.id }),
+ *   feature: "ai_credits", quantity: 12,
+ *   transactionId: (req) => req.get("Idempotency-Key"),
+ *   summary: (req) => `Pay invoice ${req.params.id}`, details: (req) => req.body,
+ * }), handler);
+ * ```
+ */
+export function requireAndConsume<R extends NodeRequestLike, S extends DecisionResponseLike = DecisionResponseLike>(
+  rs: ResourceServer,
+  options: ConsumeRouteOptions<R>,
+) {
+  return decided<R, S>(rs, { ...(options.scopes ? { scopes: options.scopes } : {}) }, async (req, res, principal) => {
+    const [common, quantity, properties] = await Promise.all([
+      decisionOptions(req, principal, options),
+      typeof options.quantity === "function" ? options.quantity(req, principal) : options.quantity,
+      options.properties?.(req, principal),
+    ]);
+    const decision: AllowedDecision = await options.decisions.requireAndConsume(principal, {
+      ...common,
+      feature: options.feature,
+      ...(quantity !== undefined ? { quantity } : {}),
+      ...(options.eventType ? { eventType: options.eventType } : {}),
+      ...(properties ? { properties } : {}),
+    });
+    if (res.locals) res.locals.decision = decision;
+  });
+}
+
+/**
+ * Holds a route priced after it runs to one decision (pontive-spec 56 §6.1;
+ * 57 §7.5): as {@link requireAndConsume}, but in `hold` mode, holding the
+ * worst case of `lines`. The handle is `res.locals.hold` and the decision
+ * `res.locals.decision`. When the response ends:
+ *
+ * - **usage reported:** the handler set `res.locals.usage` to the actual
+ *   lines (`[{ feature, quantity }]`), which are settled;
+ * - **no usage reported,** a `2xx` or `3xx`: the held lines are settled as
+ *   they are;
+ * - **the handler failed,** a `4xx` or `5xx` with no usage: the hold is
+ *   released, and records nothing;
+ * - **the connection closed first,** with no usage: the hold is left to
+ *   expire at its held amounts, as a call that may still have acted.
+ *
+ * The settle or release is sent in the background; a handler may call
+ * `res.locals.hold.settle(lines)` itself, and only the first counts.
+ */
+export function requireAndHold<R extends NodeRequestLike, S extends HeldResponseLike = HeldResponseLike>(
+  rs: ResourceServer,
+  options: HoldRouteOptions<R>,
+) {
+  return decided<R, S>(rs, { ...(options.scopes ? { scopes: options.scopes } : {}) }, async (req, res, principal) => {
+    const [common, lines] = await Promise.all([
+      decisionOptions(req, principal, options),
+      typeof options.lines === "function" ? options.lines(req, principal) : options.lines,
+    ]);
+    const held: HeldCall = await options.decisions.requireAndHold(principal, {
+      ...common,
+      lines,
+      ...(options.holdTtl !== undefined ? { holdTtl: options.holdTtl } : {}),
+      ...(options.estimateMargin !== undefined ? { estimateMargin: options.estimateMargin } : {}),
+    });
+    if (res.locals) {
+      res.locals.decision = held.decision;
+      res.locals.hold = held;
+    }
+    let finished = false;
+    const end = () => {
+      if (held.closed) return;
+      const usage = res.locals?.usage;
+      if (Array.isArray(usage)) void held.settle(usage as SettleLine[]);
+      else if (!finished) return; // Closed before the response was sent: the hold expires at its held amounts.
+      else if (res.statusCode < 400) void held.settle(lines.map(settledAsHeld));
+      else void held.release();
+    };
+    res.on("finish", () => {
+      finished = true;
+      end();
+    });
+    res.on("close", end);
+  });
+}
+
+/** A held line, settled at what was held. */
+function settledAsHeld(line: DecisionHoldLine): SettleLine {
+  return { feature: line.feature, quantity: line.quantity, ...(line.properties ? { properties: line.properties } : {}) };
 }
 
 /**
