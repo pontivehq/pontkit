@@ -65,12 +65,12 @@ describe("PontivePlatform", () => {
     expect((err as PontiveAPIError).status).toBe(403);
   });
 
-  it("mints a usage_consume key, a resource server's for fromToken (pontive-spec 53 §12)", async () => {
-    const f = fakeFetch(() => json(201, { object: "secret_key", id: "apikey_2", role: "usage_consume", value: "pontive_sk_sandbox_us_y" }));
+  it("mints a decision key, a resource server's for fromToken and decisions (pontive-spec 53 §12; 56 §6.1)", async () => {
+    const f = fakeFetch(() => json(201, { object: "secret_key", id: "apikey_2", role: "decision", value: "pontive_sk_sandbox_us_y" }));
     const platform = new PontivePlatform({ workspaceKey: "pontive_wsk_abc", fetch: f.fn, env: {} });
-    const key = await platform.instances.createSecretKey("ins_1", { name: "api-server", role: "usage_consume" });
-    expect(key.role).toBe("usage_consume");
-    expect(JSON.parse(f.calls[0].body!)).toEqual({ name: "api-server", role: "usage_consume" });
+    const key = await platform.instances.createSecretKey("ins_1", { name: "api-server", role: "decision" });
+    expect(key.role).toBe("decision");
+    expect(JSON.parse(f.calls[0].body!)).toEqual({ name: "api-server", role: "decision" });
   });
 
   it("previews a project's upgrade to b2b and upgrades with the preview's token", async () => {
