@@ -175,6 +175,22 @@ export class ActorLimitMeasureUnsupportedError extends UnprocessableEntityError 
  */
 export class ConsumeBusyError extends RateLimitError {}
 
+// --- decisions (pontive-spec 56 §5.8, §8) ---------------------------------------------------------
+
+/**
+ * 503 `authorization_unavailable`: identity did not answer a decision, so
+ * nothing was decided and billing was not asked. Authorization fails closed:
+ * the call must not go ahead.
+ */
+export class AuthorizationUnavailableError extends InternalServerError {}
+/**
+ * 503 `entitlement_unavailable`: billing did not answer a decision after
+ * authorization allowed it; `details` carry the authorization half.
+ * `requireAndConsume` and `requireAndHold` throw it only when a feature's
+ * `on_unavailable` does not allow the call (pontive-spec 56 §5.8).
+ */
+export class EntitlementUnavailableError extends InternalServerError {}
+
 type ErrorClass = new (status: number, headers: Headers, body: unknown) => PontiveAPIError;
 
 const STATUS: Record<number, ErrorClass> = {
@@ -203,6 +219,9 @@ const CODE = new Map<string, { status: number; kind: ErrorClass }>([
   ["actor_limit_target_invalid", { status: 422, kind: ActorLimitTargetInvalidError }],
   ["actor_limit_measure_unsupported", { status: 422, kind: ActorLimitMeasureUnsupportedError }],
   ["consume_busy", { status: 429, kind: ConsumeBusyError }],
+  // Decisions.
+  ["authorization_unavailable", { status: 503, kind: AuthorizationUnavailableError }],
+  ["entitlement_unavailable", { status: 503, kind: EntitlementUnavailableError }],
 ]);
 
 /**

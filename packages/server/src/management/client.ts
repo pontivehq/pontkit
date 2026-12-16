@@ -1,3 +1,6 @@
+import { OnUnavailableMemory } from "../decisions/availability";
+import { BackgroundQueue } from "../decisions/background";
+import { Decisions } from "../decisions/decisions";
 import { managementAudience, managementBase, secretKeyRegion } from "../management-credential";
 import { processEnv, type Env } from "../env";
 import { Core, tokenSource, type Host } from "./core";
@@ -115,6 +118,13 @@ export class Pontive extends PontiveNamespaces {
   readonly usage: Usage;
   /** Checks and consumes attributed from a verified token: `fromToken` (pontive-spec 53 §8). */
   readonly entitlements: Entitlements;
+  /**
+   * One decision for a paid call (pontive-spec 56 §6.1): the generated
+   * `decide`, and `requireAndConsume` and `requireAndHold` over it, which
+   * throw on a refusal and settle or release holds off the response path.
+   * `close()` it as the process shuts down.
+   */
+  declare readonly decisions: Decisions;
 
   constructor(options: PontiveOptions = {}) {
     const env = options.env ?? processEnv();
@@ -176,9 +186,26 @@ export class Pontive extends PontiveNamespaces {
       new UsageBatcher((events) => this.billing.usage.createEvents(events)),
       customers,
     );
-    this.entitlements = new Entitlements(customers, {
+    // The last on_unavailable seen per Customer and feature, fed by every entitlement answer (pontive-spec 56 §5.8).
+    const memory = new OnUnavailableMemory();
+    const entitlements = {
       check: (body, opts) => this.billing.entitlements.check(body, opts),
       consume: (body, opts) => this.billing.entitlements.consume(body, opts),
+    } satisfies ConstructorParameters<typeof Entitlements>[1];
+    this.entitlements = new Entitlements(customers, entitlements, memory);
+    const holds = this.billing.entitlements.holds;
+    this.decisions = new Decisions(this.core, {
+      entitlements: {
+        ...entitlements,
+        holds: {
+          create: (body, opts) => holds.create(body, opts),
+          settle: (holdId, body, opts) => holds.settle(holdId, body, opts),
+          release: (holdId, opts) => holds.release(holdId, opts),
+          releaseByTransaction: (body, opts) => holds.releaseByTransaction(body, opts),
+        },
+      },
+      memory,
+      queue: new BackgroundQueue(),
     });
   }
 }

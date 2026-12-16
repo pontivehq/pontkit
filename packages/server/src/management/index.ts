@@ -5,6 +5,27 @@
  * `@pontive/server` too. Server-side only.
  */
 export { Pontive, secretKeyRegion, type PontiveOptions } from "./client";
+export {
+  Decisions,
+  HeldCall,
+  type AllowedDecision,
+  type BackgroundCall,
+  type DecisionHoldLine,
+  type DecisionOptions,
+  type DecisionPrincipal,
+  type RequireAndConsumeOptions,
+  type RequireAndHoldOptions,
+  type SettleLine,
+} from "../decisions/decisions";
+export {
+  AuthorizationRefusedError,
+  EntitlementRefusedError,
+  InsufficientScopeError,
+  TransactionIdRequiredError,
+  type AuthorizationRefusalReason,
+  type EntitlementRefusalReason,
+} from "../decisions/errors";
+export { decisionErrorResponse, decisionToolError, type DecisionToolResult } from "../decisions/respond";
 export { APIPromise, Page, PagePromise, type RequestOptions } from "./core";
 export {
   ActorLimitConflictError,
@@ -15,9 +36,11 @@ export {
   ActorLimitQuotaReachedError,
   ActorLimitTargetInvalidError,
   AuthenticationError,
+  AuthorizationUnavailableError,
   BadRequestError,
   ConflictError,
   ConsumeBusyError,
+  EntitlementUnavailableError,
   InternalServerError,
   NotFoundError,
   OrganizationLimitExceededError,

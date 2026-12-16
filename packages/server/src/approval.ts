@@ -9,6 +9,8 @@
  * caller's retry is allowed once they approve.
  */
 
+import type { Decision } from "./management/generated/types";
+
 /** An approval request as a check's answer names it (pontive-spec 51 §7.1). */
 export interface ApprovalRequest {
   /** `apr_…`. */
@@ -69,6 +71,9 @@ export class ApprovalError extends Error {
   }
 
   readonly #retryAfter: number | undefined;
+
+  /** The decision that refused, when `pontive.decisions` threw it (pontive-spec 56 §6.1). */
+  decision?: Decision;
 
   /** The request's id (`apr_…`), when there is one. */
   get requestId(): string | undefined {
