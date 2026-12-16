@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.21.2](https://github.com/revotech-group/pontkit/compare/server-v3.21.1...server-v3.21.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **server:** the metered client marks one event per call with call: true ([6750ad9](https://github.com/revotech-group/pontkit/commit/6750ad921acc7293efbb52aa81829ca2fd763c8e))
+
 ## [3.21.1](https://github.com/revotech-group/pontkit/compare/server-v3.21.0...server-v3.21.1) (2026-12-16)
 
 
