@@ -494,7 +494,10 @@ const gpt = createOpenAI({ fetch: ai.fetch({ preset: "ai_credits_starter" }) })(
   `llm_output_tokens`. `feature` is one key for every token type, or a key per
   type: `input`, `output`, `cachedInput`, `cacheWrite`, and `requests` for a
   per-call count such as `ai_requests`. A cached or cache-write type with no
-  key is billed as input.
+  key is billed as input. A catalog rendered with the template's `key_prefix`
+  takes `keyPrefix`: it goes before the preset's keys and the `llm_call` event
+  type as billing renders them, `acme` or `acme_` giving `acme_llm_call`;
+  keys given in `feature` are used as given.
 - **The hold.** Input at an estimate, UTF-8 bytes ÷ 3 plus 1,600 tokens per
   image or file, and output at the request's maximum, or
   `defaultMaxOutputTokens` (4,096) when an OpenAI request sets none. Near a

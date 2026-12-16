@@ -6,7 +6,16 @@ import { ConsumeBusyError, PontiveAPIError, PontiveConnectionError } from "../ma
 import type { CreateHoldRequest, CreateHoldResponse, HoldLineInput, SettleLineInput } from "../management/generated/types";
 import { CustomerUnresolvedError, decimal, wireAttribution, type UsageAttribution, type UsagePropertyValue } from "../management/usage";
 import { MeteredCallRefusedError, UnmeteredCallError } from "./errors";
-import { DEFAULTS, resolveFeatures, type AIBackgroundCall, type AIFeatures, type MeteredFetchOptions } from "./options";
+import {
+  checkedKeyPrefix,
+  DEFAULTS,
+  EVENT_TYPE,
+  joinKey,
+  resolveFeatures,
+  type AIBackgroundCall,
+  type AIFeatures,
+  type MeteredFetchOptions,
+} from "./options";
 import { SSEParser } from "./sse";
 import { countOf, readRequest, reportedByBody, StreamUsage, wireFormatOf, type ReadRequest, type Reported, type TokenUsage } from "./wire";
 
@@ -154,6 +163,8 @@ type Sink = { kind: "hold"; holdId: string; until: number } | { kind: "late"; re
 /** One binding's calls: its `fetch`, the calls it numbered, the attempts it remembers. */
 class MeteredCalls {
   private readonly features: AIFeatures;
+  /** Every line's event type: `llm_call`, under the catalog's key prefix. */
+  private readonly eventType: string;
   private readonly o: Required<
     Pick<MeteredFetchOptions, "defaultMaxOutputTokens" | "countTokens" | "countMargin" | "estimateDivisor" | "estimatePartTokens">
   > &
@@ -168,6 +179,7 @@ class MeteredCalls {
     options: MeteredFetchOptions,
   ) {
     this.features = resolveFeatures(options ?? {});
+    this.eventType = joinKey(checkedKeyPrefix(options?.keyPrefix), EVENT_TYPE);
     const defined = Object.fromEntries(Object.entries(options ?? {}).filter(([, v]) => v !== undefined));
     this.o = { ...DEFAULTS, ...defined } as MeteredCalls["o"];
     if (!(this.o.countMargin >= 0) || !Number.isFinite(this.o.countMargin))
@@ -488,7 +500,7 @@ class MeteredCalls {
       feature,
       quantity: decimal(quantity)!,
       ...(isEstimate ? { estimated: true } : {}),
-      event_type: "llm_call",
+      event_type: this.eventType,
       properties: props,
     });
     for (const role of ROLES) {

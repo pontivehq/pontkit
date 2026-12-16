@@ -21,7 +21,8 @@ export interface AIFeatures {
 
 /**
  * Named feature sets. `ai_credits_starter` is the `ai_credits_starter`
- * catalog template's four token features (pontive-spec 57 §7.1). Its
+ * catalog template's four token features (pontive-spec 57 §7.1), each put
+ * under `keyPrefix` when the catalog was rendered with one. Its
  * `ai_requests` is left out, since a package without that feature would
  * refuse every call `not_entitled`; add it with
  * `{ preset: "ai_credits_starter", feature: { requests: "ai_requests" } }`.
@@ -36,6 +37,23 @@ export const AI_PRESETS = {
 } as const satisfies Record<string, AIFeatures>;
 
 export type AIPreset = keyof typeof AI_PRESETS;
+
+/** The event type of every line, before any `keyPrefix`: the AI starter template's (pontive-spec 57 §7.1). */
+export const EVENT_TYPE = "llm_call";
+
+/** A catalog template's `key_prefix`, as billing takes it: empty, or a letter then up to 15 lowercase letters, digits and underscores. */
+const KEY_PREFIX = /^[a-z][a-z0-9_]{0,15}$/;
+
+/**
+ * A key under a catalog template's `key_prefix`, as billing renders it
+ * (billing-svc `internal/catalogtemplates/templates.go`, `joinKey`): the
+ * name alone for no prefix, else the prefix less one trailing `_`, an `_`,
+ * and the name. So `acme` and `acme_` both give `acme_llm_call`.
+ */
+export function joinKey(prefix: string | undefined, name: string): string {
+  if (!prefix) return name;
+  return `${prefix.endsWith("_") ? prefix.slice(0, -1) : prefix}_${name}`;
+}
 
 /** When the provider's count endpoint is called (pontive-spec 57 §7.4, OD-11). */
 export type CountTokens = "near_limit" | "always" | "never";
@@ -67,6 +85,15 @@ export interface MeteredFetchOptions {
   /** A named feature set; see {@link AI_PRESETS}. */
   preset?: AIPreset;
   /**
+   * The `key_prefix` the catalog template was rendered with, if any. Billing
+   * puts it before every key the template renders, so it is put before the
+   * event type, `llm_call`, and the preset's feature keys alike, as billing
+   * joins them: `{prefix}_{name}`, one trailing `_` of the prefix dropped.
+   * Keys given in `feature` are used as given. Empty, or 1 to 16 lowercase
+   * letters, digits and underscores starting with a letter.
+   */
+  keyPrefix?: string;
+  /**
    * The call's transaction id, which a hold is keyed on and its usage events
    * are named after (`{transactionId}:{n}`). Default: one generated per call.
    * A function is asked once per call. A string is the first call's id; a
@@ -76,7 +103,7 @@ export interface MeteredFetchOptions {
    */
   transactionId?: string | ((request: MeteredRequest) => string);
   /**
-   * Extra properties on every line's usage event (`event_type: llm_call`).
+   * Extra properties on every line's usage event (`event_type: llm_call`, under any `keyPrefix`).
    * `provider` may be replaced, for a gateway; `model` is always the call's.
    */
   properties?: Record<string, UsagePropertyValue>;
@@ -116,13 +143,14 @@ export const DEFAULTS = {
   estimatePartTokens: 1600,
 };
 
-/** The features to meter, from `feature` and `preset`; throws when none is named. */
-export function resolveFeatures(options: Pick<MeteredFetchOptions, "feature" | "preset">): AIFeatures {
+/** The features to meter, from `feature` and `preset`, the preset's under `keyPrefix`; throws when none is named. */
+export function resolveFeatures(options: Pick<MeteredFetchOptions, "feature" | "preset" | "keyPrefix">): AIFeatures {
+  const prefix = checkedKeyPrefix(options.keyPrefix);
   const preset = options.preset ? AI_PRESETS[options.preset] : undefined;
   if (options.preset && !preset) throw new TypeError(`pontive: unknown preset ${options.preset}`);
   const own: AIFeatures =
     typeof options.feature === "string" ? { input: options.feature, output: options.feature } : (options.feature ?? {});
-  const merged: AIFeatures = { ...preset };
+  const merged: AIFeatures = Object.fromEntries(Object.entries(preset ?? {}).map(([role, key]) => [role, joinKey(prefix, key)]));
   for (const key of ["input", "output", "cachedInput", "cacheWrite", "requests"] as const) {
     const value = own[key];
     if (value !== undefined) {
@@ -134,4 +162,13 @@ export function resolveFeatures(options: Pick<MeteredFetchOptions, "feature" | "
     throw new TypeError("pontive: fetch needs a feature or a preset: the features the call's tokens are held on");
   }
   return merged;
+}
+
+/** The key prefix, checked as billing checks the template parameter; undefined for none. */
+export function checkedKeyPrefix(prefix: string | undefined): string | undefined {
+  if (prefix === undefined || prefix === "") return undefined;
+  if (typeof prefix !== "string" || !KEY_PREFIX.test(prefix)) {
+    throw new TypeError("pontive: keyPrefix must be empty, or 1 to 16 lowercase letters, digits and underscores starting with a letter");
+  }
+  return prefix;
 }

@@ -914,3 +914,68 @@ describe("bindings", () => {
     expect(seen[0].body).toMatchObject({ subject: { type: "organization", id: "org_acme" }, estimate_margin: "0.5" });
   });
 });
+
+describe("a catalog rendered with a key prefix", () => {
+  const settleAndHold = async (options: MeteredFetchOptions) => {
+    const { ai, of } = setup();
+    const p = provider(() => json(200, anthropicMessage));
+    await ai.fromToken(principal).fetch({ ...options, fetch: p.fetch })(ANTHROPIC, post(anthropicBody));
+    await ai.flush();
+    return { lines: of("create")[0].body.lines!, settled: of("settle")[0].lines };
+  };
+
+  it("puts the prefix before the event type and the preset's features, as billing joins them, with or without a trailing _", async () => {
+    for (const keyPrefix of ["acme", "acme_"]) {
+      const { lines, settled } = await settleAndHold({ preset: "ai_credits_starter", keyPrefix });
+      expect(lines.map((l) => [l.feature, l.event_type])).toEqual([
+        ["acme_llm_input_tokens", "acme_llm_call"],
+        ["acme_llm_cached_input_tokens", "acme_llm_call"],
+        ["acme_llm_cache_write_tokens", "acme_llm_call"],
+        ["acme_llm_output_tokens", "acme_llm_call"],
+      ]);
+      expect(settled.map((l) => l.feature)).toEqual([
+        "acme_llm_input_tokens",
+        "acme_llm_cached_input_tokens",
+        "acme_llm_cache_write_tokens",
+        "acme_llm_output_tokens",
+      ]);
+    }
+  });
+
+  it("drops one trailing _ only, as billing does", async () => {
+    const { lines } = await settleAndHold({ preset: "ai_credits_starter", keyPrefix: "acme__" });
+    expect(lines[0]).toMatchObject({ feature: "acme__llm_input_tokens", event_type: "acme__llm_call" });
+  });
+
+  it("uses keys given in feature as given, beside the preset's prefixed ones", async () => {
+    const { lines } = await settleAndHold({
+      preset: "ai_credits_starter",
+      keyPrefix: "acme",
+      feature: { output: "custom_output", requests: "acme_ai_requests" },
+    });
+    expect(lines.map((l) => [l.feature, l.event_type])).toEqual([
+      ["acme_llm_input_tokens", "acme_llm_call"],
+      ["acme_llm_cached_input_tokens", "acme_llm_call"],
+      ["acme_llm_cache_write_tokens", "acme_llm_call"],
+      ["custom_output", "acme_llm_call"],
+      ["acme_ai_requests", "acme_llm_call"],
+    ]);
+    const { lines: own } = await settleAndHold({ feature: "tokens", keyPrefix: "acme" });
+    expect(own.map((l) => [l.feature, l.event_type])).toEqual([
+      ["tokens", "acme_llm_call"],
+      ["tokens", "acme_llm_call"],
+    ]);
+  });
+
+  it("changes nothing for an empty prefix", async () => {
+    const { lines } = await settleAndHold({ preset: "ai_credits_starter", keyPrefix: "" });
+    expect(lines[0]).toMatchObject({ feature: "llm_input_tokens", event_type: "llm_call" });
+  });
+
+  it("refuses a prefix billing would not render", () => {
+    const { ai } = setup();
+    for (const keyPrefix of ["Acme", "1acme", "_acme", "abcdefghijklmnopq", "ac-me"]) {
+      expect(() => ai.fromToken(principal).fetch({ preset: "ai_credits_starter", keyPrefix })).toThrow("keyPrefix must be empty");
+    }
+  });
+});
