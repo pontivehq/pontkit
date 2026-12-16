@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.21.1](https://github.com/revotech-group/pontkit/compare/server-v3.21.0...server-v3.21.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **server:** the metered client takes the catalog's key prefix ([01db48a](https://github.com/revotech-group/pontkit/commit/01db48a86768a15e44cfeae50728d96aad5d4151))
+
 ## [3.21.0](https://github.com/revotech-group/pontkit/compare/server-v3.20.0...server-v3.21.0) (2026-12-16)
 
 
