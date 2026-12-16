@@ -151,6 +151,11 @@ refusals of `pontive.billing.actorLimits` and `pontive.me.billing`'s
 | `ActorLimitTargetInvalidError` | 422 | `actor_limit_target_invalid`: a target the source does not take; `param` names the field |
 | `ActorLimitMeasureUnsupportedError` | 422 | `actor_limit_measure_unsupported`: a measure an actor limit cannot count |
 
+`InstalledAgentLimitReachedError`, a `ConflictError`, is `409
+installed_agent_limit_reached`: an install, an organization agent's creation or
+a resume would pass one of the organization's installed-agent limits. Its
+`agents` is the limit's filter and `limit` its cap, read from `details`.
+
 `ConsumeBusyError`, a `RateLimitError`, is a `429 consume_busy` still busy
 after the retries. A `RateLimitError`'s `retryAfter` is the seconds its
 `Retry-After` asked for.
@@ -165,6 +170,59 @@ try {
   throw err;
 }
 ```
+
+## Catalog templates
+
+`pontive.billing.catalog.templates` lists the catalogs billing renders, such
+as `ai_credits_starter`, and renders one: `list(params?)`, paged, answers each
+`CatalogTemplate` at its latest version, its `parameters` and `versions`;
+`render(template, body?)` answers `{ document }`, a `billing-catalog/v1`
+document headed by `"template": { key, version }`. Import the document with
+`mode: "create_only"`, which adds new objects only and makes anything that
+exists with a difference a conflict.
+
+```ts
+const { document } = await pontive.billing.catalog.templates.render("ai_credits_starter", {
+  version: "2026-12", // the latest when left out
+  parameters: { key_prefix: "acme", currency: "EUR" }, // each left out takes its default
+});
+const plan = await pontive.billing.catalog.import({ document, mode: "create_only", dry_run: false });
+```
+
+`template_not_found` is a `404`, `template_parameters_invalid` a `422` with
+one `details` entry per parameter, `parameters.<key>`. Both need
+`sys:billing:read`; neither writes anything.
+
+## Installed agents
+
+`pontive.organizations.getAgentLimits(org)` answers an organization's
+installed-agent limits by source, `agent_limits.billing` and
+`agent_limits.manual`, and those in force with each one's `count`,
+`agent_limit_effective`; every organization read carries both too.
+`replaceAgentLimits(org, source, { limits })` replaces a source's, and
+`deleteAgentLimits(org, source)` removes them; while billing is on, the
+`billing` source is billing's to write. A subscription in quantity mode
+`agents` bills per installed agent its filter matches, and its `max` becomes
+the Customer's `agent_limits`, which billing writes to the organization.
+
+```ts
+import { agentLimitReached, agentsQuantity } from "@pontive/server/management";
+
+const quantity = agentsQuantity({ definer: "instance", keys: ["research"] }, { min: 1, max: 5 });
+// { mode: "agents", agents: { definer: "instance", keys: ["research"] }, min: "1", max: "5" }
+
+const { agent_limit_effective } = await pontive.organizations.getAgentLimits(org);
+const full = agentLimitReached(agent_limit_effective, { definer: "instance", key: "research" });
+```
+
+| Helper | What it does |
+| --- | --- |
+| `agentsQuantity(agents, { min?, max? })` | a subscription's `quantity` in mode `agents`, for a package or a contract |
+| `agentFilterMatches(filter, agent)` | whether a filter counts the agent, by its `definer` and `key`, as identity counts it |
+| `agentLimitReached(effective, agent)` | the limit in force an install of the agent would pass, or null |
+
+The types `AgentDefiner`, `AgentFilter`, `AgentRef`, `AgentsQuantityInput` and
+`QuantityMode` name what the generated types leave as strings.
 
 ## Usage and entitlements by token
 
@@ -264,6 +322,16 @@ billing was down are sent in the background and retried until billing
 answers; `flush()` waits for them, and `onBackgroundError` hears what was
 given up. The key needs the `decision` role.
 
+Usage owed while billing was down is recorded by billing's record-only
+consume, `record_only: true` on `POST /v1/entitlements/consume`, which records
+without deciding, needs only `sys:meter:ingest` and is idempotent on its
+`transaction_id`. `requireAndConsume` sends one under the call's
+`transactionId`; a held call's settle sends one per line above zero under
+`{transactionId}:{n}`, n the place in the hold of the line billing's settle
+would record it over. Those are the ids a consume, a settle or an expiry that
+did land recorded, so the usage is recorded once. `onBackgroundError` hears a
+refusal with `kind: "record_only"`.
+
 ## Metered LLM calls
 
 `pontive.ai` is a `fetch` for the OpenAI and Anthropic SDKs, and the Vercel
@@ -290,7 +358,9 @@ await pontive.ai.close(); // on SIGTERM: sends the settles and releases queued
 
 The hold is the only call made before the provider's; the provider's count
 endpoint is added only near a limit or after a refusal for an amount. The
-settle and the release share the decisions' background queue. The key needs
+settle and the release share the decisions' background queue. A call sent
+while billing did not answer is recorded as decisions record it, by one
+record-only consume per settle line under `{transactionId}:{n}`. The key needs
 the `decision` role, as decisions do.
 
 ## Response headers

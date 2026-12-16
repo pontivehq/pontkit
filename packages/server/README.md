@@ -230,13 +230,87 @@ const page = await pontive.users.list({ limit: 50 }); // or one page: page.data,
   Actor limits' refusals have their own: `ActorLimitConflictError`,
   `ActorLimitQuotaReachedError`, `ActorLimitFromPlanError`,
   `ActorLimitNotAllowedError`, `ActorLimitNotEditableError`,
-  `ActorLimitTargetInvalidError` and `ActorLimitMeasureUnsupportedError`.
+  `ActorLimitTargetInvalidError` and `ActorLimitMeasureUnsupportedError`; so
+  does an install past an organization's installed-agent limit,
+  `InstalledAgentLimitReachedError`.
 - **Headers.** `await call.withResponse()` gives `{ data, response }`, for a
   header such as the `ETag` an `if_match` update needs.
 - **Billing** is typed like the rest: `pontive.billing.customers.create({ name:
   "Acme" })` takes a `CreateCustomerRequest` and resolves to a `Customer`.
+
 The client is generated from the management API's OpenAPI documents;
 `src/management/generated` is not edited by hand.
+
+### Catalog templates
+
+Billing renders ready-made catalogs, such as `ai_credits_starter`: prepaid AI
+credits over token meters, priced per model, with a free plan, a per-seat plan
+and an agents add-on. A render is an ordinary catalog document; import it with
+`mode: "create_only"`, which adds what is new and reports anything that exists
+with a difference as a conflict, so a template never changes what you have.
+
+```ts
+for await (const t of pontive.billing.catalog.templates.list()) {
+  console.log(t.key, t.version, t.parameters.map((p) => `${p.key}${p.required ? "" : ` = ${JSON.stringify(p.default_value)}`}`));
+}
+
+const { document } = await pontive.billing.catalog.templates.render("ai_credits_starter", {
+  parameters: { key_prefix: "acme", currency: "EUR", seat_price: "25", providers: ["anthropic"] },
+}); // version: the latest unless you name one
+const plan = await pontive.billing.catalog.import({ document, mode: "create_only" }); // a dry run by default
+if (plan.conflicts.length === 0) await pontive.billing.catalog.import({ document, mode: "create_only", dry_run: false });
+```
+
+A parameter left out takes its default. An unknown template or version is
+`NotFoundError` (`template_not_found`), and an invalid parameter
+`UnprocessableEntityError` (`template_parameters_invalid`), with one `details`
+entry per parameter, `parameters.<key>`. Both calls need `sys:billing:read`
+and write nothing. A catalog rendered with a `key_prefix` is metered by
+`pontive.ai` with the same `keyPrefix`.
+
+### Installed agents
+
+An organization can cap the agents installed in it, and billing can bill per
+installed agent (pontive-spec 57 §6).
+
+```ts
+import { agentLimitReached, agentsQuantity, InstalledAgentLimitReachedError } from "@pontive/server/management";
+
+// A subscription billed per installed research agent, at most 5.
+const quantity = agentsQuantity({ definer: "instance", keys: ["research"] }, { max: 5 });
+await pontive.billing.contracts.createEdit(contractId, { operations: [{ op: "add_subscription", subscription: { product_id, quantity } }] });
+
+// The limits in force, each with its count: "4 of 10".
+const { agent_limits, agent_limit_effective } = await pontive.organizations.getAgentLimits(org);
+const full = agentLimitReached(agent_limit_effective, { definer: "instance", key: "research" }); // the limit an install would pass, or null
+
+// The client's own cap, beside billing's.
+await pontive.organizations.replaceAgentLimits(org, "manual", { limits: [{ agents: { definer: "organization" }, limit: 3 }] });
+
+try {
+  await pontive.organizations.createAgentInstallation(org, { agent_id });
+} catch (err) {
+  if (err instanceof InstalledAgentLimitReachedError) return `At most ${err.limit} ${err.agents?.definer} agents`;
+  throw err;
+}
+```
+
+- **The `agents` quantity mode.** A package's or contract's subscription in
+  mode `agents` bills one unit per agent installed in the organization, on it
+  or its resources, that its filter matches, raised to `min` and capped at
+  `max`; it is never given a quantity. A filter names its `definer`,
+  `instance`, `organization` or `any`, and with `instance` up to 20 agent
+  `keys`. A Customer's access lists each capped filter in `agent_limits`.
+- **Limits.** Each organization has two sources, `billing`, which Pontive
+  billing writes from the Customer's `agent_limits` while billing is on, and
+  `manual`, yours. Every entry of both is in force, as `agent_limit_effective`
+  with its `count`. `agentFilterMatches` and `agentLimitReached` read them as
+  identity does; `deleteAgentLimits` removes a source.
+- **The refusal.** An install, an organization agent's creation or a resume
+  past a limit is `409 installed_agent_limit_reached`, thrown as
+  `InstalledAgentLimitReachedError` with the limit's `agents` filter and
+  `limit`. An agent installed already is never refused, and lowering a limit
+  removes none.
 
 ### The platform API
 
@@ -406,10 +480,14 @@ try {
 - **When billing does not answer** after authorization allowed, each
   feature's `on_unavailable`, the last one a check, consume or hold answered
   for the same Customer, decides: `allow` on every feature lets the call go
-  ahead (`entitlement_unavailable: true`, `entitlement: null`) and its consume,
-  or its hold and settle, is sent with the same `transactionId` once billing
-  answers; a feature never seen, or `deny`, throws `EntitlementUnavailableError`.
-  The values are kept in memory, per process.
+  ahead (`entitlement_unavailable: true`, `entitlement: null`). Its usage is
+  recorded once billing answers, by billing's record-only consume, which
+  records without deciding, so a call that already ran is never refused: in
+  `requireAndConsume` one under the call's `transactionId`, and for a hold one
+  per line the handle settles, under `{transactionId}:{n}`, the id billing's
+  settle gives the line. A write that did land under those ids is answered,
+  not counted again. A feature never seen, or `deny`, throws
+  `EntitlementUnavailableError`. The values are kept in memory, per process.
 
 Express, from `@pontive/server/resource-server/express`, holds a route to one
 decision, as `requirePermission` holds it to a permission:
@@ -522,8 +600,11 @@ const gpt = createOpenAI({ fetch: ai.fetch({ preset: "ai_credits_starter" }) })(
   first call, then `{id}.2`, `{id}.3`. `holdTtl`, `properties`, `countMargin`
   (0.5), `estimateDivisor` and `estimatePartTokens` are options too.
 - **When billing does not answer,** each feature's last `on_unavailable`
-  decides, as for decisions: `allow` on every line sends the call and writes
-  its usage once billing answers; otherwise the billing error is thrown.
+  decides, as for decisions: `allow` on every line sends the call, and once
+  billing answers its usage is recorded by billing's record-only consume, one
+  per line under the settle's own id, `{transactionId}:{n}`, so a hold whose
+  answer was lost, settled or expired later, records each line once;
+  otherwise the billing error is thrown.
 - **Shutdown.** `await pontive.ai.flush()` before a serverless handler
   returns, `close()` on `SIGTERM`; it shares `pontive.decisions`' queue.
   `onSettleError` hears what was given up: an unsettled hold expires at its
