@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.21.3](https://github.com/revotech-group/pontkit/compare/server-v3.21.2...server-v3.21.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **server:** the call marker goes on the settle line that records over held line 1 ([409486b](https://github.com/revotech-group/pontkit/commit/409486b8264ff1c3b469ee675e8dc53660f98768))
+
 ## [3.21.2](https://github.com/revotech-group/pontkit/compare/server-v3.21.1...server-v3.21.2) (2026-12-16)
 
 
