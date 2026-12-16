@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.22.0](https://github.com/revotech-group/pontkit/compare/react-v3.21.3...react-v3.22.0) (2026-12-16)
+
+
+### Miscellaneous Chores
+
+* **react:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^3.21.3 to ^3.22.0
+
 ## [3.21.3](https://github.com/revotech-group/pontkit/compare/react-v3.21.2...react-v3.21.3) (2026-12-16)
 
 
