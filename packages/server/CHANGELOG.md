@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.22.1](https://github.com/revotech-group/pontkit/compare/server-v3.22.0...server-v3.22.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **server:** a late write releases the hold a lost answer left, once every line is recorded ([67f89e8](https://github.com/revotech-group/pontkit/commit/67f89e843f0d15417d1c72b04f60ef451cea0e55))
+
 ## [3.22.0](https://github.com/revotech-group/pontkit/compare/server-v3.21.3...server-v3.22.0) (2026-12-16)
 
 
