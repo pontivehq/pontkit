@@ -1,3 +1,4 @@
+import { AI } from "../ai/client";
 import { OnUnavailableMemory } from "../decisions/availability";
 import { BackgroundQueue } from "../decisions/background";
 import { Decisions } from "../decisions/decisions";
@@ -125,6 +126,14 @@ export class Pontive extends PontiveNamespaces {
    * `close()` it as the process shuts down.
    */
   declare readonly decisions: Decisions;
+  /**
+   * The metered LLM client (pontive-spec 57 §7.3): a `fetch` for the OpenAI
+   * and Anthropic SDKs that holds each call's worst case, refuses what the
+   * Customer cannot pay, and settles the usage off the response path. Its
+   * types and errors are in `@pontive/server/ai`. Shares `decisions`'
+   * background queue: `close()` either as the process shuts down.
+   */
+  readonly ai: AI;
 
   constructor(options: PontiveOptions = {}) {
     const env = options.env ?? processEnv();
@@ -194,18 +203,15 @@ export class Pontive extends PontiveNamespaces {
     } satisfies ConstructorParameters<typeof Entitlements>[1];
     this.entitlements = new Entitlements(customers, entitlements, memory);
     const holds = this.billing.entitlements.holds;
-    this.decisions = new Decisions(this.core, {
-      entitlements: {
-        ...entitlements,
-        holds: {
-          create: (body, opts) => holds.create(body, opts),
-          settle: (holdId, body, opts) => holds.settle(holdId, body, opts),
-          release: (holdId, opts) => holds.release(holdId, opts),
-          releaseByTransaction: (body, opts) => holds.releaseByTransaction(body, opts),
-        },
-      },
-      memory,
-      queue: new BackgroundQueue(),
-    });
+    const holdsApi = {
+      create: (body, opts) => holds.create(body, opts),
+      settle: (holdId, body, opts) => holds.settle(holdId, body, opts),
+      release: (holdId, opts) => holds.release(holdId, opts),
+      releaseByTransaction: (body, opts) => holds.releaseByTransaction(body, opts),
+    } satisfies ConstructorParameters<typeof AI>[0]["holds"];
+    // One queue for every settle and release, so a shutdown that closes either client sends them all.
+    const queue = new BackgroundQueue();
+    this.decisions = new Decisions(this.core, { entitlements: { ...entitlements, holds: holdsApi }, memory, queue });
+    this.ai = new AI({ holds: holdsApi, memory, queue });
   }
 }

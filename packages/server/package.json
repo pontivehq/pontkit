@@ -68,6 +68,16 @@
         "default": "./dist/resource-server-express.cjs"
       }
     },
+    "./ai": {
+      "import": {
+        "types": "./dist/ai.d.ts",
+        "default": "./dist/ai.js"
+      },
+      "require": {
+        "types": "./dist/ai.d.cts",
+        "default": "./dist/ai.cjs"
+      }
+    },
     "./resource-server/mcp": {
       "import": {
         "types": "./dist/resource-server-mcp.d.ts",

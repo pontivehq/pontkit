@@ -18,6 +18,7 @@ import { requireBearer, requirePermission } from "@pontive/server/resource-serve
 import { approvalToolError, principalOf } from "@pontive/server/resource-server/mcp";
 import { ApprovalRequiredError, createAuthorizationClient } from "@pontive/server/authorization";
 import { envVarsFor } from "@pontive/server/keyless";
+import { AI_PRESETS, MeteredCallRefusedError, type MeteredFetch, type MeteredFetchOptions } from "@pontive/server/ai";
 import {
   actorLimitReached,
   ConsumeBusyError,
@@ -120,9 +121,13 @@ export const typed: [
   NotAny<ActorLimit>,
   NotAny<typeof actorLimitReached>,
   NotAny<EntitlementConsumption>,
+  NotAny<MeteredCallRefusedError>,
+  NotAny<MeteredFetchOptions>,
+  NotAny<typeof AI_PRESETS>,
+  Same<ReturnType<ReturnType<Pontive["ai"]["fromToken"]>["fetch"]>, MeteredFetch>,
 ] = [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-  true, true, true, true, true, true, true, true, true, true, true, true, true, true,
+  true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
 ];
 
 export const elements: [
