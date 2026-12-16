@@ -1025,7 +1025,7 @@ describe("the call marker", () => {
     expect(marker(lines)).toEqual([true, undefined]);
   });
 
-  it("names line 1 at zero when a later line has its feature, so that line does not take line 1's place and marker", async () => {
+  it("is on the line that records over held line 1 when the input is 0 and a later line has its feature, and on no other", async () => {
     const { ai, of } = setup();
     const p = provider(() => message({ input_tokens: 0, cache_read_input_tokens: 5, cache_creation_input_tokens: 0, output_tokens: 3 }));
     await ai.fromToken(principal).fetch({ feature: { input: "tokens", cachedInput: "cached", output: "tokens" }, fetch: p.fetch })(
@@ -1033,13 +1033,62 @@ describe("the call marker", () => {
       post(anthropicBody),
     );
     await ai.flush();
+    // Billing gives the tokens line held line 1, the first of its feature, whose properties carry the marker:
+    // marking the cached line too would record two calls.
     const lines = of("settle")[0].lines;
     expect(lines.map((l) => [l.feature, l.quantity])).toEqual([
-      ["tokens", "0"],
       ["cached", "5"],
       ["tokens", "3"],
     ]);
-    expect(marker(lines)).toEqual([undefined, true, undefined]);
+    expect(marker(lines)).toEqual([undefined, true]);
+  });
+
+  it("is recorded on exactly one event, as billing matches settle lines to held lines, whatever the features and usage", async () => {
+    /** billing's settle: each line takes the first held line of its feature not yet taken, its properties over the held line's; a zero line records nothing. */
+    const recorded = (held: HoldLineInput[], settled: SettleLineInput[]) => {
+      const taken = held.map(() => false);
+      return settled.flatMap((line) => {
+        const n = held.findIndex((h, i) => !taken[i] && h.feature === line.feature);
+        expect(n).toBeGreaterThanOrEqual(0);
+        taken[n] = true;
+        if (Number(line.quantity) === 0) return [];
+        return [{ ...(held[n].properties as object), ...(line.properties as object) } as Record<string, unknown>];
+      });
+    };
+    const configs: MeteredFetchOptions[] = [
+      PRESET,
+      { feature: "t" },
+      { feature: { input: "t", cachedInput: "c", output: "t" } },
+      { feature: { input: "t", cachedInput: "t", cacheWrite: "w", output: "o" } },
+      { feature: { input: "i", cachedInput: "c", cacheWrite: "c", output: "i", requests: "r" } },
+      { feature: { output: "o", cachedInput: "o" } },
+    ];
+    const usages = [
+      { input_tokens: 10, cache_read_input_tokens: 5, cache_creation_input_tokens: 2, output_tokens: 3 },
+      { input_tokens: 0, cache_read_input_tokens: 5, cache_creation_input_tokens: 0, output_tokens: 3 },
+      { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 4, output_tokens: 0 },
+      { input_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 7 },
+      { input_tokens: 9, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 0 },
+    ];
+    for (const config of configs) {
+      for (const usage of usages) {
+        const { ai, of } = setup();
+        await ai.fromToken(principal).fetch({ ...config, fetch: provider(() => message(usage)).fetch })(ANTHROPIC, post(anthropicBody));
+        await ai.flush();
+        const held = of("create")[0].body.lines!;
+        expect(held.filter((l) => (l.properties as Record<string, unknown>).call)).toHaveLength(1);
+        const [settle] = of("settle");
+        if (!settle) {
+          expect(of("release")).toHaveLength(1);
+          continue;
+        }
+        const events = recorded(held, settle.lines);
+        expect(
+          events.filter((e) => e.call === true),
+          JSON.stringify({ config, usage }),
+        ).toHaveLength(1);
+      }
+    }
   });
 
   it("releases a call that recorded no tokens, its request line included", async () => {

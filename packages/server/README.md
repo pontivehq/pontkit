@@ -515,7 +515,8 @@ const gpt = createOpenAI({ fetch: ai.fetch({ preset: "ai_credits_starter" }) })(
   retries get the same error without asking billing again.
 - **One event per call** carries `call: true`, which the template's
   `llm_calls` meter counts: hold line 1, so an expired hold records it once,
-  and the settle's first line above zero. A call that recorded no tokens is
+  and at settle the line of line 1's feature, which billing records over
+  line 1, else the first line above zero. A call that recorded no tokens is
   released, not settled.
 - **`transactionId`** is generated per call unless given; a string names the
   first call, then `{id}.2`, `{id}.3`. `holdTtl`, `properties`, `countMargin`

@@ -75,7 +75,8 @@ const TRANSACTION_ID = /^[\x21-\x7e]{1,120}$/;
 /**
  * The property that marks one usage event per call, which the starter
  * template's `llm_calls` meter counts (pontive-spec 57 §7.4): hold line 1
- * carries it, and the settle puts it on its first line above zero.
+ * carries it, and the settle puts it on its line of line 1's feature, else
+ * on its first line above zero.
  */
 const CALL = "call";
 
@@ -561,7 +562,13 @@ class MeteredCalls {
     const used = held.filter((role) => quantity[role] > 0);
     // A call that recorded no tokens is not a call: the hold is released, its request line included.
     if (!used.some((role) => role !== "requests") && held.some((role) => role !== "requests")) return [];
-    const lines: SettleLineInput[] = used.map((role, i) => ({
+    // The call's marker, on one line. Billing gives each settle line the first held line of its feature not yet
+    // taken, under whose properties it records: the first settle line of held line 1's feature records over line 1,
+    // which carries the marker, so that line alone has it. With none, it goes on the first line recorded.
+    const lineOneFeature = f[held[0]];
+    const ofLineOne = used.findIndex((role) => f[role] === lineOneFeature);
+    const marked = ofLineOne >= 0 ? ofLineOne : 0;
+    return used.map((role, i) => ({
       feature: f[role]!,
       quantity: decimal(quantity[role])!,
       properties: {
@@ -569,17 +576,9 @@ class MeteredCalls {
         model: reported.model ?? read.model,
         ...(requestId ? { request_id: requestId } : {}),
         ...(estimated.has(role) ? { estimated: true } : {}),
-        // The call's marker, on the first line recorded: one event per call carries it.
-        ...(i === 0 ? { [CALL]: true } : {}),
+        ...(i === marked ? { [CALL]: true } : {}),
       },
     }));
-    // Billing matches settle lines to held lines by feature, in order. With line 1 unused, a later line of its feature
-    // would take its place and inherit its marker, so line 1 is named at zero, which records nothing.
-    const first = held[0];
-    if (first && !used.includes(first) && used.some((role) => f[role] === f[first])) {
-      lines.unshift({ feature: f[first]!, quantity: "0" });
-    }
-    return lines;
   }
 
   /**
