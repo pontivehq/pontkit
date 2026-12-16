@@ -75,6 +75,11 @@ function api(
     }
     if (href === `${AUTHZ}/v1/entitlements/check` || href === `${AUTHZ}/v1/entitlements/consume`) {
       const body = JSON.parse(seen.body!) as Record<string, unknown>;
+      // Billing resolves an organization subject to its Customer inside the call.
+      const subject = body.subject as { type?: string; id?: string } | undefined;
+      if (subject?.type === "organization" && !(options.customers ?? { org_acme: ORG_CUSTOMER })[subject.id!]) {
+        return json(404, { error: { type: "not_found", code: "customer_not_found", message: "no Customer" } });
+      }
       if (options.decision) return options.decision(seen.url.pathname, body, ++counts.decision);
       return json(200, { allowed: true, value: "100", reason: "", warnings: [] });
     }
@@ -251,10 +256,15 @@ describe("fromToken: 33's shared vectors", () => {
         const [consumed] = decisions("consume");
         expect(attributionOf(checked!)).toEqual(v.attribution);
         expect(attributionOf(consumed!)).toEqual(v.attribution);
-        expect(checked).toMatchObject({ customer_id: payer, feature: "ai_credits", quantity: "2" });
-        expect(consumed).toMatchObject({ customer_id: payer, feature: "ai_credits", quantity: "2", transaction_id: "tx_1" });
-        // Both found the organization's Customer through one lookup, cached.
-        expect(lookups()).toHaveLength(v.customer === "org" ? 1 : 0);
+        // The organization is named as subject, which billing resolves in the same call; a Customer named is customer_id.
+        const paidBy = v.customer === "org" ? { subject: { type: "organization", id: orgId } } : { customer_id: payer };
+        for (const body of [checked, consumed]) {
+          expect(body).toMatchObject({ ...paidBy, feature: "ai_credits", quantity: "2" });
+          expect(body).not.toHaveProperty(v.customer === "org" ? "customer_id" : "subject");
+        }
+        expect(consumed).toMatchObject({ transaction_id: "tx_1" });
+        // No Customer lookup comes first.
+        expect(lookups()).toEqual([]);
       });
 
       if (v.customer === "org") {
@@ -264,11 +274,16 @@ describe("fromToken: 33's shared vectors", () => {
           const tracked = pontive.usage.fromToken(principal, options).track({ transactionId: "tx_1", eventType: "e" });
           await pontive.usage.flush();
           await expect(tracked).rejects.toEqual(new CustomerUnresolvedError(orgId));
-          await expect(pontive.entitlements.fromToken(principal, options).check({ feature: "f" })).rejects.toBeInstanceOf(
-            CustomerUnresolvedError,
+          // Billing answers customer_not_found for the subject, the same refusal.
+          await expect(pontive.entitlements.fromToken(principal, options).check({ feature: "f" })).rejects.toEqual(
+            new CustomerUnresolvedError(orgId),
           );
+          await expect(
+            pontive.entitlements.fromToken(principal, options).consume({ feature: "f", transactionId: "tx_1" }),
+          ).rejects.toEqual(new CustomerUnresolvedError(orgId));
           expect(ingested()).toEqual([]);
-          expect(decisions("check")).toEqual([]);
+          expect(decisions("check")).toHaveLength(1);
+          expect(decisions("consume")).toHaveLength(1);
         });
       }
     });
@@ -323,7 +338,7 @@ describe("the paying Customer", () => {
 
   it("caches no failure: an error other than customer_not_found reaches the caller", async () => {
     const { pontive, lookups, ingested } = api({
-      lookup: (_org, n) => (n === 1 ? json(403, { error: { code: "permission_denied", message: "usage_consume needed" } }) : undefined),
+      lookup: (_org, n) => (n === 1 ? json(403, { error: { code: "permission_denied", message: "decision needed" } }) : undefined),
     });
     const first = pontive.usage.fromToken(user).track({ transactionId: "tx_1", eventType: "e" });
     await expect(first).rejects.toMatchObject({ status: 403, code: "permission_denied" });
@@ -577,7 +592,7 @@ describe("entitlements.fromToken", () => {
     const [first, retry] = decisions("consume");
     expect(retry).toEqual(first);
     expect(first).toEqual({
-      customer_id: ORG_CUSTOMER,
+      subject: { type: "organization", id: "org_acme" },
       feature: "ai_credits",
       transaction_id: "req_1",
       quantity: "12",

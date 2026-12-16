@@ -1,3 +1,4 @@
+import { type OnUnavailableMemory, payerOf, wirePayer, type Payer } from "../decisions/availability";
 import type { APIPromise, RequestOptions } from "./core";
 import { PontiveAPIError } from "./errors";
 import type {
@@ -23,7 +24,9 @@ import type {
  * `pontive.entitlements.fromToken(principal)` fill who used (`actor`,
  * `on_behalf_of`, `third_party_client_id`, `via`) from the principal the
  * resource-server middleware verified, and who pays: the `customerId` the
- * caller passes, else the token's organization's Customer, looked up once and
+ * caller passes, else the token's organization's Customer. A check or a
+ * consume names the organization as `subject`, which billing resolves inside
+ * the call; usage sent to ingest names its Customer, looked up once and
  * cached.
  */
 
@@ -291,8 +294,8 @@ export function attributionFromToken(principal: TokenPrincipal): UsageAttributio
   return {};
 }
 
-/** The attribution as the API's JSON: only the fields set. */
-function wireAttribution(a: UsageAttribution): Pick<SentUsageEventInput, "actor" | "on_behalf_of" | "third_party_client_id" | "via"> {
+/** The attribution as the API's JSON: only the fields set. @internal */
+export function wireAttribution(a: UsageAttribution): Pick<SentUsageEventInput, "actor" | "on_behalf_of" | "third_party_client_id" | "via"> {
   return {
     ...(a.actor ? { actor: { ...a.actor } } : {}),
     ...(a.onBehalfOf ? { on_behalf_of: { ...a.onBehalfOf } } : {}),
@@ -301,8 +304,8 @@ function wireAttribution(a: UsageAttribution): Pick<SentUsageEventInput, "actor"
   };
 }
 
-/** A quantity as the API's decimal string. */
-function decimal(quantity: number | string | undefined): string | undefined {
+/** A quantity as the API's decimal string. @internal */
+export function decimal(quantity: number | string | undefined): string | undefined {
   if (quantity === undefined) return undefined;
   if (typeof quantity === "string") return quantity;
   if (!Number.isFinite(quantity)) throw new TypeError(`pontive: quantity ${quantity} is not a finite number`);
@@ -311,7 +314,8 @@ function decimal(quantity: number | string | undefined): string | undefined {
   return /e/i.test(s) ? quantity.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 }) : s;
 }
 
-function required(value: unknown, field: string): void {
+/** @internal */
+export function required(value: unknown, field: string): void {
   if (typeof value !== "string" || value === "") throw new TypeError(`pontive: ${field} is required`);
 }
 
@@ -329,7 +333,7 @@ const MAX_CACHED_CUSTOMERS = 10_000;
 
 /**
  * Each organization's paying Customer, from `GET /v1/entitlements/customer`
- * (a key with the `usage_consume` role), cached. Concurrent lookups for one
+ * (a key with the `decision` role), cached. Concurrent lookups for one
  * organization share one request.
  *
  * @internal
@@ -360,7 +364,7 @@ export class CustomerCache {
     try {
       customerId = (await this.lookup({ subject_type: "organization", subject_id: orgId })).customer_id || null;
     } catch (err) {
-      if (!(err instanceof PontiveAPIError && err.status === 404 && err.code === "customer_not_found")) throw err;
+      if (!(err instanceof PontiveAPIError && err.code === "customer_not_found")) throw err;
       customerId = null;
     }
     this.entries.delete(orgId);
@@ -557,6 +561,7 @@ export class EntitlementsFromToken extends FromToken {
     options: FromTokenOptions,
     customers: CustomerCache,
     private readonly api: EntitlementsApi,
+    private readonly memory?: OnUnavailableMemory,
   ) {
     super(principal, options, customers);
   }
@@ -566,29 +571,37 @@ export class EntitlementsFromToken extends FromToken {
    * actor included (`POST /v1/entitlements/check`). No side effects. A denial
    * is `allowed: false` with a `reason`, never an error; on
    * `actor_limit_reached` its `limit` is the actor limit that refused.
-   * `warnings` lists attribution dropped (`invalid_actor`). Rejects with
+   * `warnings` lists attribution dropped (`invalid_actor`). Asked by
+   * `subject`, the token's organization, so billing finds its Customer in
+   * the same call, or by the `customerId` passed. Rejects with
    * {@link CustomerUnresolvedError} when no Customer pays.
    */
   async check(input: TokenCheck, options?: RequestOptions): Promise<EntitlementCheck> {
     required(input?.feature, "feature");
     const quantity = decimal(input.quantity);
-    const customerId = await this.customerId();
-    const decision = await this.api.check(
-      {
-        customer_id: customerId,
-        feature: input.feature,
-        ...(quantity !== undefined ? { quantity } : {}),
-        ...wireAttribution(this.attribution),
-      },
-      options,
+    const payer = this.payer();
+    const decision = await this.paid(payer, () =>
+      this.api.check(
+        {
+          ...wirePayer(payer),
+          feature: input.feature,
+          ...(quantity !== undefined ? { quantity } : {}),
+          ...wireAttribution(this.attribution),
+        },
+        options,
+      ),
     );
+    this.memory?.rememberAnswer(payer, input.feature, decision);
     return decision as EntitlementCheck;
   }
 
   /**
    * Decides as `check` does and, when allowed, records the usage event,
-   * attributed to the token (`POST /v1/entitlements/consume`). A retry with
-   * the same `transactionId` answers the first decision (`replayed`) and never
+   * attributed to the token (`POST /v1/entitlements/consume`). Sent by
+   * `subject`, the token's organization, which billing resolves to its
+   * Customer inside the consume, so no Customer lookup comes first
+   * (pontive-spec 56 §5.7); or by the `customerId` passed. A retry with the
+   * same `transactionId` answers the first decision (`replayed`) and never
    * consumes twice. A `429 consume_busy` is retried after its `Retry-After`;
    * one left after the retries rejects with `ConsumeBusyError`. Rejects with
    * {@link CustomerUnresolvedError} when no Customer pays.
@@ -597,20 +610,42 @@ export class EntitlementsFromToken extends FromToken {
     required(input?.feature, "feature");
     required(input.transactionId, "transactionId");
     const quantity = decimal(input.quantity);
-    const customerId = await this.customerId();
-    const decision = await this.api.consume(
-      {
-        customer_id: customerId,
-        feature: input.feature,
-        transaction_id: input.transactionId,
-        ...(quantity !== undefined ? { quantity } : {}),
-        ...(input.eventType ? { event_type: input.eventType } : {}),
-        ...(input.properties ? { properties: input.properties } : {}),
-        ...wireAttribution(this.attribution),
-      },
-      options,
+    const payer = this.payer();
+    const decision = await this.paid(payer, () =>
+      this.api.consume(
+        {
+          ...wirePayer(payer),
+          feature: input.feature,
+          transaction_id: input.transactionId,
+          ...(quantity !== undefined ? { quantity } : {}),
+          ...(input.eventType ? { event_type: input.eventType } : {}),
+          ...(input.properties ? { properties: input.properties } : {}),
+          ...wireAttribution(this.attribution),
+        },
+        options,
+      ),
     );
+    this.memory?.rememberAnswer(payer, input.feature, decision);
     return decision as EntitlementConsumption;
+  }
+
+  /** Who pays: the `customerId` passed, else the token's organization; neither is `customer_unresolved`. */
+  private payer(): Payer {
+    const payer = payerOf(this.options.customerId, this.principal.orgId);
+    if (!payer) throw new CustomerUnresolvedError();
+    return payer;
+  }
+
+  /** An organization billing finds no Customer for is `customer_unresolved`, as the lookup answered it. */
+  private async paid<T>(payer: Payer, send: () => PromiseLike<T>): Promise<T> {
+    try {
+      return await send();
+    } catch (err) {
+      if ("organizationId" in payer && err instanceof PontiveAPIError && err.code === "customer_not_found") {
+        throw new CustomerUnresolvedError(payer.organizationId);
+      }
+      throw err;
+    }
   }
 }
 
@@ -635,7 +670,7 @@ function usageEvent(event: TokenUsageEvent, attribution: UsageAttribution): Omit
  * // A key with usage_ingest: the Customer named
  * pontive.usage.track({ transactionId: req.id, customerId: "cus_…", eventType: "llm_completion", properties: { model } });
  *
- * // A key with usage_consume: the Customer and who used, from the verified token
+ * // A key with the decision role: the Customer and who used, from the verified token
  * await pontive.usage.fromToken(principal).track({ transactionId: req.id, eventType: "llm_completion", properties: { model } });
  *
  * await pontive.usage.close(); // as the process shuts down
@@ -672,7 +707,7 @@ export class Usage {
    * verified: who used by pontive-spec 33's table, and who pays, the
    * `customerId` passed, else the token's organization's Customer (looked up
    * with `GET /v1/entitlements/customer` and cached). Its key needs the
-   * `usage_consume` role.
+   * `decision` role.
    */
   fromToken(principal: TokenPrincipal, options: FromTokenOptions = {}): UsageFromToken {
     return new UsageFromToken(principal, options, this.customers, this.batcher);
@@ -709,14 +744,17 @@ export class Entitlements {
   constructor(
     private readonly customers: CustomerCache,
     private readonly api: EntitlementsApi,
+    private readonly memory?: OnUnavailableMemory,
   ) {}
 
   /**
    * Checks and consumes attributed from the principal the resource-server
-   * middleware verified, for the Customer `fromToken` resolves as
-   * `pontive.usage.fromToken` does. Its key needs the `usage_consume` role.
+   * middleware verified, paid by the `customerId` passed, else by the
+   * token's organization's Customer, which billing finds inside the call.
+   * Each answer's `on_unavailable` is remembered for `pontive.decisions`.
+   * Its key needs the `decision` role.
    */
   fromToken(principal: TokenPrincipal, options: FromTokenOptions = {}): EntitlementsFromToken {
-    return new EntitlementsFromToken(principal, options, this.customers, this.api);
+    return new EntitlementsFromToken(principal, options, this.customers, this.api, this.memory);
   }
 }
