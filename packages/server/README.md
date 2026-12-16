@@ -513,6 +513,10 @@ const gpt = createOpenAI({ fetch: ai.fetch({ preset: "ai_credits_starter" }) })(
   or the estimate and the deltas received, marked `estimated`. A provider SDK's
   retry is a new hold under the call's `transactionId`; a refused call's
   retries get the same error without asking billing again.
+- **One event per call** carries `call: true`, which the template's
+  `llm_calls` meter counts: hold line 1, so an expired hold records it once,
+  and the settle's first line above zero. A call that recorded no tokens is
+  released, not settled.
 - **`transactionId`** is generated per call unless given; a string names the
   first call, then `{id}.2`, `{id}.3`. `holdTtl`, `properties`, `countMargin`
   (0.5), `estimateDivisor` and `estimatePartTokens` are options too.

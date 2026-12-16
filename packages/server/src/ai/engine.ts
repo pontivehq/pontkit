@@ -72,6 +72,13 @@ const DEFAULT_HOLD_DEADLINE_MS = 10_000;
 /** `{transaction_id}:{n}` must fit billing's 128 characters. */
 const TRANSACTION_ID = /^[\x21-\x7e]{1,120}$/;
 
+/**
+ * The property that marks one usage event per call, which the starter
+ * template's `llm_calls` meter counts (pontive-spec 57 §7.4): hold line 1
+ * carries it, and the settle puts it on its first line above zero.
+ */
+const CALL = "call";
+
 /** A token type the client holds and settles a line for, in the hold's order. */
 type Role = "input" | "cachedInput" | "cacheWrite" | "output" | "requests";
 const ROLES: Role[] = ["input", "cachedInput", "cacheWrite", "output", "requests"];
@@ -503,9 +510,8 @@ class MeteredCalls {
       event_type: this.eventType,
       properties: props,
     });
-    for (const role of ROLES) {
-      const feature = f[role];
-      if (!feature) continue;
+    for (const role of this.heldRoles(read)) {
+      const feature = f[role]!;
       switch (role) {
         case "input":
           lines.push(line(feature, input, estimated));
@@ -516,14 +522,21 @@ class MeteredCalls {
           lines.push(line(feature, 1, true));
           break;
         case "output":
-          if (read.maxOutput > 0) lines.push(line(feature, read.maxOutput, false));
+          lines.push(line(feature, read.maxOutput, false));
           break;
         case "requests":
           lines.push(line(feature, 1, false));
           break;
       }
     }
+    // The call's marker, which billing's llm_calls meter counts: on line 1, always above zero, so an expiry records it once.
+    if (lines.length) lines[0] = { ...lines[0], properties: { ...props, [CALL]: true } };
     return lines;
+  }
+
+  /** The token types the hold has a line for, in its order: those with a feature, and output only when the call can produce any. */
+  private heldRoles(read: ReadRequest): Role[] {
+    return ROLES.filter((role) => this.features[role] && (role !== "output" || read.maxOutput > 0));
   }
 
   /** The settle's lines, in the hold's order: one per held token type whose quantity is above zero. */
@@ -544,20 +557,27 @@ class MeteredCalls {
       requests: 1,
     };
     const requestId = response.headers.get("request-id") ?? response.headers.get("x-request-id") ?? reported.id;
-    const lines: SettleLineInput[] = [];
-    for (const role of ROLES) {
-      const feature = f[role];
-      if (!feature || !(quantity[role] > 0)) continue;
-      lines.push({
-        feature,
-        quantity: decimal(quantity[role])!,
-        properties: {
-          // The rates key on the model the provider answered with (57 §7.1).
-          model: reported.model ?? read.model,
-          ...(requestId ? { request_id: requestId } : {}),
-          ...(estimated.has(role) ? { estimated: true } : {}),
-        },
-      });
+    const held = this.heldRoles(read);
+    const used = held.filter((role) => quantity[role] > 0);
+    // A call that recorded no tokens is not a call: the hold is released, its request line included.
+    if (!used.some((role) => role !== "requests") && held.some((role) => role !== "requests")) return [];
+    const lines: SettleLineInput[] = used.map((role, i) => ({
+      feature: f[role]!,
+      quantity: decimal(quantity[role])!,
+      properties: {
+        // The rates key on the model the provider answered with (57 §7.1).
+        model: reported.model ?? read.model,
+        ...(requestId ? { request_id: requestId } : {}),
+        ...(estimated.has(role) ? { estimated: true } : {}),
+        // The call's marker, on the first line recorded: one event per call carries it.
+        ...(i === 0 ? { [CALL]: true } : {}),
+      },
+    }));
+    // Billing matches settle lines to held lines by feature, in order. With line 1 unused, a later line of its feature
+    // would take its place and inherit its marker, so line 1 is named at zero, which records nothing.
+    const first = held[0];
+    if (first && !used.includes(first) && used.some((role) => f[role] === f[first])) {
+      lines.unshift({ feature: f[first]!, quantity: "0" });
     }
     return lines;
   }
@@ -657,7 +677,8 @@ class MeteredCalls {
 
   /** Every line's properties: the caller's, then the provider and the model (57 §7.1). */
   private properties(read: ReadRequest): Record<string, UsagePropertyValue> {
-    const extra = this.o.properties ?? {};
+    // The call marker is the client's own: a caller's would mark every line.
+    const { [CALL]: _marker, ...extra } = this.o.properties ?? {};
     return { ...extra, provider: extra.provider ?? read.provider, model: read.model };
   }
 

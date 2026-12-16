@@ -104,7 +104,8 @@ export interface MeteredFetchOptions {
   transactionId?: string | ((request: MeteredRequest) => string);
   /**
    * Extra properties on every line's usage event (`event_type: llm_call`, under any `keyPrefix`).
-   * `provider` may be replaced, for a gateway; `model` is always the call's.
+   * `provider` may be replaced, for a gateway; `model` is always the call's,
+   * and `call`, the marker of one event per call, is the client's own.
    */
   properties?: Record<string, UsagePropertyValue>;
   /** Seconds a hold lives unsettled, 30 to 3600. Default: billing's, 600. */

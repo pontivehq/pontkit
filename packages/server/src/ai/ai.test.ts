@@ -207,7 +207,7 @@ describe("a call, not streamed", () => {
         quantity: "7",
         estimated: true,
         event_type: "llm_call",
-        properties: { provider: "anthropic", model: "claude-opus-5-5" },
+        properties: { provider: "anthropic", model: "claude-opus-5-5", call: true },
       },
       {
         feature: "llm_cached_input_tokens",
@@ -240,7 +240,7 @@ describe("a call, not streamed", () => {
         op: "settle",
         holdId: "hold_1",
         lines: [
-          { feature: "llm_input_tokens", quantity: "120", properties: props },
+          { feature: "llm_input_tokens", quantity: "120", properties: { ...props, call: true } },
           { feature: "llm_cached_input_tokens", quantity: "300", properties: props },
           { feature: "llm_cache_write_tokens", quantity: "40", properties: props },
           { feature: "llm_output_tokens", quantity: "42", properties: props },
@@ -272,7 +272,7 @@ describe("a call, not streamed", () => {
     const props = { model: "gpt-6-2026-10-01", request_id: "req_oa" };
     expect(of("settle")[0].lines).toEqual([
       // 2000 − 1536 cached; the 256 cache writes have no feature, so they are input.
-      { feature: "in", quantity: "464", properties: props },
+      { feature: "in", quantity: "464", properties: { ...props, call: true } },
       { feature: "cached", quantity: "1536", properties: props },
       { feature: "out", quantity: "30", properties: props },
     ]);
@@ -295,10 +295,12 @@ describe("a call, not streamed", () => {
         quantity: "9",
         estimated: true,
         event_type: "llm_call",
-        properties: { provider: "openai", model: "text-embedding-4" },
+        properties: { provider: "openai", model: "text-embedding-4", call: true },
       },
     ]);
-    expect(of("settle")[0].lines).toEqual([{ feature: "llm_tokens", quantity: "9", properties: { model: "text-embedding-4" } }]);
+    expect(of("settle")[0].lines).toEqual([
+      { feature: "llm_tokens", quantity: "9", properties: { model: "text-embedding-4", call: true } },
+    ]);
   });
 
   it("holds and settles one call on a requests feature", async () => {
@@ -322,7 +324,7 @@ describe("a call, not streamed", () => {
     await ai.flush();
 
     expect(of("settle")[0].lines).toEqual([
-      { feature: "in", quantity: "7", properties: { model: "claude-opus-5-5", estimated: true } },
+      { feature: "in", quantity: "7", properties: { model: "claude-opus-5-5", estimated: true, call: true } },
       { feature: "out", quantity: "1024", properties: { model: "claude-opus-5-5", estimated: true } },
     ]);
   });
@@ -332,10 +334,12 @@ describe("a call, not streamed", () => {
     const p = provider(() => json(200, anthropicMessage));
     const fetch = ai
       .fromToken(principal)
-      .fetch({ ...PRESET, properties: { provider: "bedrock", model: "x", feature_area: "chat" }, fetch: p.fetch });
+      .fetch({ ...PRESET, properties: { provider: "bedrock", model: "x", feature_area: "chat", call: false }, fetch: p.fetch });
 
     await fetch(ANTHROPIC, post(anthropicBody));
-    expect(of("create")[0].body.lines![0].properties).toEqual({ provider: "bedrock", model: "claude-opus-5-5", feature_area: "chat" });
+    const [first, ...rest] = of("create")[0].body.lines!;
+    expect(first.properties).toEqual({ provider: "bedrock", model: "claude-opus-5-5", feature_area: "chat", call: true });
+    for (const line of rest) expect(line.properties).toEqual({ provider: "bedrock", model: "claude-opus-5-5", feature_area: "chat" });
   });
 });
 
@@ -352,7 +356,7 @@ describe("a streamed call", () => {
 
     const props = { model: "claude-opus-5-5-20261101", request_id: "req_s" };
     expect(of("settle")[0].lines).toEqual([
-      { feature: "llm_input_tokens", quantity: "25", properties: props },
+      { feature: "llm_input_tokens", quantity: "25", properties: { ...props, call: true } },
       { feature: "llm_output_tokens", quantity: "15", properties: props },
     ]);
   });
@@ -400,7 +404,7 @@ describe("a streamed call", () => {
 
     expect(lineOf(of("create")[0].body.lines, "llm_output_tokens")?.quantity).toBe("200");
     expect(of("settle")[0].lines).toEqual([
-      { feature: "llm_input_tokens", quantity: "50", properties: { model: "gpt-6", request_id: "chatcmpl-9" } },
+      { feature: "llm_input_tokens", quantity: "50", properties: { model: "gpt-6", request_id: "chatcmpl-9", call: true } },
       { feature: "llm_output_tokens", quantity: "7", properties: { model: "gpt-6", request_id: "chatcmpl-9" } },
     ]);
   });
@@ -427,7 +431,7 @@ describe("a streamed call", () => {
     await ai.flush();
 
     expect(of("settle")[0].lines).toEqual([
-      { feature: "in", quantity: "2", properties: { model: "gpt-6", request_id: "c", estimated: true } },
+      { feature: "in", quantity: "2", properties: { model: "gpt-6", request_id: "c", estimated: true, call: true } },
       { feature: "out", quantity: "2", properties: { model: "gpt-6", request_id: "c", estimated: true } },
     ]);
   });
@@ -464,7 +468,7 @@ describe("a streamed call", () => {
 
     const props = { model: "gpt-6-2026-10-01", request_id: "resp_1" };
     expect(of("settle")[0].lines).toEqual([
-      { feature: "llm_input_tokens", quantity: "150", properties: props },
+      { feature: "llm_input_tokens", quantity: "150", properties: { ...props, call: true } },
       { feature: "llm_cached_input_tokens", quantity: "100", properties: props },
       { feature: "llm_cache_write_tokens", quantity: "50", properties: props },
       { feature: "llm_output_tokens", quantity: "80", properties: props },
@@ -485,7 +489,7 @@ describe("a streamed call", () => {
 
     // Input as message_start reported it; output, one delta received, above the 1 reported.
     expect(of("settle")[0].lines).toEqual([
-      { feature: "llm_input_tokens", quantity: "25", properties: { model: "claude-opus-5-5-20261101", request_id: "msg_02" } },
+      { feature: "llm_input_tokens", quantity: "25", properties: { model: "claude-opus-5-5-20261101", request_id: "msg_02", call: true } },
       { feature: "llm_output_tokens", quantity: "1", properties: { model: "claude-opus-5-5-20261101", request_id: "msg_02" } },
     ]);
   });
@@ -515,7 +519,7 @@ describe("a streamed call", () => {
     await ai.flush();
 
     expect(of("settle")[0].lines).toEqual([
-      { feature: "llm_input_tokens", quantity: "3", properties: { model: "gpt-6", request_id: "c", estimated: true } },
+      { feature: "llm_input_tokens", quantity: "3", properties: { model: "gpt-6", request_id: "c", estimated: true, call: true } },
       { feature: "llm_output_tokens", quantity: "3", properties: { model: "gpt-6", request_id: "c", estimated: true } },
     ]);
   });
@@ -558,7 +562,7 @@ describe("counting near the limit", () => {
       feature: "llm_input_tokens",
       quantity: "11",
       event_type: "llm_call",
-      properties: { provider: "anthropic", model: "claude-opus-5-5" },
+      properties: { provider: "anthropic", model: "claude-opus-5-5", call: true },
     });
     expect(p.calls("/v1/messages")).toHaveLength(1);
   });
@@ -792,6 +796,19 @@ describe("billing not answering", () => {
     expect(creates[1].body).toEqual(creates[0].body);
     expect(of("settle")[0]).toMatchObject({ holdId: "hold_late" });
     expect(of("settle")[0].lines.map((l) => l.quantity)).toEqual(["120", "300", "40", "42"]);
+    // The call marker, as a settle after the hold carries it: on hold line 1 and the first line recorded.
+    expect(creates[1].body.lines!.map((l) => (l.properties as Record<string, unknown>).call)).toEqual([
+      true,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(of("settle")[0].lines.map((l) => (l.properties as Record<string, unknown>).call)).toEqual([
+      true,
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 
   it("refuses when a feature's on_unavailable does not allow it, and releases what may have landed", async () => {
@@ -977,5 +994,78 @@ describe("a catalog rendered with a key prefix", () => {
     for (const keyPrefix of ["Acme", "1acme", "_acme", "abcdefghijklmnopq", "ac-me"]) {
       expect(() => ai.fromToken(principal).fetch({ preset: "ai_credits_starter", keyPrefix })).toThrow("keyPrefix must be empty");
     }
+  });
+});
+
+describe("the call marker", () => {
+  const marker = (lines: Array<{ properties?: unknown }>) => lines.map((l) => (l.properties as Record<string, unknown> | undefined)?.call);
+  const message = (usage: Record<string, number>) => json(200, { ...anthropicMessage, usage });
+
+  it("is on hold line 1 alone, and on the first settle line", async () => {
+    const { ai, of } = setup();
+    await ai.fromToken(principal).fetch({ ...PRESET, fetch: provider(() => json(200, anthropicMessage)).fetch })(
+      ANTHROPIC,
+      post(anthropicBody),
+    );
+    await ai.flush();
+    expect(marker(of("create")[0].body.lines!)).toEqual([true, undefined, undefined, undefined]);
+    expect(marker(of("settle")[0].lines)).toEqual([true, undefined, undefined, undefined]);
+  });
+
+  it("moves to the next line recorded when the input is 0", async () => {
+    const { ai, of } = setup();
+    const p = provider(() => message({ input_tokens: 0, cache_read_input_tokens: 500, cache_creation_input_tokens: 0, output_tokens: 10 }));
+    await ai.fromToken(principal).fetch({ ...PRESET, fetch: p.fetch })(ANTHROPIC, post(anthropicBody));
+    await ai.flush();
+    const lines = of("settle")[0].lines;
+    expect(lines.map((l) => [l.feature, l.quantity])).toEqual([
+      ["llm_cached_input_tokens", "500"],
+      ["llm_output_tokens", "10"],
+    ]);
+    expect(marker(lines)).toEqual([true, undefined]);
+  });
+
+  it("names line 1 at zero when a later line has its feature, so that line does not take line 1's place and marker", async () => {
+    const { ai, of } = setup();
+    const p = provider(() => message({ input_tokens: 0, cache_read_input_tokens: 5, cache_creation_input_tokens: 0, output_tokens: 3 }));
+    await ai.fromToken(principal).fetch({ feature: { input: "tokens", cachedInput: "cached", output: "tokens" }, fetch: p.fetch })(
+      ANTHROPIC,
+      post(anthropicBody),
+    );
+    await ai.flush();
+    const lines = of("settle")[0].lines;
+    expect(lines.map((l) => [l.feature, l.quantity])).toEqual([
+      ["tokens", "0"],
+      ["cached", "5"],
+      ["tokens", "3"],
+    ]);
+    expect(marker(lines)).toEqual([undefined, true, undefined]);
+  });
+
+  it("releases a call that recorded no tokens, its request line included", async () => {
+    const { ai, of } = setup();
+    const p = provider(() =>
+      json(200, { object: "list", data: [], model: "text-embedding-4", usage: { prompt_tokens: 0, total_tokens: 0 } }),
+    );
+    await ai.fromToken(principal).fetch({ feature: { input: "tokens", requests: "ai_requests" }, fetch: p.fetch })(
+      OPENAI_EMBEDDINGS,
+      post({ model: "text-embedding-4", input: "x" }),
+    );
+    await ai.flush();
+    expect(of("settle")).toEqual([]);
+    expect(of("release")).toEqual([{ op: "release", holdId: "hold_1" }]);
+  });
+
+  it("is on the request line when requests are all that is metered", async () => {
+    const { ai, of } = setup();
+    await ai.fromToken(principal).fetch({ feature: { requests: "ai_requests" }, fetch: provider(() => json(200, anthropicMessage)).fetch })(
+      ANTHROPIC,
+      post(anthropicBody),
+    );
+    await ai.flush();
+    expect(of("create")[0].body.lines!.map((l) => [l.feature, l.quantity])).toEqual([["ai_requests", "1"]]);
+    expect(marker(of("create")[0].body.lines!)).toEqual([true]);
+    expect(of("settle")[0].lines.map((l) => [l.feature, l.quantity])).toEqual([["ai_requests", "1"]]);
+    expect(marker(of("settle")[0].lines)).toEqual([true]);
   });
 });
