@@ -184,6 +184,12 @@ describe("check", () => {
     expect(await client().check(user, "doc:admin", doc, { scopes: ["files:admin"] })).toBe(false);
   });
 
+  it("tests the scopes first: a token without them is refused with nothing asked (pontive-spec 56 D7)", async () => {
+    expect(await client().check(user, "doc:admin", doc, { scopes: ["files:admin"] })).toBe(false);
+    expect(await client().check(delegated, "doc:admin", doc, { scopes: ["files:read", "files:admin"] })).toBe(false);
+    expect(mgmt.calls).toEqual([]);
+  });
+
   it("throws invalid_token as an AuthorizationError, not a denial", async () => {
     mgmt.answer = () => Response.json({ error: "invalid_token", error_description: "the token expired" }, { status: 400 });
     const err = await client()
@@ -279,6 +285,11 @@ describe("checkBatch", () => {
 
   it("denies every item without a required scope", async () => {
     expect(await client().checkBatch(delegated, items(3), { scopes: ["files:write"] })).toEqual([false, false, false]);
+  });
+
+  it("denies every item, asking nothing, when the token lacks a required scope (pontive-spec 56 D7)", async () => {
+    expect(await client().checkBatch(delegated, items(3), { scopes: ["files:admin"] })).toEqual([false, false, false]);
+    expect(mgmt.calls).toEqual([]);
   });
 
   it("asks nothing for no items", async () => {
@@ -473,11 +484,11 @@ describe("filterAccessible", () => {
   });
 
   describe("scopes", () => {
-    it("drops every item by batch when the echoed scopes lack one", async () => {
+    it("drops every item, asking nothing, when the token lacks a scope", async () => {
       mgmt.answer = answerEven([]);
       const out = await client().filterAccessible(delegated, [chunk("res_2")], byDoc, { ...opts, scopes: ["files:admin"] });
       expect(out).toEqual([]);
-      expect(batchCalls()).toHaveLength(1);
+      expect(batchCalls()).toHaveLength(0);
     });
 
     it("keeps items by batch when the scopes are granted", async () => {
@@ -572,6 +583,12 @@ describe("approvals (pontive-spec 51)", () => {
     it("answers false, not approval required, when the token lacks a required scope", async () => {
       mgmt.answer = () => Response.json({ decision: false, context: { principal: mgmt.echo, ...required() } });
       expect(await client().check(delegated, "doc:write", doc, { scopes: ["files:write"] })).toBe(false);
+    });
+
+    it("tests the scopes before an action check, so no approval is asked for or spent (pontive-spec 56 D7)", async () => {
+      mgmt.answer = () => Response.json({ decision: false, context: { principal: mgmt.echo, ...required() } });
+      expect(await client().check(delegated, "doc:write", doc, { scopes: ["files:admin"], approval: { summary: "Write doc" } })).toBe(false);
+      expect(mgmt.calls).toEqual([]);
     });
   });
 

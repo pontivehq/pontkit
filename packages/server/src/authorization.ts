@@ -36,10 +36,12 @@ import type { Principal } from "./resource-server";
  *
  * **Scopes.** Pontive does not interpret scopes in a check. Pass
  * `options.scopes` and the client applies your API's scope conjunct: the
- * answer is allowed only when the token was granted every one of them (from
- * the principal Pontive echoes for a check by token, or the verified token's
- * own scopes otherwise). A listing without them returns no rows and asks
- * nothing.
+ * answer is allowed only when the token was granted every one of them. They
+ * are tested first, against the verified token's scopes, and a token without
+ * them is refused with nothing asked (pontive-spec 56 D7), so an action check
+ * never spends an approval on a call the scopes refuse. A check by token is
+ * also held to the scopes of the principal Pontive echoes. A listing without
+ * them returns no rows and asks nothing.
  *
  * ```ts
  * import { createAuthorizationClient } from "@pontive/server/authorization";
@@ -422,13 +424,16 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
     byToken(principal, action) ? { type: "token", id: principal.token } : { type: principal.kind, id: principal.sub };
 
   const check: AuthorizationClient["check"] = async (principal, permission, resource, options) => {
+    // The token's scope conjunct first, before anything is asked (pontive-spec 56 D7): without the
+    // scopes nothing is allowed, and an action check must not spend an approval on a call it refuses.
+    if (!hasScopes(principal.scopes, options?.scopes)) return false;
     const action = options?.approval !== undefined;
     const res = await request<Decision>(`${base}/evaluation`, {
       subject: subject(principal, action),
       ...evaluation({ permission, resource }),
       ...(options?.approval ? { context: approvalWireContext(options.approval) } : {}),
     });
-    // The token's scope conjunct first: without the scopes nothing is allowed, approved or not.
+    // And the principal Pontive verified, for a check by token: its scopes, not the ones the handler assumed.
     if (!hasScopes(grantedScopes(principal, byToken(principal, action), echoed(res.context)), options?.scopes)) return false;
     if (res.decision === true) return true;
     const refused = approvalErrorOf(res.context);
@@ -437,6 +442,8 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
   };
 
   const checkBatch: AuthorizationClient["checkBatch"] = async (principal, items, options) => {
+    // Scopes first (pontive-spec 56 D7): a token without them is refused every item, and nothing is asked.
+    if (!hasScopes(principal.scopes, options?.scopes)) return items.map(() => false);
     const out: boolean[] = [];
     const gated: ApprovalRequiredItem[] = [];
     for (let i = 0; i < items.length; i += MAX_BATCH_ITEMS) {
