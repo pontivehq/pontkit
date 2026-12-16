@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.22.0](https://github.com/revotech-group/pontkit/compare/server-v3.21.3...server-v3.22.0) (2026-12-16)
+
+
+### Features
+
+* **server:** the agents quantity mode, installed-agent limits and InstalledAgentLimitReachedError ([fc23980](https://github.com/revotech-group/pontkit/commit/fc239807698e253ab905ae985905a14d0336e45d))
+* **server:** the agents quantity mode, installed-agent limits, catalog templates and record-only consume, regenerated from pontive-sdk-gen 8c33e63 ([d3cec03](https://github.com/revotech-group/pontkit/commit/d3cec034480fd3b530809290f48cf6432a2f3254))
+* **server:** the late write after a billing outage is billing's record-only consume ([04c24e0](https://github.com/revotech-group/pontkit/commit/04c24e0c51befe1094824cbe43f6c90cad7de785))
+
 ## [3.21.3](https://github.com/revotech-group/pontkit/compare/server-v3.21.2...server-v3.21.3) (2026-12-16)
 
 
