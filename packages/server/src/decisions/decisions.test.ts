@@ -113,14 +113,15 @@ describe("requireAndConsume", () => {
     expect(seen).toHaveLength(1);
   });
 
-  it("goes ahead on what fromToken last saw, and reports a consume billing refuses once it answers", async () => {
+  it("goes ahead on what fromToken last saw, and reports a record-only consume billing refuses once it answers", async () => {
     let billingUp = true;
     const { pontive, seen } = client((s) => {
       if (s.path === "/v1/entitlements/check") return json(200, { allowed: true, value: "500", warnings: [], on_unavailable: "allow" });
       if (s.path === "/v1/decisions") return unavailable();
       billingUp = !billingUp;
+      // A record-only consume decides nothing: only validation refuses it.
       return billingUp
-        ? json(200, { ...consumption, allowed: false, reason: "allowance_exhausted", event_id: null })
+        ? json(422, { error: { type: "validation_error", code: "schema_mismatch", message: "the event does not fit its schema" } })
         : json(503, { error: { code: "service_unavailable", message: "down" } });
     });
     // A check through fromToken feeds the memory the decision reads.
@@ -139,9 +140,9 @@ describe("requireAndConsume", () => {
     const consumes = seen.filter((s) => s.path === "/v1/entitlements/consume");
     expect(consumes).toHaveLength(2);
     expect(consumes[1]!.body).toEqual(consumes[0]!.body);
-    expect(consumes[0]!.body).toMatchObject({ subject: { type: "organization", id: "org_acme" }, transaction_id: "tx_1" });
+    expect(consumes[0]!.body).toMatchObject({ subject: { type: "organization", id: "org_acme" }, transaction_id: "tx_1", record_only: true });
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toMatchObject([{ reason: "allowance_exhausted" }, { kind: "consume", transactionId: "tx_1" }]);
+    expect(errors[0]).toMatchObject([{ code: "schema_mismatch", status: 422 }, { kind: "record_only", transactionId: "tx_1" }]);
   });
 });
 

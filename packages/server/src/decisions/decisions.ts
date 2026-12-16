@@ -4,7 +4,6 @@ import { ConsumeBusyError, EntitlementUnavailableError, type ErrorDetail } from 
 import { Decisions as GeneratedDecisions } from "../management/generated/namespaces";
 import type {
   ConsumeEntitlementRequest,
-  ConsumeEntitlementResponse,
   CreateHoldResponse,
   Decision,
   DecisionAuthorization,
@@ -22,7 +21,7 @@ import {
   type UsagePropertyValue,
 } from "../management/usage";
 import { OnUnavailableMemory, payerOf, wirePayer, type Payer } from "./availability";
-import { BackgroundQueue, FinalError, retryable } from "./background";
+import { BackgroundQueue } from "./background";
 import { AuthorizationRefusedError, EntitlementRefusedError, InsufficientScopeError, TransactionIdRequiredError } from "./errors";
 import { HoldSettler, type HoldsApi } from "./holds";
 
@@ -44,9 +43,12 @@ import { HoldSettler, type HoldsApi } from "./holds";
  * - **Billing down** (56 §5.8): when billing does not answer after
  *   authorization allowed, each feature's `on_unavailable`, last seen in a
  *   check, consume or hold answer for the same Customer, decides. `allow` on
- *   every feature lets the call go ahead, and the usage is sent with the same
- *   `transaction_id` once billing answers; anything else, a feature never
- *   seen included, throws `EntitlementUnavailableError`.
+ *   every feature lets the call go ahead, and its usage is recorded once
+ *   billing answers, by billing's record-only consume, which records without
+ *   deciding: in `consume` mode under the call's `transaction_id`, in `hold`
+ *   mode one per settled line under `{transaction_id}:{n}`, the ids a write
+ *   that landed recorded, so the usage is recorded once. Anything else, a
+ *   feature never seen included, throws `EntitlementUnavailableError`.
  * - **Off the response path:** a hold's settle and release, the release of a
  *   refused retry's hold, and usage owed while billing was down are sent in
  *   the background, retried until billing answers. `flush()` waits for them,
@@ -110,7 +112,8 @@ export interface DecisionOptions {
   /**
    * Told when something sent in the background is given up: a settle or
    * release billing refused or never answered in time, or usage owed while
-   * billing was down that it then refused. Default: a warning on the console.
+   * billing was down that it could not record. Default: a warning on the
+   * console.
    */
   onBackgroundError?: (err: unknown, call: BackgroundCall) => void;
 }
@@ -158,7 +161,12 @@ export interface SettleLine {
 
 /** What a background job was, for `onBackgroundError`. */
 export interface BackgroundCall {
-  kind: "settle" | "release" | "release_by_transaction" | "consume" | "hold_and_settle";
+  /**
+   * `record_only` is the late write of a call that went ahead while billing
+   * did not answer; `hold_and_settle` settles a replayed hold whose answer
+   * named no hold.
+   */
+  kind: "settle" | "release" | "release_by_transaction" | "record_only" | "hold_and_settle";
   transactionId: string;
   holdId?: string;
 }
@@ -252,7 +260,9 @@ export class Decisions extends GeneratedDecisions {
   constructor(core: Core, deps: DecisionsDeps) {
     super(core);
     this.deps = deps;
-    this.holds = new HoldSettler(deps.entitlements.holds, deps.queue, deps.memory);
+    this.holds = new HoldSettler(deps.entitlements.holds, deps.queue, deps.memory, (body, opts) =>
+      deps.entitlements.consume(body, opts),
+    );
     this.now = deps.now ?? (() => Date.now());
     this.sleep = deps.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     this.warn = deps.warn ?? ((message) => console.warn(message));
@@ -287,7 +297,7 @@ export class Decisions extends GeneratedDecisions {
     } catch (err) {
       const allowed = this.unavailable(err, payer, [options.feature], options);
       if (!allowed) throw err;
-      // Billing did not answer and the feature allows it: the consume is owed, sent once billing answers.
+      // Billing did not answer and the feature allows it: the usage is owed, recorded once billing answers.
       const owed: ConsumeEntitlementRequest = {
         ...wirePayer(payer!),
         feature: options.feature,
@@ -297,7 +307,8 @@ export class Decisions extends GeneratedDecisions {
         ...(options.properties ? { properties: options.properties } : {}),
         ...wireAttribution(attributionFromToken(principal)),
       };
-      void this.owe(payer!, owed, options);
+      const onError = this.reporter(options, options.transactionId);
+      void this.holds.recordConsume(payer!, owed, { until: this.now() + OWED_RETRY_MS, onError: (e) => onError(e, "record_only") });
       return allowed;
     }
 
@@ -336,7 +347,7 @@ export class Decisions extends GeneratedDecisions {
     } catch (err) {
       const allowed = this.unavailable(err, payer, features, options);
       if (!allowed) throw err;
-      // Billing did not answer and every line allows it: hold and settle once billing answers, or release what may have landed.
+      // Billing did not answer and every line allows it: the settle is recorded once billing answers, or what may have landed released.
       const hold = {
         ...wirePayer(payer!),
         transaction_id: options.transactionId,
@@ -346,9 +357,9 @@ export class Decisions extends GeneratedDecisions {
       };
       return new HeldCall(allowed, null, null, {
         settle: (settled) =>
-          this.holds.holdAndSettle(payer!, hold, settled, {
+          this.holds.recordHeld(payer!, hold, settled, {
             until: this.now() + OWED_RETRY_MS,
-            onError: (e) => onError(e, "hold_and_settle"),
+            onError: (e) => onError(e, "record_only"),
           }),
         release: () =>
           this.holds.releaseByTransaction(payer!, options.transactionId, {
@@ -470,41 +481,6 @@ export class Decisions extends GeneratedDecisions {
       explanation: null,
       entitlement_unavailable: true,
     };
-  }
-
-  /** Sends a consume owed while billing did not answer, once it does. */
-  private owe(payer: Payer, body: ConsumeEntitlementRequest, options: RequireAndConsumeOptions): Promise<void> {
-    const onError = this.reporter(options, options.transactionId);
-    return this.deps.queue.add({
-      key: `consume:${body.transaction_id}`,
-      until: this.now() + OWED_RETRY_MS,
-      onError: (e) => onError(e, "consume"),
-      attempt: async () => {
-        let answer: ConsumeEntitlementResponse;
-        try {
-          answer = await this.deps.entitlements.consume(body, { maxRetries: 0 });
-        } catch (err) {
-          throw retryable(err) ? err : new FinalError(err);
-        }
-        this.deps.memory.rememberAnswer(payer, body.feature, answer);
-        if (!answer.allowed) {
-          throw new FinalError(
-            new EntitlementRefusedError(
-              {
-                object: "decision",
-                allowed: false,
-                refused_by: "entitlement",
-                reason: answer.reason,
-                transaction_id: body.transaction_id,
-                customer_id: options.customerId ?? null,
-                entitlement: answer,
-              },
-              body.feature,
-            ),
-          );
-        }
-      },
-    });
   }
 
   /** The error a refused decision throws, the decision attached. */

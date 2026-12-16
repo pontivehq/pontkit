@@ -1,6 +1,6 @@
 import { wirePayer, type OnUnavailableMemory, type Payer } from "../decisions/availability";
 import type { BackgroundQueue } from "../decisions/background";
-import { HoldSettler, type HoldsApi } from "../decisions/holds";
+import { HoldSettler, type ConsumeApi, type HoldsApi } from "../decisions/holds";
 import { backoff } from "../management/core";
 import { ConsumeBusyError, PontiveAPIError, PontiveConnectionError } from "../management/errors";
 import type { CreateHoldRequest, CreateHoldResponse, HoldLineInput, SettleLineInput } from "../management/generated/types";
@@ -48,6 +48,8 @@ export interface Binding {
 /** @internal */
 export interface AIDeps {
   holds: HoldsApi;
+  /** `pontive.billing.entitlements.consume`: the late write's record-only consume. */
+  consume: ConsumeApi;
   memory: OnUnavailableMemory;
   queue: BackgroundQueue;
   now?: () => number;
@@ -99,7 +101,7 @@ export class Engine {
   private readonly reading = new Set<Promise<void>>();
 
   constructor(readonly deps: AIDeps) {
-    this.settler = new HoldSettler(deps.holds, deps.queue, deps.memory);
+    this.settler = new HoldSettler(deps.holds, deps.queue, deps.memory, deps.consume);
     this.now = deps.now ?? (() => Date.now());
     this.sleep = deps.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
     this.warn = deps.warn ?? ((message) => console.warn(message));
@@ -583,20 +585,19 @@ class MeteredCalls {
 
   /**
    * Writes the usage of a call that went ahead while billing did not answer,
-   * once billing answers again.
-   *
-   * >>> The switch to billing's record-only consume (build plan WP19; pontive-spec 56 §5.8). <<<
-   * When billing-svc and management-api ship it, this becomes one record-only
-   * consume per line, under `{transaction_id}:{n}` with n the line's place in
-   * the hold, as a settle names its events; it records without deciding and
-   * is idempotent on that id. Until then it is WP13's interim write: the hold,
-   * made now, then its settle, which billing may still refuse. Nothing else in
-   * the metered client changes with it.
+   * once billing answers again (pontive-spec 56 §5.8; 57 §7.3): one
+   * record-only consume per settle line, under `{transaction_id}:{n}`, n the
+   * place in the hold of the line billing's settle would record it over,
+   * with that held line's event type and properties, the call marker
+   * included, and the settle line's over them. Billing records it without
+   * deciding, so a call that already ran is never refused now, and a hold
+   * whose answer was lost, settled or expired later, answers these events
+   * and records each line once.
    */
   private writeLate(payer: Payer, hold: CreateHoldRequest, lines: SettleLineInput[], report: Reporter): Promise<void> {
-    return this.engine.settler.holdAndSettle(payer, hold, lines, {
+    return this.engine.settler.recordHeld(payer, hold, lines, {
       until: this.engine.now() + OWED_RETRY_MS,
-      onError: (e) => report(e, "hold_and_settle"),
+      onError: (e) => report(e, "record_only"),
     });
   }
 

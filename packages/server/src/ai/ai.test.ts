@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { OnUnavailableMemory } from "../decisions/availability";
 import { BackgroundQueue } from "../decisions/background";
 import { ConsumeBusyError, CustomerUnresolvedError, Pontive, PontiveAPIError, PontiveConnectionError } from "../management";
-import type { CreateHoldRequest, CreateHoldResponse, HoldLineInput, SettleLineInput } from "../management/generated/types";
+import type {
+  ConsumeEntitlementRequest,
+  ConsumeEntitlementResponse,
+  CreateHoldRequest,
+  CreateHoldResponse,
+  HoldLineInput,
+  SettleLineInput,
+} from "../management/generated/types";
 import { AI } from "./client";
 import { MeteredCallRefusedError, UnmeteredCallError } from "./errors";
 import type { MeteredFetchOptions } from "./options";
@@ -17,7 +24,8 @@ type BillingCall =
   | { op: "create"; body: CreateHoldRequest }
   | { op: "settle"; holdId: string; lines: SettleLineInput[] }
   | { op: "release"; holdId: string }
-  | { op: "release_by_transaction"; transactionId: string };
+  | { op: "release_by_transaction"; transactionId: string }
+  | { op: "consume"; body: ConsumeEntitlementRequest };
 
 function held(overrides: Partial<CreateHoldResponse> = {}, holdId = "hold_1"): CreateHoldResponse {
   return {
@@ -50,6 +58,24 @@ interface BillingOptions {
   answer?: (body: CreateHoldRequest, n: number) => CreateHoldResponse | Error;
   /** Holds the release open until the promise resolves. */
   releaseGate?: Promise<void>;
+  /** A record-only consume's answer; default: recorded. */
+  consume?: (body: ConsumeEntitlementRequest, n: number) => ConsumeEntitlementResponse | Error;
+}
+
+function recorded(body: ConsumeEntitlementRequest): ConsumeEntitlementResponse {
+  return {
+    object: "entitlement_consumption",
+    allowed: true,
+    reason: null,
+    value: null,
+    limit: null,
+    event_id: `usage_${body.transaction_id}`,
+    replayed: false,
+    warnings: [],
+    explanation: null,
+    on_unavailable: "allow",
+    customer_id: "cus_acme",
+  };
 }
 
 function setup(options: BillingOptions = {}) {
@@ -77,10 +103,17 @@ function setup(options: BillingOptions = {}) {
       return {} as never;
     },
   };
+  let consumes = 0;
+  const consume = async (body: ConsumeEntitlementRequest) => {
+    calls.push({ op: "consume", body: structuredClone(body) });
+    const a = (options.consume ?? recorded)(body, ++consumes);
+    if (a instanceof Error) throw a;
+    return a;
+  };
   const memory = new OnUnavailableMemory();
   const queue = new BackgroundQueue({ sleep: async () => {} });
   const warnings: string[] = [];
-  const ai = new AI({ holds, memory, queue, warn: (m) => warnings.push(m), sleep: async () => {}, newId: () => `llm_${++ids}` });
+  const ai = new AI({ holds, consume, memory, queue, warn: (m) => warnings.push(m), sleep: async () => {}, newId: () => `llm_${++ids}` });
   const of = <K extends BillingCall["op"]>(op: K) => calls.filter((c): c is Extract<BillingCall, { op: K }> => c.op === op);
   return { ai, calls, memory, warnings, of };
 }
@@ -779,36 +812,95 @@ describe("failures and retries", () => {
 });
 
 describe("billing not answering", () => {
-  it("goes ahead when every feature was last seen allow, and writes the usage once billing answers", async () => {
-    const { ai, of, memory } = setup({ answer: (_, n) => (n === 1 ? new PontiveConnectionError("billing down") : held({}, "hold_late")) });
+  it("goes ahead when every feature was last seen allow, and records the usage by record-only consumes once billing answers", async () => {
+    const { ai, of, memory, calls } = setup({ answer: () => new PontiveConnectionError("billing down") });
     const payer = { organizationId: "org_acme" };
     for (const f of ["llm_input_tokens", "llm_cached_input_tokens", "llm_cache_write_tokens", "llm_output_tokens"])
       memory.remember(payer, f, "allow");
-    const p = provider(() => json(200, anthropicMessage));
+    const p = provider(() => json(200, anthropicMessage, { "request-id": "req_011" }));
 
     const res = await ai.fromToken(principal).fetch({ ...PRESET, fetch: p.fetch })(ANTHROPIC, post(anthropicBody));
     expect(res.status).toBe(200);
     await ai.flush();
 
-    // The interim late write: the same hold, then its settle.
-    const creates = of("create");
-    expect(creates).toHaveLength(2);
-    expect(creates[1].body).toEqual(creates[0].body);
-    expect(of("settle")[0]).toMatchObject({ holdId: "hold_late" });
-    expect(of("settle")[0].lines.map((l) => l.quantity)).toEqual(["120", "300", "40", "42"]);
-    // The call marker, as a settle after the hold carries it: on hold line 1 and the first line recorded.
-    expect(creates[1].body.lines!.map((l) => (l.properties as Record<string, unknown>).call)).toEqual([
-      true,
-      undefined,
-      undefined,
-      undefined,
+    // No hold made again and no settle: one record-only consume per line, under the settle's own ids.
+    expect(of("create")).toHaveLength(1);
+    expect(of("settle")).toEqual([]);
+    const held = { provider: "anthropic", model: "claude-opus-5-5" };
+    const settled = { model: "claude-opus-5-5-20261101", request_id: "req_011" };
+    const record = (n: number, feature: string, quantity: string, properties: Record<string, unknown>) => ({
+      op: "consume",
+      body: {
+        subject: { type: "organization", id: "org_acme" },
+        feature,
+        quantity,
+        transaction_id: `llm_1:${n}`,
+        event_type: "llm_call",
+        properties,
+        actor: { type: "user", id: "user_alice" },
+        record_only: true,
+      },
+    });
+    expect(calls.filter((c) => c.op === "consume")).toEqual([
+      // Held line 1's properties under the settle's, its call marker included.
+      record(1, "llm_input_tokens", "120", { ...held, ...settled, call: true }),
+      record(2, "llm_cached_input_tokens", "300", { ...held, ...settled }),
+      record(3, "llm_cache_write_tokens", "40", { ...held, ...settled }),
+      record(4, "llm_output_tokens", "42", { ...held, ...settled }),
     ]);
-    expect(of("settle")[0].lines.map((l) => (l.properties as Record<string, unknown>).call)).toEqual([
-      true,
-      undefined,
-      undefined,
-      undefined,
+    expect(of("release_by_transaction")).toEqual([]);
+  });
+
+  it("numbers each late line by the held line a settle would record it over", async () => {
+    const { ai, calls, memory } = setup({ answer: () => new PontiveConnectionError("billing down") });
+    for (const f of ["in", "out"]) memory.remember({ customerId: "cus_1" }, f, "allow");
+    // No input reported: held line 1 records nothing, and the output line, held line 2, carries the marker.
+    const p = provider(() => json(200, { ...anthropicMessage, usage: { input_tokens: 0, output_tokens: 42 } }));
+
+    await ai.forCustomer("cus_1").fetch({ feature: { input: "in", output: "out" }, fetch: p.fetch })(ANTHROPIC, post(anthropicBody));
+    await ai.flush();
+
+    const bodies = calls.filter((c) => c.op === "consume").map((c) => (c as unknown as { body: Record<string, unknown> }).body);
+    expect(bodies).toEqual([
+      {
+        customer_id: "cus_1",
+        feature: "out",
+        quantity: "42",
+        transaction_id: "llm_1:2",
+        event_type: "llm_call",
+        properties: { provider: "anthropic", model: "claude-opus-5-5-20261101", request_id: "msg_01", call: true },
+        record_only: true,
+      },
     ]);
+  });
+
+  it("records the other lines when billing refuses one, retries what it did not answer, and reports the refusal", async () => {
+    const reported: unknown[] = [];
+    const { ai, calls, memory } = setup({
+      answer: () => new PontiveConnectionError("billing down"),
+      consume: (body, n) => {
+        if (n === 1) return new PontiveAPIError(503, new Headers(), { error: { code: "service_unavailable" } });
+        if (body.transaction_id === "llm_1:2")
+          return new PontiveAPIError(422, new Headers(), { error: { code: "schema_mismatch", message: "no" } });
+        return recorded(body);
+      },
+    });
+    for (const f of ["in", "out"]) memory.remember({ customerId: "cus_1" }, f, "allow");
+    const p = provider(() => json(200, { ...anthropicMessage, usage: { input_tokens: 10, output_tokens: 42 } }));
+
+    await ai
+      .forCustomer("cus_1")
+      .fetch({ feature: { input: "in", output: "out" }, onSettleError: (err, call) => reported.push([err, call]), fetch: p.fetch })(
+        ANTHROPIC,
+        post(anthropicBody),
+      );
+    await ai.flush();
+
+    const ids = calls.filter((c) => c.op === "consume").map((c) => (c as { body: { transaction_id: string } }).body.transaction_id);
+    // Line 1 asked again after the 503, line 2 refused and not asked again.
+    expect(ids).toEqual(["llm_1:1", "llm_1:1", "llm_1:2"]);
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toMatchObject([{ code: "schema_mismatch" }, { kind: "record_only", transactionId: "llm_1" }]);
   });
 
   it("refuses when a feature's on_unavailable does not allow it, and releases what may have landed", async () => {

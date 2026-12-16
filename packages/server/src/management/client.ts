@@ -212,6 +212,6 @@ export class Pontive extends PontiveNamespaces {
     // One queue for every settle and release, so a shutdown that closes either client sends them all.
     const queue = new BackgroundQueue();
     this.decisions = new Decisions(this.core, { entitlements: { ...entitlements, holds: holdsApi }, memory, queue });
-    this.ai = new AI({ holds: holdsApi, memory, queue });
+    this.ai = new AI({ holds: holdsApi, consume: entitlements.consume, memory, queue });
   }
 }

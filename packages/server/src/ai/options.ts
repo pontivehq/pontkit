@@ -70,7 +70,8 @@ export interface MeteredRequest {
 
 /** What a failed background settle or release is about, for `onSettleError`. */
 export interface AIBackgroundCall {
-  kind: "settle" | "release" | "release_by_transaction" | "hold_and_settle";
+  /** `record_only`: the late write of a call that went ahead while billing did not answer. */
+  kind: "settle" | "release" | "release_by_transaction" | "record_only";
   transactionId: string;
   holdId?: string;
 }
