@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.19.0](https://github.com/revotech-group/pontkit/compare/server-v3.18.1...server-v3.19.0) (2026-12-16)
+
+
+### Features
+
+* **server:** an API's backend service account, and an app update merges each config section, regenerated from pontive-sdk-gen 140c438 ([ab0f1fc](https://github.com/revotech-group/pontkit/commit/ab0f1fc059e33fc05a8c9d0fd93f93cafa686413))
+
 ## [3.18.1](https://github.com/revotech-group/pontkit/compare/server-v3.18.0...server-v3.18.1) (2026-12-15)
 
 
