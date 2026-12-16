@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.21.0](https://github.com/revotech-group/pontkit/compare/server-v3.20.0...server-v3.21.0) (2026-12-16)
+
+
+### Features
+
+* **server:** pontive.ai, the metered LLM client, and @pontive/server/ai ([cee75a9](https://github.com/revotech-group/pontkit/commit/cee75a947d312c4c644e781164b0feb5f3355aaa))
+* **server:** read the OpenAI and Anthropic wire formats for metering ([59290f1](https://github.com/revotech-group/pontkit/commit/59290f17a9c09492639727edf8fa0630535ef71b))
+
 ## [3.20.0](https://github.com/revotech-group/pontkit/compare/server-v3.19.0...server-v3.20.0) (2026-12-16)
 
 
