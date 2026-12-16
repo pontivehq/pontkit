@@ -290,7 +290,7 @@ agent and per third-party client with no extra code.
 ```ts
 import { Pontive, CustomerUnresolvedError } from "@pontive/server";
 
-const pontive = new Pontive(); // a secret key with the usage_consume role
+const pontive = new Pontive(); // a secret key with the decision role
 
 const usage = pontive.usage.fromToken(principal);
 await usage.track({ transactionId: req.id, eventType: "llm_completion", properties: { model, input_tokens } });
@@ -310,11 +310,14 @@ pontive.usage.fromToken(principal, { customerId: "cus_…" }); // pays whatever 
   on behalf of the user; a call a service account relayed is the user, via the
   service account. `usage.attribution` shows it.
 - **Who pays:** the `customerId` you pass, whatever the token carries; else
-  the token's organization's Customer, looked up
-  (`GET /v1/entitlements/customer`) and cached. With neither, `track`, `check`
-  and `consume` reject with `CustomerUnresolvedError` (`customer_unresolved`)
-  and send nothing. The SDK never creates a Customer.
-- **The key.** `fromToken` needs the `usage_consume` role. A key with
+  the token's organization's Customer. `check` and `consume` name the
+  organization as `subject`, which billing resolves in the same call; `track`
+  looks its Customer up (`GET /v1/entitlements/customer`) and caches it, since
+  ingest takes `customer_id` only. With neither, `track`, `check` and
+  `consume` reject with `CustomerUnresolvedError` (`customer_unresolved`); an
+  organization with no Customer is the same refusal. The SDK never creates a
+  Customer.
+- **The key.** `fromToken` needs the `decision` role. A key with
   `usage_ingest` can only track for a Customer it names:
   `pontive.usage.track({ transactionId, customerId, eventType, properties })`.
 - **Batched.** `track` queues the event; a batch goes at 500 events, at
@@ -340,6 +343,115 @@ pontive.usage.fromToken(principal, { customerId: "cus_…" }); // pays whatever 
   The vendor's limits are `pontive.billing.actorLimits`; an end customer's,
   with their `me` token, `pontive.me.billing.listActorLimits`,
   `setActorLimit` and `deleteActorLimit`.
+
+## Paid calls: one decision
+
+A paid call needs two answers: may this caller do it, and is it paid for.
+`pontive.decisions` asks both in one request (`POST /v1/decisions`), with the
+same `decision` key: authorization by the verified token, then the consume,
+or for a call priced after it runs, a hold.
+
+```ts
+import { AuthorizationRefusedError, EntitlementRefusedError, Pontive } from "@pontive/server";
+
+const pontive = new Pontive(); // a secret key with the decision role
+
+const d = await pontive.decisions.requireAndConsume(principal, {
+  permission: "invoice_pay",
+  resource: { type: "invoice", id: invoiceId },
+  feature: "ai_credits", quantity: 12,
+  transactionId: req.get("Idempotency-Key")!, // one per call, stable across its retries
+  approval: { summary: `Pay invoice ${invoiceId}`, details: req.body }, // details are digested here, never sent
+});
+// d.allowed is true here; a refusal throws
+
+// A call priced after it runs: hold the worst case, then settle what it used.
+const call = await pontive.decisions.requireAndHold(principal, {
+  permission: "document_summarize",
+  resource: { type: "document", id: docId },
+  transactionId: req.get("Idempotency-Key")!,
+  lines: [{ feature: "llm_output_tokens", quantity: 4096 }],
+});
+try {
+  const out = await summarize(docId);
+  call.settle([{ feature: "llm_output_tokens", quantity: out.outputTokens }]); // off the response path
+} catch (err) {
+  call.release(); // records nothing
+  throw err;
+}
+```
+
+- **A refusal throws,** with the decision attached: `AuthorizationRefusedError`
+  (`reason` `not_permitted`, with `refusedSide`, `delegation_inactive` or
+  `outside_organization`), the approval errors (`ApprovalRequiredError` with
+  its `approvalUrl`, `ApprovalDeniedError`, `ApprovalError`), and
+  `EntitlementRefusedError` (`reason` and `limit`: the actor limit on
+  `actor_limit_reached`, else the feature's). `consume_busy` is retried after
+  its `Retry-After` until `deadline` (10 s), then thrown as `ConsumeBusyError`.
+  `AuthorizationUnavailableError` and `EntitlementUnavailableError` are `503`s.
+- **Scopes first.** `scopes` are tested against the token before anything is
+  asked: one missing throws `InsufficientScopeError` and nothing is consumed
+  or spent. **Always asked:** a permission in the token's claims is no local
+  pass, so a revocation stops a paid call at once.
+- **`transactionId` is required** and never generated (`TransactionIdRequiredError`):
+  a retry repeats it, so a call never pays twice.
+- **The hold's handle.** `settle(lines)` records the actual usage, which may
+  exceed what was held; `release()` records nothing; only the first counts,
+  and an unsettled hold expires at its held amounts. Both are sent in the
+  background and retried until billing answers. When authorization refuses
+  a hold, any hold a lost first attempt left for the same `transactionId` is
+  released too. `await pontive.decisions.flush()` before a serverless handler
+  returns, `close()` on `SIGTERM`; `onBackgroundError` hears what was given up.
+- **When billing does not answer** after authorization allowed, each
+  feature's `on_unavailable`, the last one a check, consume or hold answered
+  for the same Customer, decides: `allow` on every feature lets the call go
+  ahead (`entitlement_unavailable: true`, `entitlement: null`) and its consume,
+  or its hold and settle, is sent with the same `transactionId` once billing
+  answers; a feature never seen, or `deny`, throws `EntitlementUnavailableError`.
+  The values are kept in memory, per process.
+
+Express, from `@pontive/server/resource-server/express`, holds a route to one
+decision, as `requirePermission` holds it to a permission:
+
+```ts
+app.post("/invoices/:id/pay", express.json(), requireAndConsume(rs, {
+  decisions: pontive.decisions,
+  permission: "invoice_pay",
+  resource: (req) => ({ type: "invoice", id: req.params.id }),
+  feature: "ai_credits", quantity: 12,
+  transactionId: (req) => req.get("Idempotency-Key"),
+  summary: (req) => `Pay invoice ${req.params.id}`, details: (req) => req.body,
+}), handler); // res.locals.decision
+```
+
+It answers a refusal itself: `403 insufficient_permission`, the `403`
+approval answer, `402 { "error": { "code": <reason>, "limit" } }`, `429
+consume_busy`, `503`, `400 transaction_id_required`. `requireAndHold` takes
+`lines` and settles what the handler puts in `res.locals.usage`, settles the
+held lines when it succeeds without, and releases the hold when it fails.
+`decisionErrorResponse(err)` is the same answer for a Web-standard handler.
+
+An MCP server maps each paid tool beside its scopes (`@pontive/server/resource-server/mcp`):
+
+```ts
+const server = withToolScopes(new McpServer({ name: "acme", version: "1.0.0" }), rs, {
+  decisions: pontive.decisions,
+  tools: {
+    pay_invoice: { permission: "invoice_pay", resource: (args) => ({ type: "invoice", id: String(args.id) }), feature: "ai_credits", quantity: 12 },
+    summarize: {
+      permission: "document_summarize", resource: (args) => ({ type: "document", id: String(args.id) }),
+      lines: [{ feature: "llm_output_tokens", quantity: 4096 }],
+      usage: (result) => [{ feature: "llm_output_tokens", quantity: (result as Summary).structuredContent.outputTokens }],
+    },
+  },
+});
+```
+
+A `tools/call` is decided before the tool runs, with the MCP session id and
+the JSON-RPC id as its `transactionId`. A refusal is a tool error naming the
+reason ("limit reached for this agent (496 of 500 ai_credits)"), never the
+explanation; an approval is asked by URL-mode elicitation. A held tool is
+settled from `usage`, or at its held lines, and released on a tool error.
 
 ## Using Pontive with a coding agent
 

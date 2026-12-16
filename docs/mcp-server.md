@@ -304,6 +304,64 @@ while a person decides. The resource defaults to the token's organization,
 else the root (`{ type: "root", id }`, the token's `instance` claim); a token
 with neither is refused as `approval_unavailable`.
 
+## Paid tools
+
+A tool that costs money, or spends the customer's allowance, is decided
+before it runs: may this caller do it, and is it paid for, in one request to
+Pontive (pontive-spec 56). Map each paid tool beside its scopes, with
+`pontive.decisions` from a `Pontive` client holding a `decision` key:
+
+```ts
+import { Pontive } from "@pontive/server";
+
+const pontive = new Pontive(); // PONTIVE_SECRET_KEY: a key with the decision role
+const server = withToolScopes(new McpServer({ name: "acme-pay", version: "1.0.0" }), rs, {
+  decisions: pontive.decisions,
+  tools: {
+    // Priced before it runs: consumed when allowed.
+    pay_invoice: {
+      permission: "invoice_pay",
+      resource: (args) => ({ type: "invoice", id: String(args.invoice_id) }),
+      feature: "ai_credits",
+      quantity: 12,
+      summary: (args) => `Pay invoice ${String(args.invoice_id)}`, // what an approver reads
+    },
+    // Priced after it runs: the worst case is held, then settled.
+    summarize: {
+      permission: "document_summarize",
+      resource: (args) => ({ type: "document", id: String(args.id) }),
+      lines: [{ feature: "llm_output_tokens", quantity: 4096 }],
+      usage: (result) => [{ feature: "llm_output_tokens", quantity: (result as Summary).structuredContent.outputTokens }],
+    },
+  },
+});
+```
+
+- **Order.** The tool's scope and approval gates run first; then the
+  decision, with the token as it was sent; then the tool. A tool outside the
+  map makes no decision.
+- **The transaction id** is the MCP session id and the JSON-RPC id,
+  `{sessionId}:{requestId}`, stable across the transport's retries of one
+  call, so a retry never pays twice. A server without sessions gives its own:
+  `transactionId: (args, extra) => …`.
+- **Every call asks.** A permission in the token's claims is no local pass,
+  so a revoked delegation stops paid calls at once.
+- **A held tool** is settled from what `usage` reads off its result, or at
+  its held lines when it reads nothing, and released when the tool throws or
+  answers `isError`. Both go in the background.
+
+| Answer | What the client sees |
+| --- | --- |
+| Allowed | The tool runs |
+| Refused by authorization | A tool error: "The tool "pay_invoice" was not run: the agent does not hold the permission." |
+| Approval required | URL-mode elicitation, or a tool error naming the URL, as for an approval gate |
+| Refused by entitlement | A tool error naming the reason and the limit: "…was not run: limit reached for this agent (496 of 500 ai_credits)." Never the explanation |
+| `consume_busy`, or Pontive unavailable | A tool error saying to try again |
+
+An HTTP API holds a route to the same decision with `requireAndConsume` and
+`requireAndHold` from `@pontive/server/resource-server/express`; see the
+server README's *Paid calls*.
+
 ## The principal
 
 ```ts

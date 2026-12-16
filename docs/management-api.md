@@ -176,7 +176,7 @@ who pays from the principal a resource server verified, and
 // A secret key with the usage_ingest role: you name the Customer
 pontive.usage.track({ transactionId: req.id, customerId: "cus_…", eventType: "llm_completion", properties: { model } });
 
-// A secret key with the usage_consume role: the Customer and who used come from the token
+// A secret key with the decision role: the Customer and who used come from the token
 await pontive.usage.fromToken(principal).track({ transactionId: req.id, eventType: "llm_completion", properties: { model } });
 const r = await pontive.entitlements.fromToken(principal).consume({ feature: "ai_credits", quantity: 12, transactionId: req.id });
 if (r.reason === "actor_limit_reached") return agentOverLimit(r.limit); // the actor limit that refused
@@ -195,9 +195,11 @@ await pontive.usage.close(); // on SIGTERM: sends what is queued
 
 A subject or actor outside the table is sent unattributed. The Customer is
 the `customerId` you pass (`fromToken(principal, { customerId })`), whatever
-the token carries; else the token's organization's, looked up with
-`GET /v1/entitlements/customer` and cached; else the call rejects with
-`CustomerUnresolvedError` and sends nothing.
+the token carries; else the token's organization's: `check` and `consume`
+name it as `subject`, which billing resolves in the same call, and `track`
+looks it up with `GET /v1/entitlements/customer` and caches it; else the call
+rejects with `CustomerUnresolvedError`, as it does for an organization with no
+Customer.
 
 A batch goes at 500 events, at 1 MiB or a second after its first event; a
 `429` or `5xx` is retried with the same `transaction_id`s. `track` resolves
@@ -217,6 +219,50 @@ before the request; otherwise the metered feature's limit, or null.
 `actorLimitReached(decision)` and `meteredLimit(decision)` read the same off
 any decision, `pontive.billing.entitlements`' and the end user's
 `pontive.me.billing.checkEntitlement` included.
+
+## Decisions
+
+`pontive.decisions` decides a paid call in one request (`POST /v1/decisions`,
+pontive-spec 56): authorization by the verified token, then the consume, or a
+hold for a call priced after it runs. `decide` is the route as it is;
+`requireAndConsume` and `requireAndHold` throw on a refusal and do the rest.
+
+```ts
+const d = await pontive.decisions.requireAndConsume(principal, {
+  permission: "invoice_pay",
+  resource: { type: "invoice", id: invoiceId },
+  feature: "ai_credits", quantity: 12,
+  transactionId: req.get("Idempotency-Key")!,
+});
+
+const call = await pontive.decisions.requireAndHold(principal, {
+  permission: "document_summarize",
+  resource: { type: "document", id: docId },
+  transactionId: req.get("Idempotency-Key")!,
+  lines: [{ feature: "llm_output_tokens", quantity: 4096, estimated: true }],
+  holdTtl: 120,
+});
+call.settle([{ feature: "llm_output_tokens", quantity: 812 }]); // or call.release()
+
+await pontive.decisions.close(); // on SIGTERM: sends the settles and releases queued
+```
+
+| Thrown | When |
+| --- | --- |
+| `InsufficientScopeError` | a scope in `scopes` the token lacks; tested first, nothing is asked |
+| `TransactionIdRequiredError` | no `transactionId`; nothing is asked |
+| `AuthorizationRefusedError` | `refused_by: authorization`: `reason` and `refusedSide` |
+| `ApprovalRequiredError`, `ApprovalDeniedError`, `ApprovalError` | `refused_by: approval` |
+| `EntitlementRefusedError` | `refused_by: entitlement`: `reason` and `limit` |
+| `ConsumeBusyError` | `consume_busy` left after retrying to `deadline`, 10 s by default |
+| `AuthorizationUnavailableError` | identity did not answer: authorization fails closed |
+| `EntitlementUnavailableError` | billing did not answer, and a feature's last `on_unavailable` for the Customer was not `allow` |
+
+Each refusal carries its `decision`. The settle, the release, the release
+by `transaction_id` after a refusal by authorization, and usage owed while
+billing was down are sent in the background and retried until billing
+answers; `flush()` waits for them, and `onBackgroundError` hears what was
+given up. The key needs the `decision` role.
 
 ## Response headers
 
