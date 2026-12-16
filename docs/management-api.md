@@ -264,6 +264,35 @@ billing was down are sent in the background and retried until billing
 answers; `flush()` waits for them, and `onBackgroundError` hears what was
 given up. The key needs the `decision` role.
 
+## Metered LLM calls
+
+`pontive.ai` is a `fetch` for the OpenAI and Anthropic SDKs, and the Vercel
+AI SDK, that holds each call on `billing.entitlements.holds` before the
+provider is called and settles the usage it reports after (pontive-spec 57
+§7.3). Bind it per request, from the verified token or a Customer you name:
+
+```ts
+import { MeteredCallRefusedError } from "@pontive/server/ai";
+
+const fetch = pontive.ai.fromToken(principal).fetch({ preset: "ai_credits_starter" });
+const anthropic = new Anthropic({ fetch });
+// or: pontive.ai.forCustomer("cus_…", { actor: { type: "agent", id: "agt_…" } }).fetch({ feature: "ai_tokens" })
+
+await pontive.ai.close(); // on SIGTERM: sends the settles and releases queued
+```
+
+| Thrown from the `fetch` | When |
+| --- | --- |
+| `MeteredCallRefusedError` | the hold was refused: `reason`, `limit`, `feature`, `warnings` and the hold's `decision`. A provider SDK wraps it in its `APIConnectionError`: `MeteredCallRefusedError.from(err)` finds it |
+| `UnmeteredCallError` | `strict: true`, and a request on a metered path the client cannot read |
+| `CustomerUnresolvedError` | no Customer pays: the token has no organization and no `customerId` was given |
+| `PontiveAPIError`, `PontiveConnectionError` | billing did not answer, and a feature's last `on_unavailable` for the Customer was not `allow` |
+
+The hold is the only call made before the provider's; the provider's count
+endpoint is added only near a limit or after a refusal for an amount. The
+settle and the release share the decisions' background queue. The key needs
+the `decision` role, as decisions do.
+
 ## Response headers
 
 `withResponse()` gives the body and the `Response`, for a header such as the

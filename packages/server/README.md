@@ -16,6 +16,7 @@ npm install @pontive/server
 | `@pontive/server/management` | The management API client, `new Pontive({ secretKey })` (also exported from `@pontive/server`). |
 | `@pontive/server/resource-server/express` | Its Express (and Node `http`) adapter. |
 | `@pontive/server/resource-server/mcp` | Its MCP TypeScript SDK adapter. Needs `@modelcontextprotocol/sdk`. |
+| `@pontive/server/ai` | The metered LLM client's errors, presets and types; the client is `pontive.ai`. Needs no provider SDK. |
 
 ## Resource server
 
@@ -452,6 +453,73 @@ the JSON-RPC id as its `transactionId`. A refusal is a tool error naming the
 reason ("limit reached for this agent (496 of 500 ai_credits)"), never the
 explanation; an approval is asked by URL-mode elicitation. A held tool is
 settled from `usage`, or at its held lines, and released on a tool error.
+
+## Metered LLM calls
+
+`pontive.ai` meters the OpenAI and Anthropic APIs at the HTTP transport: a
+`fetch` that the OpenAI and Anthropic SDKs, and the Vercel AI SDK, each take.
+Before each call it holds the call's worst case on the paying Customer, the
+token's actor limits included, and refuses what cannot be paid before the
+provider is called. After it, the usage the provider reports, streamed or
+not, settles the hold off the response path.
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
+import { MeteredCallRefusedError } from "@pontive/server/ai";
+
+const ai = pontive.ai.fromToken(principal); // per request; or pontive.ai.forCustomer("cus_…", { actor })
+const anthropic = new Anthropic({ fetch: ai.fetch({ preset: "ai_credits_starter" }) });
+const openai = new OpenAI({ fetch: ai.fetch({ feature: { input: "llm_input_tokens", output: "llm_output_tokens" } }) });
+
+try {
+  const message = await anthropic.messages.create({ model, max_tokens: 1024, messages });
+} catch (err) {
+  const refused = MeteredCallRefusedError.from(err); // the SDK wraps it in its APIConnectionError
+  if (refused) return outOfCredits(refused.reason, refused.limit); // the provider was never called
+  throw err;
+}
+
+// Vercel AI SDK: the same fetch
+const gpt = createOpenAI({ fetch: ai.fetch({ preset: "ai_credits_starter" }) })(modelId);
+```
+
+- **What is metered.** `POST` to `/chat/completions`, `/responses`,
+  `/embeddings` and `/messages` under any base URL, so gateways and Azure
+  OpenAI too. Anything else passes through. A request on those paths it
+  cannot read is sent unmetered with a warning, or refused with
+  `UnmeteredCallError` under `strict: true`.
+- **Features.** `preset: "ai_credits_starter"` is the starter template's
+  `llm_input_tokens`, `llm_cached_input_tokens`, `llm_cache_write_tokens` and
+  `llm_output_tokens`. `feature` is one key for every token type, or a key per
+  type: `input`, `output`, `cachedInput`, `cacheWrite`, and `requests` for a
+  per-call count such as `ai_requests`. A cached or cache-write type with no
+  key is billed as input.
+- **The hold.** Input at an estimate, UTF-8 bytes ÷ 3 plus 1,600 tokens per
+  image or file, and output at the request's maximum, or
+  `defaultMaxOutputTokens` (4,096) when an OpenAI request sets none. Near a
+  limit, or refused for an amount, the input is counted by the provider's free
+  count endpoint (Anthropic's `count_tokens`, OpenAI's `input_tokens`) and held
+  again exactly. `countTokens: "always"` counts first; `"never"` never does.
+  The hold is the only call made before the provider's.
+- **After the call.** The settle and, on a non-2xx answer or a network
+  failure, the release are sent in the background, and never delay the answer
+  or its first byte. A stream is handed back untouched, apart from
+  `stream_options.include_usage` set on an OpenAI Chat Completions stream that
+  did not set it. A stream that stops early settles the usage reported so far,
+  or the estimate and the deltas received, marked `estimated`. A provider SDK's
+  retry is a new hold under the call's `transactionId`; a refused call's
+  retries get the same error without asking billing again.
+- **`transactionId`** is generated per call unless given; a string names the
+  first call, then `{id}.2`, `{id}.3`. `holdTtl`, `properties`, `countMargin`
+  (0.5), `estimateDivisor` and `estimatePartTokens` are options too.
+- **When billing does not answer,** each feature's last `on_unavailable`
+  decides, as for decisions: `allow` on every line sends the call and writes
+  its usage once billing answers; otherwise the billing error is thrown.
+- **Shutdown.** `await pontive.ai.flush()` before a serverless handler
+  returns, `close()` on `SIGTERM`; it shares `pontive.decisions`' queue.
+  `onSettleError` hears what was given up: an unsettled hold expires at its
+  held amounts.
 
 ## Using Pontive with a coding agent
 
