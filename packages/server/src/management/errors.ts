@@ -1,3 +1,5 @@
+import type { OrganizationAgentFilter } from "./generated/types";
+
 /** One per-field finding of a refusal. */
 export interface ErrorDetail {
   field?: string;
@@ -175,6 +177,49 @@ export class ActorLimitMeasureUnsupportedError extends UnprocessableEntityError 
  */
 export class ConsumeBusyError extends RateLimitError {}
 
+// --- installed agents (pontive-spec 57 §6.5, §8) -------------------------------------------------
+
+/**
+ * 409 `installed_agent_limit_reached`: an install, an organization agent's
+ * creation or a resume would take the organization past one of its
+ * installed-agent limits. `agents` is the limit's filter and `limit` its
+ * cap, read from the error's details; an installation already counted is
+ * never refused, and lowering a limit removes none.
+ *
+ * ```ts
+ * try {
+ *   await pontive.organizations.createAgentInstallation(org, { agent_id });
+ * } catch (err) {
+ *   if (err instanceof InstalledAgentLimitReachedError) return `Your plan allows ${err.limit} ${err.agents?.definer} agents`;
+ *   throw err;
+ * }
+ * ```
+ */
+export class InstalledAgentLimitReachedError extends ConflictError {
+  /** The limit's agents filter: its definer, and its keys or except_keys. */
+  readonly agents?: OrganizationAgentFilter;
+  /** The most distinct agents the filter lets the organization install. */
+  readonly limit?: number;
+
+  constructor(status: number, headers: Headers, body: unknown) {
+    super(status, headers, body);
+    const detail = (field: string) => this.details.find((d) => d.field === field)?.message;
+    const agents = detail("agents");
+    if (agents) {
+      try {
+        const parsed = JSON.parse(agents) as unknown;
+        if (parsed && typeof parsed === "object" && typeof (parsed as { definer?: unknown }).definer === "string") {
+          this.agents = parsed as OrganizationAgentFilter;
+        }
+      } catch {
+        // A filter that is not JSON is left unset; the details keep it.
+      }
+    }
+    const limit = Number(detail("limit"));
+    if (detail("limit") !== undefined && Number.isInteger(limit) && limit >= 0) this.limit = limit;
+  }
+}
+
 // --- decisions (pontive-spec 56 §5.8, §8) ---------------------------------------------------------
 
 /**
@@ -219,6 +264,8 @@ const CODE = new Map<string, { status: number; kind: ErrorClass }>([
   ["actor_limit_target_invalid", { status: 422, kind: ActorLimitTargetInvalidError }],
   ["actor_limit_measure_unsupported", { status: 422, kind: ActorLimitMeasureUnsupportedError }],
   ["consume_busy", { status: 429, kind: ConsumeBusyError }],
+  // Installed agents.
+  ["installed_agent_limit_reached", { status: 409, kind: InstalledAgentLimitReachedError }],
   // Decisions.
   ["authorization_unavailable", { status: 503, kind: AuthorizationUnavailableError }],
   ["entitlement_unavailable", { status: 503, kind: EntitlementUnavailableError }],

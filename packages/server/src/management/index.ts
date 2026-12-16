@@ -41,6 +41,7 @@ export {
   ConflictError,
   ConsumeBusyError,
   EntitlementUnavailableError,
+  InstalledAgentLimitReachedError,
   InternalServerError,
   NotFoundError,
   OrganizationLimitExceededError,
@@ -83,4 +84,14 @@ export {
   type UsagePropertyValue,
   type UsageTrackResult,
 } from "./usage";
+export {
+  agentFilterMatches,
+  agentLimitReached,
+  agentsQuantity,
+  type AgentDefiner,
+  type AgentFilter,
+  type AgentRef,
+  type AgentsQuantityInput,
+  type QuantityMode,
+} from "./agents";
 export type * from "./generated/types";
