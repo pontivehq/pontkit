@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.0](https://github.com/revotech-group/pontkit/compare/server-v3.22.1...server-v1.33.0) (2026-12-16)
+
+
+### Miscellaneous Chores
+
+* release 1.33.0 ([003ed78](https://github.com/revotech-group/pontkit/commit/003ed785d1ff39e3c3bb1bc1813955bb6a22701e))
+
 ## [3.22.1](https://github.com/revotech-group/pontkit/compare/server-v3.22.0...server-v3.22.1) (2026-12-16)
 
 
