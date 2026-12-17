@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.4](https://github.com/revotech-group/pontkit/compare/server-v1.33.3...server-v1.33.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **server:** a catalog template reference's key is required, from management-api v1.180.4 ([328cb84](https://github.com/revotech-group/pontkit/commit/328cb84bc01441ff5b7e6ce5885be346d50821df))
+
 ## [1.33.3](https://github.com/revotech-group/pontkit/compare/server-v1.33.2...server-v1.33.3) (2026-12-17)
 
 
