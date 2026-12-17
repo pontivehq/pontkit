@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.1](https://github.com/revotech-group/pontkit/compare/pontive-v1.33.0...pontive-v1.33.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **cli:** pontive migrate's next steps name login_id_conflict, the import's code for a taken login ID ([d4b4e70](https://github.com/revotech-group/pontkit/commit/d4b4e70a577c656c1509afa3b31ae637630532e8))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.0 to ^1.33.1
+
 ## [1.33.0](https://github.com/revotech-group/pontkit/compare/pontive-v3.22.1...pontive-v1.33.0) (2026-12-16)
 
 
