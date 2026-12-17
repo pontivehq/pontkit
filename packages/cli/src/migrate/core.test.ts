@@ -187,8 +187,8 @@ describe("the report", () => {
           { index: 0, key: "auth0|a", outcome: "created", warnings: [{ code: "password_change_will_be_required" }] },
           { index: 1, key: "auth0|b", outcome: "created" },
           { index: 2, key: "auth0|c", outcome: "skipped" },
-          { index: 3, key: "auth0|d", outcome: "failed", errors: [{ field: "users[3].email", code: "identifier_conflict", message: "Another user has this email" }] },
-          { index: 4, outcome: "failed", errors: [{ code: "identifier_conflict" }] },
+          { index: 3, key: "auth0|d", outcome: "failed", errors: [{ field: "users[3].email", code: "login_id_conflict", message: "Another user has this email" }] },
+          { index: 4, outcome: "failed", errors: [{ code: "login_id_conflict" }] },
         ],
       },
       [{}, {}, {}, {}, { email: "e@example.com" }],
@@ -199,18 +199,18 @@ describe("the report", () => {
 
     expect(data.users).toEqual({ created: 2, updated: 0, skipped: 1, failed: 2 });
     expect(data.failures).toEqual([
-      { code: "identifier_conflict", kind: "user", count: 2, keys: ["auth0|d", "e@example.com"] },
+      { code: "login_id_conflict", kind: "user", count: 2, keys: ["auth0|d", "e@example.com"] },
       { code: "role_not_mapped", kind: "member", count: 1, keys: ["o1/auth0|x (Billing)"] },
     ]);
     expect(data.warnings[0]).toMatchObject({ code: "password_change_will_be_required", count: 1 });
     expect(data.password_users_without_hash).toBe(3);
-    expect(data.next_steps.join("\n")).toMatch(/identifier_conflict/);
+    expect(data.next_steps.join("\n")).toMatch(/login_id_conflict/);
     expect(data.next_steps.join("\n")).toMatch(/pontive migrate records uimp_1 --outcome failed/);
     expect(data.next_steps.join("\n")).toMatch(/3 password users were exported without a hash/);
 
     const text = renderReport(data).join("\n");
     expect(text).toContain("Users:         2 created, 0 updated, 1 skipped, 2 failed");
-    expect(text).toContain("identifier_conflict (user, 2): auth0|d, e@example.com");
+    expect(text).toContain("login_id_conflict (user, 2): auth0|d, e@example.com");
     // No root roles in the file, no line for them.
     expect(text).not.toContain("Root members");
   });

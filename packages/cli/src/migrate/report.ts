@@ -208,9 +208,9 @@ export function nextSteps(data: ReportData): string[] {
   const steps: string[] = [];
   const run = data.run_id;
 
-  if (has(data, "identifier_conflict")) {
+  if (has(data, "login_id_conflict")) {
     steps.push(
-      "identifier_conflict: another Pontive user already has these rows' email, phone or username. Email never matches an import to an existing user; resolve each one (merge, delete or change the row) and import again.",
+      "login_id_conflict: another Pontive user already has these rows' email, phone or username. Email never matches an import to an existing user; resolve each one (merge, delete or change the row) and import again.",
     );
   }
   if (has(data, "migration_source_required")) {

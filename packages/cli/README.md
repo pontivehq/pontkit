@@ -179,7 +179,7 @@ for the API to be updated.
 
 **The report** at the end has the counts (created, updated, skipped, failed)
 for users, organizations and root members, the failures grouped by error code with the rows'
-keys (`identifier_conflict`, `owners_required`, `password_hash_invalid`, …),
+keys (`login_id_conflict`, `owners_required`, `password_hash_invalid`, …),
 the warnings, how many password users were exported without a hash (they set
 a new password by email at their first Pontive sign-in), and what to do next.
 
@@ -247,7 +247,7 @@ agent runs the dry run, reads its `report`, and applies with
 ```json
 { "ok": true, "command": "migrate", "run_id": "uimp_…", "applied": false,
   "report": { "dry_run": true, "users": { "created": 97, "updated": 0, "skipped": 1, "failed": 2 },
-              "failures": [{ "code": "identifier_conflict", "kind": "user", "count": 2, "keys": ["auth0|7a01…", "jo@acme.com"] }],
+              "failures": [{ "code": "login_id_conflict", "kind": "user", "count": 2, "keys": ["auth0|7a01…", "jo@acme.com"] }],
               "password_users_without_hash": 0, "next_steps": ["…"] } }
 ```
 

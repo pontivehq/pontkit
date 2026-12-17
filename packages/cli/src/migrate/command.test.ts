@@ -105,7 +105,7 @@ function fakeApi(
       const page = Number(url.searchParams.get("page"));
       return ok({
         object: "list",
-        data: [{ kind: "user", batch: 1, index: page, key: `k${page}`, outcome: "failed", errors: [{ code: "identifier_conflict", message: "Another user has this email" }] }],
+        data: [{ kind: "user", batch: 1, index: page, key: `k${page}`, outcome: "failed", errors: [{ code: "login_id_conflict", message: "Another user has this email" }] }],
         pagination: { page, limit: 100, total: 2, total_pages: 2 },
       });
     }
