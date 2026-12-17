@@ -42,6 +42,8 @@ export {
   ConsumeBusyError,
   EffectiveAtBeforeRatesError,
   EntitlementUnavailableError,
+  IdempotencyKeyExhaustedError,
+  IdempotencyKeyReusedError,
   InstalledAgentLimitReachedError,
   InternalServerError,
   NotFoundError,

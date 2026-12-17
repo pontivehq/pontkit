@@ -52,6 +52,8 @@ export {
   EntitlementRefusedError,
   EntitlementUnavailableError,
   HeldCall,
+  IdempotencyKeyExhaustedError,
+  IdempotencyKeyReusedError,
   InsufficientScopeError,
   meteredLimit,
   Pontive,

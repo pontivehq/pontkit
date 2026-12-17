@@ -176,6 +176,21 @@ export class ActorLimitMeasureUnsupportedError extends UnprocessableEntityError 
  * transaction id, which never consumes twice; `retryAfter` says when.
  */
 export class ConsumeBusyError extends RateLimitError {}
+/**
+ * 422 `idempotency_key_reused`: a consume, a hold or a decision repeated a
+ * transaction id recorded for another call, by its `call_digest`, or for
+ * another Customer, event type or attribution (pontive-spec 39, *Replay
+ * bounds*; 56 §5.5). Nothing was consumed or held, and the call must not
+ * run: make it again with a new transaction id.
+ */
+export class IdempotencyKeyReusedError extends UnprocessableEntityError {}
+/**
+ * 422 `idempotency_key_exhausted`: a replay of a recorded transaction id
+ * more than 24 hours after its first decision, or past its third replay
+ * (pontive-spec 39, *Replay bounds*; 56 §5.5). Nothing was consumed or
+ * held, and the call must not run: make it again with a new transaction id.
+ */
+export class IdempotencyKeyExhaustedError extends UnprocessableEntityError {}
 
 // --- installed agents (pontive-spec 57 §6.5, §8) -------------------------------------------------
 
@@ -286,6 +301,9 @@ const CODE = new Map<string, { status: number; kind: ErrorClass }>([
   ["actor_limit_target_invalid", { status: 422, kind: ActorLimitTargetInvalidError }],
   ["actor_limit_measure_unsupported", { status: 422, kind: ActorLimitMeasureUnsupportedError }],
   ["consume_busy", { status: 429, kind: ConsumeBusyError }],
+  // A transaction id billing will not replay.
+  ["idempotency_key_reused", { status: 422, kind: IdempotencyKeyReusedError }],
+  ["idempotency_key_exhausted", { status: 422, kind: IdempotencyKeyExhaustedError }],
   // Installed agents.
   ["installed_agent_limit_reached", { status: 409, kind: InstalledAgentLimitReachedError }],
   // The catalog import.

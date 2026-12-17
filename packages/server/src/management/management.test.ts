@@ -10,6 +10,8 @@ import {
   ActorLimitTargetInvalidError,
   ConflictError,
   ConsumeBusyError,
+  IdempotencyKeyExhaustedError,
+  IdempotencyKeyReusedError,
   NotFoundError,
   PermissionDeniedError,
   Pontive,
@@ -188,8 +190,8 @@ describe("requests", () => {
     await expect(nf.pontive.users.get("user_x")).rejects.toBeInstanceOf(NotFoundError);
   });
 
-  // pontive-spec 39, Error Handling: each actor-limit refusal and consume_busy
-  // is its own class beneath its status's.
+  // pontive-spec 39, Error Handling: each actor-limit refusal, consume_busy
+  // and the two replay refusals are their own class beneath their status's.
   it.each([
     ["actor_limit_conflict", 409, ActorLimitConflictError, ConflictError],
     ["actor_limit_quota_reached", 409, ActorLimitQuotaReachedError, ConflictError],
@@ -199,6 +201,8 @@ describe("requests", () => {
     ["actor_limit_target_invalid", 422, ActorLimitTargetInvalidError, UnprocessableEntityError],
     ["actor_limit_measure_unsupported", 422, ActorLimitMeasureUnsupportedError, UnprocessableEntityError],
     ["consume_busy", 429, ConsumeBusyError, RateLimitError],
+    ["idempotency_key_reused", 422, IdempotencyKeyReusedError, UnprocessableEntityError],
+    ["idempotency_key_exhausted", 422, IdempotencyKeyExhaustedError, UnprocessableEntityError],
   ] as const)("raises %s at %i as its own class", async (code, status, Kind, Parent) => {
     const { pontive } = client(() => json(status, { error: { code, message: code, param: "target.actor_id" } }, { "retry-after": "0" }));
     const err = await pontive.billing.actorLimits.update("alim_1", { allowance: "10" }).catch((e: unknown) => e);
