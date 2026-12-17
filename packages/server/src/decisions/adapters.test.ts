@@ -10,6 +10,7 @@ import { resetOidcCaches } from "../oidc";
 import { createResourceServer, type ResourceServer } from "../resource-server";
 import { requireAndConsume, requireAndHold, type NodeRequestLike } from "../resource-server-express";
 import { authInfo, withToolScopes } from "../resource-server-mcp";
+import { callDigest } from "./call";
 
 const ISSUER = "https://acme.auth.us.pontive.app";
 const RESOURCE = "https://api.acme.com/mcp";
@@ -137,6 +138,12 @@ function fakeRes() {
 
 type Req = NodeRequestLike & { params: { id: string } };
 
+/** A request Express matched to `POST /invoices/:id/pay`, or `route`, as it hands a route's middleware. */
+function routed(headers: Req["headers"], id: string, route = "/invoices/:id/pay", query = ""): Req {
+  const url = `${route.replace(":id", encodeURIComponent(id))}${query}`;
+  return { method: "POST", url, originalUrl: url, baseUrl: "", route: { path: route }, headers, params: { id } };
+}
+
 /** Runs a middleware: resolves with the error passed to `next`, or the response it answered. */
 async function run(mw: (req: Req, res: ReturnType<typeof fakeRes>, next: (err?: unknown) => void) => void, req: Req) {
   const res = fakeRes();
@@ -165,7 +172,7 @@ describe("express: requireAndConsume", () => {
   it("decides the route with the bearer token, and puts the decision in res.locals", async () => {
     const { rs, pontive, seen } = network(ok);
     const bearer = await token();
-    const req: Req = { headers: { authorization: `Bearer ${bearer}`, "idempotency-key": "idem_1" }, params: { id: "res_inv42" } };
+    const req = routed({ authorization: `Bearer ${bearer}`, "idempotency-key": "idem_1" }, "res_inv42");
     const { res, next, err } = await run(requireAndConsume(rs, options(rs, pontive)), req);
     expect(next).toBe(true);
     expect(err).toBeUndefined();
@@ -180,6 +187,7 @@ describe("express: requireAndConsume", () => {
       feature: "ai_credits",
       quantity: "12",
       transaction_id: "idem_1",
+      call_digest: await callDigest({ name: "POST /invoices/{id}/pay", arguments: { path: { id: "res_inv42" }, query: {} } }),
       approval: { summary: "Pay invoice res_inv42" },
     });
     expect((seen[0]!.body!.approval as { details_digest?: string }).details_digest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -187,7 +195,7 @@ describe("express: requireAndConsume", () => {
 
   it("answers a refusal by entitlement 402, with the reason and the limit", async () => {
     const { rs, pontive } = network(() => Response.json(refusedByLimit));
-    const req: Req = { headers: { authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" }, params: { id: "res_inv42" } };
+    const req = routed({ authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" }, "res_inv42");
     const { res, next } = await run(requireAndConsume(rs, options(rs, pontive)), req);
     expect(next).toBe(false);
     expect(res.statusCode).toBe(402);
@@ -198,16 +206,13 @@ describe("express: requireAndConsume", () => {
 
   it("tests the scopes before asking, and answers 400 without a transaction id", async () => {
     const { rs, pontive, seen } = network(ok);
-    const scoped = await run(requireAndConsume(rs, options(rs, pontive)), {
-      headers: { authorization: `Bearer ${await token({ scope: "invoices:read" })}`, "idempotency-key": "idem_1" },
-      params: { id: "res_inv42" },
-    });
+    const scoped = await run(
+      requireAndConsume(rs, options(rs, pontive)),
+      routed({ authorization: `Bearer ${await token({ scope: "invoices:read" })}`, "idempotency-key": "idem_1" }, "res_inv42"),
+    );
     expect(scoped.res.statusCode).toBe(403);
     expect(scoped.res.headers["www-authenticate"]).toContain('error="insufficient_scope"');
-    const unkeyed = await run(requireAndConsume(rs, options(rs, pontive)), {
-      headers: { authorization: `Bearer ${await token()}` },
-      params: { id: "res_inv42" },
-    });
+    const unkeyed = await run(requireAndConsume(rs, options(rs, pontive)), routed({ authorization: `Bearer ${await token()}` }, "res_inv42"));
     expect(unkeyed.res.statusCode).toBe(400);
     expect(JSON.parse(unkeyed.res.body!).error.code).toBe("transaction_id_required");
     expect(seen).toEqual([]);
@@ -217,12 +222,64 @@ describe("express: requireAndConsume", () => {
     const { rs, pontive } = network(() =>
       Response.json({ error: { code: "customer_unresolved", message: "no Customer" } }, { status: 422 }),
     );
-    const { next, err } = await run(requireAndConsume(rs, options(rs, pontive)), {
-      headers: { authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" },
-      params: { id: "res_inv42" },
-    });
+    const { next, err } = await run(
+      requireAndConsume(rs, options(rs, pontive)),
+      routed({ authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" }, "res_inv42"),
+    );
     expect(next).toBe(true);
     expect(err).toMatchObject({ status: 422, code: "customer_unresolved" });
+  });
+
+  it("digests the route's call: its method and path template from the mount, its path parameters and its query, read as a form", async () => {
+    const { rs, pontive, seen } = network(ok);
+    const req: Req = {
+      method: "post",
+      url: "/invoices/res%2Finv%2042/pay?expand=lines&expand=payer&note=a+b&flag&tags[]=x",
+      originalUrl: "/v1/invoices/res%2Finv%2042/pay?expand=lines&expand=payer&note=a+b&flag&tags[]=x",
+      baseUrl: "/v1",
+      route: { path: "/invoices/:id/pay" },
+      headers: { authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" },
+      params: { id: "res/inv 42" },
+    };
+    const { next } = await run(requireAndConsume(rs, options(rs, pontive)), req);
+    expect(next).toBe(true);
+    expect(seen[0]!.body!.call_digest).toBe(
+      await callDigest({
+        name: "POST /v1/invoices/{id}/pay",
+        arguments: { path: { id: "res/inv 42" }, query: { expand: ["lines", "payer"], note: ["a b"], flag: [""], "tags[]": ["x"] } },
+      }),
+    );
+  });
+
+  it("digests the call the route names, and passes a route matched by no path string to next", async () => {
+    const { rs, pontive, seen } = network(ok);
+    const headers = { authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" };
+    const named = requireAndConsume(rs, { ...options(rs, pontive), call: (req: Req) => ({ arguments: { id: req.params.id, body: { amount: "2500.00" } } }) });
+    expect((await run(named, routed(headers, "res_inv42"))).next).toBe(true);
+    expect(seen[0]!.body!.call_digest).toBe(
+      await callDigest({ name: "POST /invoices/{id}/pay", arguments: { id: "res_inv42", body: { amount: "2500.00" } } }),
+    );
+    const unrouted = { ...routed(headers, "res_inv42"), route: { path: /^\/invoices\/(\w+)\/pay$/ } };
+    const { next, err } = await run(requireAndConsume(rs, options(rs, pontive)), unrouted);
+    expect(next).toBe(true);
+    expect(err).toMatchObject({ code: "no_route_template" });
+    expect(seen).toHaveLength(1);
+    const given = requireAndConsume(rs, { ...options(rs, pontive), call: () => ({ name: "POST /invoices/{id}/pay" }) });
+    expect((await run(given, unrouted)).next).toBe(true);
+    expect(seen[1]!.body!.call_digest).toBe(await callDigest({ name: "POST /invoices/{id}/pay", arguments: { path: { id: "res_inv42" }, query: {} } }));
+  });
+
+  it("answers a transaction id billing will not replay 422 with its code", async () => {
+    for (const code of ["idempotency_key_reused", "idempotency_key_exhausted"]) {
+      const { rs, pontive } = network(() => Response.json({ error: { code, message: "no" } }, { status: 422 }));
+      const { res, next } = await run(
+        requireAndConsume(rs, options(rs, pontive)),
+        routed({ authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" }, "res_inv42"),
+      );
+      expect(next).toBe(false);
+      expect(res.statusCode).toBe(422);
+      expect(JSON.parse(res.body!).error.code).toBe(code);
+    }
   });
 });
 
@@ -238,7 +295,7 @@ describe("express: requireAndHold", () => {
 
   async function held(answer: (s: Seen) => Response = ok) {
     const { rs, pontive, seen } = network(answer);
-    const req: Req = { headers: { authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" }, params: { id: "res_doc7" } };
+    const req = routed({ authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" }, "res_doc7", "/documents/:id/summarize");
     const { res, next } = await run(holdRoute(rs, pontive), req);
     expect(next).toBe(true);
     const after = () => seen.filter((s) => s.path !== "/v1/decisions");
@@ -338,7 +395,40 @@ describe("mcp: withToolScopes' per-tool decisions", () => {
       feature: "ai_credits",
       quantity: "12",
       transaction_id: "mcp_s81Hq2:17",
+      call_digest: await callDigest({ name: "pay_invoice", arguments: { id: "res_inv42", credits: 12 } }),
     });
+  });
+
+  it("digests the tool's arguments as sent, every member kept, and takes the idempotency_key argument as the transaction id", async () => {
+    const handler = vi.fn(async (args: unknown) => (expect(args).toEqual({ id: "res_inv42", credits: 12 }), done));
+    const { call, seen } = await connected(ok, (s) => s.registerTool("pay_invoice", { description: "Pay", inputSchema: payArgs }, handler));
+    const sent = { id: "res_inv42", credits: 12, idempotency_key: "pay-42", note: { b: 1, a: [2, 1] } };
+    expect((await call("pay_invoice", sent)).isError).toBeFalsy();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(seen[0]!.body).toMatchObject({ transaction_id: "pay-42", call_digest: await callDigest({ name: "pay_invoice", arguments: sent }) });
+  });
+
+  it("answers a transaction id billing will not replay as a tool error, and runs nothing", async () => {
+    const handler = vi.fn(async () => done);
+    const { call } = await connected(
+      () => Response.json({ error: { code: "idempotency_key_reused", message: "no" } }, { status: 422 }),
+      (s) => s.registerTool("pay_invoice", { description: "Pay", inputSchema: payArgs }, handler),
+    );
+    const result = await call("pay_invoice", { id: "res_inv42", credits: 12, idempotency_key: "pay-42" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toBe(
+      'The tool "pay_invoice" was not run: its idempotency key was already used for a different call (idempotency_key_reused); call again with a new key.',
+    );
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("refuses paid tools on a server that has a tool already, whose calls it could not read as sent", () => {
+    const { rs, pontive } = network(ok);
+    const server = new McpServer({ name: "t", version: "1.0.0" });
+    server.registerTool("read_file", { description: "Read" }, async () => done);
+    const tools = { pay_invoice: { permission: "p", resource: { type: "t", id: "i" } } };
+    expect(() => withToolScopes(server, rs, { decisions: pontive.decisions, tools })).toThrow("before registering any tool");
+    expect(() => withToolScopes(server, rs)).not.toThrow();
   });
 
   it("answers a refusal as a tool error naming the reason and the limit, and runs nothing", async () => {

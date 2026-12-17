@@ -99,13 +99,15 @@ export class InsufficientScopeError extends Error {
 /**
  * A decision without a `transactionId`. It is required and never generated:
  * a retry repeats it, so a call never pays twice (pontive-spec 33). Nothing
- * was asked. The middleware answers `400 transaction_id_required`.
+ * was asked. The middleware answers `400 transaction_id_required`; an MCP
+ * paid tool, a tool error asking for an `idempotency_key` argument
+ * (pontive-spec 56 §6.2).
  */
 export class TransactionIdRequiredError extends TypeError {
   readonly code = "transaction_id_required";
 
-  constructor() {
-    super("pontive: transactionId is required: one per call, stable across its retries");
+  constructor(message = "pontive: transactionId is required: one per call, stable across its retries") {
+    super(message);
     this.name = "TransactionIdRequiredError";
   }
 }

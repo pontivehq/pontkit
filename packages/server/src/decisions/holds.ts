@@ -138,9 +138,9 @@ export class HoldSettler {
 
   /**
    * Makes the hold again and settles it, for an allowed hold-mode decision
-   * whose answer named no hold: the same `transaction_id` and lines answer
-   * the hold that was made, which is then settled; a hold refused now is
-   * reported, and nothing is recorded.
+   * whose answer named no hold: the same `transaction_id`, `call_digest` and
+   * lines answer the hold that was made, which is then settled; a hold
+   * refused now is reported, and nothing is recorded.
    */
   holdAndSettle(payer: Payer, hold: CreateHoldRequest, lines: SettleLineInput[], terms: BackgroundTerms): Promise<void> {
     return this.queue.add({
@@ -165,7 +165,10 @@ export class HoldSettler {
    * billing's record-only consume, under the call's plain `transaction_id`.
    * It records without deciding, so a call that already ran is never refused
    * now, and it answers the event of a consume that did land under that id,
-   * replayed, so the usage is recorded once.
+   * replayed, so the usage is recorded once. A decision's carries the call's
+   * `call_digest`, which billing compares with the one a consume that landed
+   * kept, though a record-only consume is exempt from the replay window and
+   * count.
    */
   recordConsume(payer: Payer, body: ConsumeEntitlementRequest, terms: BackgroundTerms): Promise<void> {
     const record: ConsumeEntitlementRequest = { ...body, record_only: true };
@@ -195,7 +198,8 @@ export class HoldSettler {
    * nothing and closes the hold, so it never expires at its held amounts,
    * which would record a line the settle left out or at zero at its estimate,
    * held line 1's call marker with it, and would keep its amounts held for
-   * its TTL. `hold_not_found`, the usual answer, means nothing was held;
+   * its TTL. Each line carries the hold's `call_digest` when it has one, a
+   * decision's always, which billing compares with the one the hold kept. `hold_not_found`, the usual answer, means nothing was held;
    * `hold_closed`, that it was settled or expired first, keeping its usage.
    *
    * The lines are sent in order, one request each; a line recorded is not
@@ -289,6 +293,7 @@ export function lateRecords(payer: Payer, hold: CreateHoldRequest, lines: Settle
       feature: line.feature,
       ...(line.quantity !== undefined ? { quantity: line.quantity } : {}),
       transaction_id: `${hold.transaction_id}:${n + 1}`,
+      ...(hold.call_digest ? { call_digest: hold.call_digest } : {}),
       ...(held[n]!.event_type ? { event_type: held[n]!.event_type } : {}),
       ...(Object.keys(properties).length ? { properties } : {}),
       ...attribution,

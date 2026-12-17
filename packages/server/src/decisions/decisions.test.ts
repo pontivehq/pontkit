@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConsumeBusyError, EntitlementUnavailableError, Pontive, PontiveAPIError, PontiveConnectionError } from "../management";
 import { OnUnavailableMemory } from "./availability";
 import { BackgroundQueue, FinalError } from "./background";
+import { callDigest } from "./call";
 import type { DecisionPrincipal, DecisionsDeps } from "./decisions";
 
 const KEY = "pontive_sk_sandbox_us_abcdefghijklmnopqrstuvwxyz012345";
@@ -88,6 +89,7 @@ describe("requireAndConsume", () => {
       feature: "ai_credits",
       quantity: 12,
       transactionId: "tx_1",
+      call: { name: "pay_invoice" },
     });
     expect(seen.map((s) => s.path)).toEqual(["/v1/decisions"]);
     expect(seen[0]!.body).toMatchObject({ token: "delegated-token", mode: "consume", quantity: "12" });
@@ -95,17 +97,31 @@ describe("requireAndConsume", () => {
 
   it("names the API the token was verified for as audience, and none without one (58 §12 finding 2)", async () => {
     const { pontive, seen } = client(() => json(200, allowed(consumption)));
-    const options = { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1" };
+    const options = { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1", call: { name: "pay_invoice" } };
     await pontive.decisions.requireAndConsume({ ...principal, audience: "https://api.acme.com/mcp" }, options);
     await pontive.decisions.requireAndConsume(principal, options);
     expect(seen[0]!.body!.audience).toBe("https://api.acme.com/mcp");
     expect(seen[1]!.body).not.toHaveProperty("audience");
   });
 
+  it("sends the call's digest as call_digest on every decision, and needs a call (58 §12 finding 1)", async () => {
+    const { pontive, seen } = client((s) => json(200, allowed(s.body?.mode === "hold" ? held("hold_1") : consumption)));
+    const call = { name: "pay_invoice", arguments: { invoice_id: "INV-0042", idempotency_key: "k1" } };
+    const options = { permission: "p", resource: { type: "t", id: "i" }, transactionId: "tx_1" };
+    await pontive.decisions.requireAndConsume(principal, { ...options, feature: "f", call });
+    await pontive.decisions.requireAndHold(principal, { ...options, call: { name: "summarize" }, lines: [{ feature: "f", quantity: 1 }] });
+    expect(seen.map((s) => s.body!.call_digest)).toEqual([await callDigest(call), await callDigest({ name: "summarize", arguments: {} })]);
+    await expect(pontive.decisions.requireAndConsume(principal, { ...options, feature: "f" } as never)).rejects.toThrow("call.name is required");
+    await expect(pontive.decisions.requireAndConsume(principal, { ...options, feature: "f", call: { name: "" } })).rejects.toThrow(
+      "call.name is required",
+    );
+    expect(seen).toHaveLength(2);
+  });
+
   it("does not retry a consume_busy itself past the deadline, and passes other 429s through untried", async () => {
     const { pontive, seen } = client(() => json(429, { error: { code: "rate_limited", message: "slow down" } }, { "retry-after": "0" }));
     const err = await pontive.decisions
-      .requireAndConsume(principal, { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1" })
+      .requireAndConsume(principal, { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1", call: { name: "pay_invoice" } })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PontiveAPIError);
     expect(err).not.toBeInstanceOf(ConsumeBusyError);
@@ -116,7 +132,7 @@ describe("requireAndConsume", () => {
     const { pontive, memory, seen } = client(() => unavailable(false));
     memory.remember({ organizationId: "org_acme" }, "f", "allow");
     await expect(
-      pontive.decisions.requireAndConsume(principal, { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1" }),
+      pontive.decisions.requireAndConsume(principal, { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1", call: { name: "pay_invoice" } }),
     ).rejects.toBeInstanceOf(EntitlementUnavailableError);
     await pontive.decisions.flush();
     expect(seen).toHaveLength(1);
@@ -141,6 +157,7 @@ describe("requireAndConsume", () => {
       resource: { type: "t", id: "i" },
       feature: "ai_credits",
       transactionId: "tx_1",
+      call: { name: "pay_invoice" },
       onBackgroundError: (err, call) => errors.push([err, call]),
     });
     expect(d).toMatchObject({ allowed: true, entitlement: null, entitlement_unavailable: true });
@@ -149,14 +166,20 @@ describe("requireAndConsume", () => {
     const consumes = seen.filter((s) => s.path === "/v1/entitlements/consume");
     expect(consumes).toHaveLength(2);
     expect(consumes[1]!.body).toEqual(consumes[0]!.body);
-    expect(consumes[0]!.body).toMatchObject({ subject: { type: "organization", id: "org_acme" }, transaction_id: "tx_1", record_only: true });
+    expect(consumes[0]!.body).toMatchObject({
+      subject: { type: "organization", id: "org_acme" },
+      transaction_id: "tx_1",
+      record_only: true,
+      // The decision's call, which billing compares with a consume that did land.
+      call_digest: await callDigest({ name: "pay_invoice" }),
+    });
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatchObject([{ code: "schema_mismatch", status: 422 }, { kind: "record_only", transactionId: "tx_1" }]);
   });
 });
 
 describe("requireAndHold's handle", () => {
-  const hold = { permission: "p", resource: { type: "t", id: "i" }, transactionId: "tx_1", lines: [{ feature: "llm_output_tokens", quantity: 1024 }] };
+  const hold = { permission: "p", resource: { type: "t", id: "i" }, transactionId: "tx_1", call: { name: "summarize" }, lines: [{ feature: "llm_output_tokens", quantity: 1024 }] };
 
   it("settles once, off the response path, retrying the settle until billing answers", async () => {
     let settles = 0;
@@ -191,6 +214,20 @@ describe("requireAndHold's handle", () => {
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]![0]).toContain("hold hold_1");
     warn.mockRestore();
+  });
+
+  it("makes a replay that named no hold again with the call's digest, then settles it", async () => {
+    const { pontive, seen } = client((s) => {
+      if (s.path === "/v1/decisions") return json(200, allowed({ ...held("hold_1"), hold: null, replayed: true }));
+      if (s.path === "/v1/entitlements/holds") return json(200, held("hold_1"));
+      return json(200, { object: "hold_settlement", event_ids: ["usage_1"] });
+    });
+    const handle = await pontive.decisions.requireAndHold(principal, hold);
+    expect(handle.holdId).toBeNull();
+    await handle.settle([{ feature: "llm_output_tokens", quantity: 301 }]);
+    expect(seen.map((s) => s.path)).toEqual(["/v1/decisions", "/v1/entitlements/holds", "/v1/entitlements/holds/hold_1/settle"]);
+    expect(seen[1]!.body).toMatchObject({ transaction_id: "tx_1", call_digest: await callDigest({ name: "summarize" }) });
+    expect(seen[1]!.body!.call_digest).toBe(seen[0]!.body!.call_digest);
   });
 
   it("is refused before asking when lines are missing", async () => {

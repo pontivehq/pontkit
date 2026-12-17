@@ -332,12 +332,14 @@ const d = await pontive.decisions.requireAndConsume(principal, {
   resource: { type: "invoice", id: invoiceId },
   feature: "ai_credits", quantity: 12,
   transactionId: req.get("Idempotency-Key")!,
+  call: { name: "POST /invoices/{id}/pay", arguments: { id: invoiceId } }, // sent as call_digest
 });
 
 const call = await pontive.decisions.requireAndHold(principal, {
   permission: "document_summarize",
   resource: { type: "document", id: docId },
   transactionId: req.get("Idempotency-Key")!,
+  call: { name: "summarize", arguments: toolArgs },
   lines: [{ feature: "llm_output_tokens", quantity: 4096, estimated: true }],
   holdTtl: 120,
 });
@@ -350,12 +352,25 @@ await pontive.decisions.close(); // on SIGTERM: sends the settles and releases q
 | --- | --- |
 | `InsufficientScopeError` | a scope in `scopes` the token lacks; tested first, nothing is asked |
 | `TransactionIdRequiredError` | no `transactionId`; nothing is asked |
+| `IdempotencyKeyReusedError` | `422 idempotency_key_reused`: the `transactionId` was first decided for another call, or another Customer |
+| `IdempotencyKeyExhaustedError` | `422 idempotency_key_exhausted`: the `transactionId` was replayed 3 times already, or its first decision is 24 hours old |
 | `AuthorizationRefusedError` | `refused_by: authorization`: `reason` and `refusedSide` |
 | `ApprovalRequiredError`, `ApprovalDeniedError`, `ApprovalError` | `refused_by: approval` |
 | `EntitlementRefusedError` | `refused_by: entitlement`: `reason` and `limit` |
 | `ConsumeBusyError` | `consume_busy` left after retrying to `deadline`, 10 s by default |
 | `AuthorizationUnavailableError` | identity did not answer: authorization fails closed |
 | `EntitlementUnavailableError` | billing did not answer, and a feature's last `on_unavailable` for the Customer was not `allow` |
+
+`call`, required, is what the decision pays for: a tool's name and its
+arguments as sent, or a route's method and path template, `POST
+/invoices/{id}/pay`, and its details. Every decision sends its digest as
+`call_digest`, `callDigest(call)`: `sha256:` and the hex SHA-256 of the RFC
+8785 JSON of `{ "call", "arguments" }`, the same in every Pontive SDK and in
+Pontive Tollgate. A replay of a `transactionId` must be the same call, and
+billing answers it at most 3 times within 24 hours (pontive-spec 56 §5.5).
+`routeCall(method, template, target)` gives a route's default call, its path
+parameters and query as `{ "path", "query" }`. A token verified by the
+resource server also sends the API it was verified for as `audience`.
 
 Each refusal carries its `decision`. The settle, the release, the release
 by `transaction_id` after a refusal by authorization, and usage owed while
@@ -366,8 +381,8 @@ given up. The key needs the `decision` role.
 Usage owed while billing was down is recorded by billing's record-only
 consume, `record_only: true` on `POST /v1/entitlements/consume`, which records
 without deciding, needs only `sys:meter:ingest` and is idempotent on its
-`transaction_id`. `requireAndConsume` sends one under the call's
-`transactionId`; a held call's settle sends one per line above zero under
+`transaction_id`. Each carries the decision's `call_digest`.
+`requireAndConsume` sends one under the call's `transactionId`; a held call's settle sends one per line above zero under
 `{transactionId}:{n}`, n the place in the hold of the line billing's settle
 would record it over. Those are the ids a consume or a settle that did land
 recorded, so the usage is recorded once. Once every line is recorded, a hold

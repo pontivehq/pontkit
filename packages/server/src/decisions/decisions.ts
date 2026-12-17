@@ -22,6 +22,7 @@ import {
 } from "../management/usage";
 import { OnUnavailableMemory, payerOf, wirePayer, type Payer } from "./availability";
 import { BackgroundQueue } from "./background";
+import { callDigest, type DecisionCall } from "./call";
 import { AuthorizationRefusedError, EntitlementRefusedError, InsufficientScopeError, TransactionIdRequiredError } from "./errors";
 import { HoldSettler, type HoldsApi } from "./holds";
 
@@ -51,6 +52,14 @@ import { HoldSettler, type HoldsApi } from "./holds";
  *   `transaction_id` of any hold that landed, so it never expires at its
  *   held amounts. Anything else, a feature never seen included, throws
  *   `EntitlementUnavailableError`.
+ * - **The same call, soon, and rarely** (56 §5.5, 58 §12 finding 1): every
+ *   decision sends the `call` it pays for as `call_digest`, a tool's name
+ *   and arguments or a route's method and path template with its details. A
+ *   transaction id first decided for another call throws
+ *   `IdempotencyKeyReusedError`; one replayed more than 3 times, or 24 hours
+ *   after its first decision, `IdempotencyKeyExhaustedError`. Both are 422,
+ *   nothing is consumed or held, and the call must not run: send it again
+ *   with a new key.
  * - **Off the response path:** a hold's settle and release, the release of a
  *   refused retry's hold, and usage owed while billing was down are sent in
  *   the background, retried until billing answers. `flush()` waits for them,
@@ -65,6 +74,7 @@ import { HoldSettler, type HoldsApi } from "./holds";
  *   resource: { type: "invoice", id: invoiceId },
  *   feature: "ai_credits", quantity: 12,
  *   transactionId: req.get("Idempotency-Key")!,
+ *   call: { name: "POST /invoices/{id}/pay", arguments: req.body },
  *   approval: { summary: `Pay invoice ${invoiceId}`, details: req.body },
  * });
  * // d.allowed is true here; a refusal throws
@@ -99,9 +109,20 @@ export interface DecisionOptions {
   /**
    * The call's `transaction_id`: one per call, stable across its retries,
    * unique in the instance. Required, never generated: a retry repeats it, so
-   * it never pays twice.
+   * it never pays twice, within billing's replay bounds: the same `call`, at
+   * most 3 times within 24 hours.
    */
   transactionId: string;
+  /**
+   * The call the decision pays for: a tool's name and its arguments as
+   * sent, or a route's method and path template, `POST /v1/invoices/{id}/pay`,
+   * and its details, by default its path parameters and query
+   * ({@link routeCall}). Its digest is sent as `call_digest`, and a replay of
+   * `transactionId` for another call is refused `idempotency_key_reused`
+   * (pontive-spec 56 §5.1, 58 §12 finding 1). Required: the Express
+   * middlewares name the route's, and `withToolScopes` the tool call's.
+   */
+  call: DecisionCall;
   /** Scopes the token must have been granted, tested before anything is asked (56 D7). */
   scopes?: string[];
   /**
@@ -291,8 +312,9 @@ export class Decisions extends GeneratedDecisions {
     this.precheck(principal, options);
     const payer = payerOf(options.customerId, principal.orgId);
     const quantity = decimal(options.quantity);
+    const digest = await callDigest(options.call);
     const body: DecisionRequest = {
-      ...(await this.common(principal, options)),
+      ...(await this.common(principal, options, digest)),
       mode: "consume",
       feature: options.feature,
       ...(quantity !== undefined ? { quantity } : {}),
@@ -312,6 +334,8 @@ export class Decisions extends GeneratedDecisions {
         feature: options.feature,
         ...(quantity !== undefined ? { quantity } : {}),
         transaction_id: options.transactionId,
+        // Billing compares it with the digest a consume that did land kept.
+        call_digest: digest,
         ...(options.eventType ? { event_type: options.eventType } : {}),
         ...(options.properties ? { properties: options.properties } : {}),
         ...wireAttribution(attributionFromToken(principal)),
@@ -339,8 +363,9 @@ export class Decisions extends GeneratedDecisions {
     const payer = payerOf(options.customerId, principal.orgId);
     const lines: DecisionLine[] = options.lines.map(wireLine);
     const margin = decimal(options.estimateMargin);
+    const digest = await callDigest(options.call);
     const body: DecisionRequest = {
-      ...(await this.common(principal, options)),
+      ...(await this.common(principal, options, digest)),
       mode: "hold",
       lines,
       ...(options.holdTtl !== undefined ? { hold_ttl: options.holdTtl } : {}),
@@ -360,6 +385,8 @@ export class Decisions extends GeneratedDecisions {
       const hold = {
         ...wirePayer(payer!),
         transaction_id: options.transactionId,
+        // Each late line carries it, and billing compares it with the digest a hold that did land kept.
+        call_digest: digest,
         lines,
         ...(options.holdTtl !== undefined ? { ttl: options.holdTtl } : {}),
         ...wireAttribution(attributionFromToken(principal)),
@@ -400,7 +427,7 @@ export class Decisions extends GeneratedDecisions {
         holdId
           ? this.holds.settle(holdId, settled, { until, onError: (e) => onError(e, "settle", holdId) })
           : // A replay that named no hold: the same lines answer the held one, which is then settled.
-            this.holds.holdAndSettle(payer!, { ...wirePayer(payer!), transaction_id: options.transactionId, lines }, settled, {
+            this.holds.holdAndSettle(payer!, { ...wirePayer(payer!), transaction_id: options.transactionId, call_digest: digest, lines }, settled, {
               until,
               onError: (e) => onError(e, "hold_and_settle"),
             }),
@@ -432,14 +459,15 @@ export class Decisions extends GeneratedDecisions {
     required(options.permission, "permission");
     required(options.resource?.type, "resource.type");
     required(options.resource?.id, "resource.id");
+    required(options.call?.name, "call.name");
     required(principal?.token, "principal.token");
     const granted = new Set(principal.scopes ?? []);
     const missing = (options.scopes ?? []).filter((scope) => !granted.has(scope));
     if (missing.length) throw new InsufficientScopeError(missing);
   }
 
-  /** What both modes send. */
-  private async common(principal: DecisionPrincipal, options: DecisionOptions): Promise<DecisionRequest> {
+  /** What both modes send: the API the token was verified for as `audience`, and the call's digest as `call_digest`. */
+  private async common(principal: DecisionPrincipal, options: DecisionOptions, digest: string): Promise<DecisionRequest> {
     const approval = options.approval ? await wireApproval(options.approval) : undefined;
     return {
       token: principal.token,
@@ -448,6 +476,7 @@ export class Decisions extends GeneratedDecisions {
       resource: { type: options.resource.type, id: options.resource.id },
       ...(approval ? { approval } : {}),
       transaction_id: options.transactionId,
+      call_digest: digest,
       ...(options.customerId ? { customer_id: options.customerId } : {}),
     };
   }

@@ -7,6 +7,7 @@ import type {
   HeldCall,
   SettleLine,
 } from "./decisions/decisions";
+import { NoRouteTemplateError, queryArguments, routeTemplate, type DecisionCall } from "./decisions/call";
 import { decisionErrorResponse } from "./decisions/respond";
 import type { UsagePropertyValue } from "./management/usage";
 import { PRINCIPAL_KEY, toMcpAuthInfo, type McpAuthInfo } from "./mcp-auth-info";
@@ -58,6 +59,12 @@ export interface NodeRequestLike {
   headers: Record<string, string | string[] | undefined>;
   principal?: Principal;
   auth?: McpAuthInfo;
+  /** Express's matched route: its `path` names a paid route's call. */
+  route?: { path?: unknown };
+  /** Express's path the router is mounted at. */
+  baseUrl?: string;
+  /** Express's path parameters, decoded. */
+  params?: Record<string, unknown>;
 }
 
 /** The part of an Express or Node response the adapters write. */
@@ -207,6 +214,18 @@ export interface DecisionRouteOptions<R> extends BearerOptions {
    * `400 transaction_id_required`.
    */
   transactionId: FromRequest<R, string | undefined>;
+  /**
+   * The call the decision pays for, whose digest every decision sends as
+   * `call_digest`, so a replay of the transaction id for another call is
+   * refused (pontive-spec 56 §5.1, 58 §12 finding 1). Default: the route's,
+   * named by the request's method and the Express route path it matched,
+   * mount path first, written as a template, `POST /v1/invoices/{id}/pay`,
+   * with its path parameters and its query, read as form-urlencoded, as
+   * arguments. Give `arguments` to bind a replay to more of the call, such as
+   * its body; a `name` for a route matched by no path string, which is
+   * otherwise passed to `next` as `NoRouteTemplateError`.
+   */
+  call?: FromRequest<R, Partial<DecisionCall> | undefined>;
   /** What an approver reads, where an approval rule gates the call. */
   summary?: FromRequest<R, string | undefined>;
   /** The call's details, digested to bind a one-call approval (read the parsed body: `express.json()` first). */
@@ -248,9 +267,10 @@ export interface HeldResponseLike extends DecisionResponseLike {
 }
 
 async function decisionOptions<R extends NodeRequestLike>(req: R, principal: Principal, options: DecisionRouteOptions<R>) {
-  const [resource, transactionId, summary, details, customerId] = await Promise.all([
+  const [resource, transactionId, call, summary, details, customerId] = await Promise.all([
     options.resource(req, principal),
     options.transactionId(req, principal),
+    options.call?.(req, principal),
     options.summary?.(req, principal),
     options.details?.(req, principal),
     options.customerId?.(req, principal),
@@ -260,11 +280,51 @@ async function decisionOptions<R extends NodeRequestLike>(req: R, principal: Pri
     permission: options.permission,
     resource,
     transactionId: transactionId ?? "",
+    call: requestCall(req, call),
     ...(approval ? { approval } : {}),
     ...(customerId ? { customerId } : {}),
     ...(options.deadline !== undefined ? { deadline: options.deadline } : {}),
     ...(options.onBackgroundError ? { onBackgroundError: options.onBackgroundError } : {}),
   };
+}
+
+/**
+ * The call an Express request makes by its route, as `requireAndConsume` and
+ * `requireAndHold` name it by default (pontive-spec 56 §5.1): its `name` the
+ * request's method in uppercase and the route path it matched, mount path
+ * first, as a template, `POST /v1/invoices/{id}/pay`; its `arguments` its
+ * path parameters, as Express decoded them, and its query, read as
+ * form-urlencoded, never by Express's `qs`:
+ * `{ "path": { "id": "INV-0042" }, "query": { "expand": ["lines"] } }`.
+ * `given` fills in either. A route matched by no path string, a `RegExp`
+ * or an array, has no template: without a `name` given it throws
+ * `NoRouteTemplateError`. Express gives a router's mount path as matched, so
+ * under `app.use("/orgs/:org", router)` the name holds the org's value, not
+ * `{org}`: give `name` to write it as a template.
+ *
+ * To bind a replay to the body too:
+ *
+ * ```ts
+ * call: (req) => {
+ *   const { name, arguments: args } = requestCall(req);
+ *   return { name, arguments: { ...(args as object), body: req.body } };
+ * },
+ * ```
+ */
+export function requestCall(req: NodeRequestLike, given?: Partial<DecisionCall>): DecisionCall {
+  if (given?.name && given.arguments !== undefined) return { name: given.name, arguments: given.arguments };
+  const route = typeof req.route?.path === "string" ? routeTemplate(`${req.baseUrl ?? ""}${req.route.path}`) : undefined;
+  let name = given?.name;
+  if (!name) {
+    if (!route) throw new NoRouteTemplateError();
+    name = `${(req.method ?? "GET").toUpperCase()} ${route.template}`;
+  }
+  if (given?.arguments !== undefined) return { name, arguments: given.arguments };
+  const params = req.params ?? {};
+  // Express decoded them; a wildcard's segments are an array in Express 5.
+  const value = (v: unknown) => (Array.isArray(v) ? v.map(String).join("/") : v === undefined || v === null ? "" : String(v));
+  const path = new Map((route ? route.names : Object.keys(params)).map((n) => [n, value(params[n])]));
+  return { name, arguments: { path: Object.fromEntries(path), query: queryArguments(req.originalUrl ?? req.url ?? "") } };
 }
 
 function decided<R extends NodeRequestLike, S extends NodeResponseLike>(
@@ -297,8 +357,14 @@ function decided<R extends NodeRequestLike, S extends NodeResponseLike>(
  * allowed decision is `res.locals.decision`. A refusal is answered here:
  * `403 insufficient_permission`, the `403` approval answer, `402` with the
  * entitlement's `reason` and `limit`, `429 consume_busy` after the retries,
- * `503` when Pontive cannot decide, `400 transaction_id_required`. Any other
- * error goes to `next(err)`.
+ * `503` when Pontive cannot decide, `400 transaction_id_required`, and `422`
+ * `idempotency_key_reused` or `idempotency_key_exhausted` for a transaction
+ * id billing will not replay. Any other error goes to `next(err)`.
+ *
+ * The decision pays for the route's call (`call`): by default the request's
+ * method and the route path it matched, as a template, and its path
+ * parameters and query, `POST /invoices/{id}/pay`, sent as `call_digest`, so
+ * a replay of the `Idempotency-Key` with another invoice id is refused.
  *
  * ```ts
  * app.post("/invoices/:id/pay", express.json(), requireAndConsume(rs, {

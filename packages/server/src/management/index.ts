@@ -26,6 +26,17 @@ export {
   type EntitlementRefusalReason,
 } from "../decisions/errors";
 export { decisionErrorResponse, decisionToolError, type DecisionToolResult } from "../decisions/respond";
+export {
+  callDigest,
+  canonicalCall,
+  IDEMPOTENCY_KEY_ARGUMENT,
+  NoRouteTemplateError,
+  queryArguments,
+  routeCall,
+  routeTemplate,
+  toolTransactionId,
+  type DecisionCall,
+} from "../decisions/call";
 export { APIPromise, Page, PagePromise, type RequestOptions } from "./core";
 export {
   ActorLimitConflictError,

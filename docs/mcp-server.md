@@ -340,10 +340,24 @@ const server = withToolScopes(new McpServer({ name: "acme-pay", version: "1.0.0"
 - **Order.** The tool's scope and approval gates run first; then the
   decision, with the token as it was sent; then the tool. A tool outside the
   map makes no decision.
-- **The transaction id** is the MCP session id and the JSON-RPC id,
-  `{sessionId}:{requestId}`, stable across the transport's retries of one
-  call, so a retry never pays twice. A server without sessions gives its own:
-  `transactionId: (args, extra) => …`.
+- **The transaction id**, so a retry never pays twice, is in this order: the
+  map's `transactionId: (args, extra) => …` when it gives one; else the
+  call's `idempotency_key` argument, when it is a string that is not empty;
+  else the MCP session id and the JSON-RPC id, `{sessionId}:{requestId}`,
+  stable across the transport's retries of one call. A stateless server, the
+  one above and MCP 2026-07-28's, has no session id, so there a call with
+  neither is not run: it answers a tool error asking for an
+  `idempotency_key`. Declare the argument in each paid tool's input schema,
+  so a client that lost an answer can repeat the call:
+  `idempotency_key: z.string().optional()`.
+- **The call** the decision pays for is the tool's name and its arguments as
+  sent, every member kept, an `idempotency_key` too, even those the input
+  schema strips; its digest goes as `call_digest`. Billing replays a
+  transaction id only for the same call, at most 3 times within 24 hours,
+  so a key repeated with other arguments, or too often, is refused and the
+  tool is not run. The arguments are read from the `tools/call` itself, so
+  wrap the server with `withToolScopes` before registering any tool: with
+  paid tools, a server that already has one is refused.
 - **Every call asks.** A permission in the token's claims is no local pass,
   so a revoked delegation stops paid calls at once.
 - **A held tool** is settled from what `usage` reads off its result, or at
@@ -357,6 +371,9 @@ const server = withToolScopes(new McpServer({ name: "acme-pay", version: "1.0.0"
 | Approval required | URL-mode elicitation, or a tool error naming the URL, as for an approval gate |
 | Refused by entitlement | A tool error naming the reason and the limit: "…was not run: limit reached for this agent (496 of 500 ai_credits)." Never the explanation |
 | `consume_busy`, or Pontive unavailable | A tool error saying to try again |
+| No transaction id: neither the map's nor `idempotency_key`, and no session | "…was not run: it has no transaction id (transaction_id_required); call again with an idempotency_key argument." |
+| `idempotency_key_reused`: the key was first used for another call | "…was not run: its idempotency key was already used for a different call (idempotency_key_reused); call again with a new key." |
+| `idempotency_key_exhausted`: replayed 3 times, or 24 hours on | "…was not run: its idempotency key can no longer be replayed (idempotency_key_exhausted); call again with a new key." |
 
 An HTTP API holds a route to the same decision with `requireAndConsume` and
 `requireAndHold` from `@pontive/server/resource-server/express`; see the

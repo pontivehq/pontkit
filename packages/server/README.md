@@ -485,6 +485,7 @@ const d = await pontive.decisions.requireAndConsume(principal, {
   resource: { type: "invoice", id: invoiceId },
   feature: "ai_credits", quantity: 12,
   transactionId: req.get("Idempotency-Key")!, // one per call, stable across its retries
+  call: { name: "POST /invoices/{id}/pay", arguments: { id: invoiceId, body: req.body } }, // digested, never sent
   approval: { summary: `Pay invoice ${invoiceId}`, details: req.body }, // details are digested here, never sent
 });
 // d.allowed is true here; a refusal throws
@@ -494,6 +495,7 @@ const call = await pontive.decisions.requireAndHold(principal, {
   permission: "document_summarize",
   resource: { type: "document", id: docId },
   transactionId: req.get("Idempotency-Key")!,
+  call: { name: "POST /documents/{id}/summarize", arguments: { id: docId } },
   lines: [{ feature: "llm_output_tokens", quantity: 4096 }],
 });
 try {
@@ -519,6 +521,17 @@ try {
   pass, so a revocation stops a paid call at once.
 - **`transactionId` is required** and never generated (`TransactionIdRequiredError`):
   a retry repeats it, so a call never pays twice.
+- **A replay is the same call, soon, and rarely.** `call` is required: the
+  tool's name and its arguments, or the route's method and path template and
+  its details. Its digest is sent as `call_digest`: `sha256:` and the hex
+  SHA-256 of the RFC 8785 JSON of `{ "call", "arguments" }`, as
+  `callDigest(call)` computes it, the same in every Pontive SDK. Billing
+  replays a `transactionId` only for the same call, at most 3 times within 24
+  hours of its first decision. A replay for another call throws
+  `IdempotencyKeyReusedError`, one past those bounds
+  `IdempotencyKeyExhaustedError`: both `422`, nothing is consumed or held, and
+  the call must not run; send it again with a new key. The late writes below
+  carry the same `call_digest`.
 - **The hold's handle.** `settle(lines)` records the actual usage, which may
   exceed what was held; `release()` records nothing; only the first counts,
   and an unsettled hold expires at its held amounts. Both are sent in the
@@ -554,9 +567,26 @@ app.post("/invoices/:id/pay", express.json(), requireAndConsume(rs, {
 }), handler); // res.locals.decision
 ```
 
+The route's call is named for you: the request's method and the route path
+it matched, mount path first, as a template, `POST /invoices/{id}/pay`, with
+its path parameters and its query, read as a form, as `{ "path", "query" }`.
+So a replay of the `Idempotency-Key` with another invoice id is refused. To
+bind the body too, give `call`; `requestCall(req)` is the default:
+
+```ts
+call: (req) => {
+  const { name, arguments: args } = requestCall(req);
+  return { name, arguments: { ...(args as object), body: req.body } };
+},
+```
+
+A route matched by no path string, a `RegExp` or an array, needs `call`'s
+`name`; without one the middleware passes `NoRouteTemplateError` to `next`.
+
 It answers a refusal itself: `403 insufficient_permission`, the `403`
 approval answer, `402 { "error": { "code": <reason>, "limit" } }`, `429
-consume_busy`, `503`, `400 transaction_id_required`. `requireAndHold` takes
+consume_busy`, `503`, `400 transaction_id_required`, and `422
+idempotency_key_reused` or `idempotency_key_exhausted`. `requireAndHold` takes
 `lines` and settles what the handler puts in `res.locals.usage`, settles the
 held lines when it succeeds without, and releases the hold when it fails.
 `decisionErrorResponse(err)` is the same answer for a Web-standard handler.
@@ -577,11 +607,29 @@ const server = withToolScopes(new McpServer({ name: "acme", version: "1.0.0" }),
 });
 ```
 
-A `tools/call` is decided before the tool runs, with the MCP session id and
-the JSON-RPC id as its `transactionId`. A refusal is a tool error naming the
-reason ("limit reached for this agent (496 of 500 ai_credits)"), never the
-explanation; an approval is asked by URL-mode elicitation. A held tool is
-settled from `usage`, or at its held lines, and released on a tool error.
+A `tools/call` is decided before the tool runs. Its call is the tool's name
+and its arguments as sent, every member kept, even those the input schema
+strips, so wrap the server before registering any tool. Its `transactionId`
+is the map's `transactionId`, else the call's `idempotency_key` argument
+(`IDEMPOTENCY_KEY_ARGUMENT`) when it is a string that is not empty, else the
+MCP session id and the JSON-RPC id. Declare `idempotency_key` in a paid
+tool's input schema, so a client can repeat a call it lost the answer to
+without paying twice:
+
+```ts
+server.registerTool("pay_invoice", {
+  description: "Pay an invoice",
+  inputSchema: { id: z.string(), idempotency_key: z.string().optional().describe("Repeat it to retry this call without paying twice") },
+}, handler);
+```
+
+A stateless server, as MCP 2026-07-28 is served, has no session id: there a
+call with neither is not run, and answers a tool error asking for an
+`idempotency_key`. A refusal is a tool error naming the reason ("limit
+reached for this agent (496 of 500 ai_credits)"), never the explanation; a
+key billing will not replay says the call was not run and needs a new key;
+an approval is asked by URL-mode elicitation. A held tool is settled from
+`usage`, or at its held lines, and released on a tool error.
 
 ## Metered LLM calls
 

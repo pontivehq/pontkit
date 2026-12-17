@@ -13,6 +13,8 @@ import type {
   RequireAndHoldOptions,
   SettleLine,
 } from "./decisions/decisions";
+import { toolTransactionId, type DecisionCall } from "./decisions/call";
+import { TransactionIdRequiredError } from "./decisions/errors";
 import { decisionToolError } from "./decisions/respond";
 import type { UsagePropertyValue } from "./management/usage";
 import { PRINCIPAL_KEY, toMcpAuthInfo } from "./mcp-auth-info";
@@ -100,6 +102,10 @@ export type FromToolCall<T> = (args: Record<string, unknown>, principal: Princip
  * nor `lines`, is consumed before it runs (`requireAndConsume`); a tool
  * with `lines` is priced after it runs (`requireAndHold`): its worst case is
  * held, then settled from `usage` when it returns, or released when it fails.
+ *
+ * The call it pays for is the tool's name and its arguments as sent, every
+ * member kept, whose digest every decision sends as `call_digest`: a replay
+ * of the transaction id with other arguments is refused (58 §12 finding 1).
  */
 export interface ToolDecision {
   /** The customer's permission key. */
@@ -124,14 +130,22 @@ export interface ToolDecision {
   estimateMargin?: number | string;
   /** What an approver reads, where an approval rule gates the call. */
   summary?: FromToolCall<string | undefined>;
-  /** The call's details, digested to bind a one-call approval. Default: the arguments. */
+  /** The call's details, digested to bind a one-call approval. Default: the arguments as sent. */
   details?: FromToolCall<unknown>;
   /** The `cus_` id of the Customer that pays. Default: the token's organization's. */
   customerId?: FromToolCall<string | undefined>;
   /**
-   * The call's transaction id. Default: the MCP session id and the JSON-RPC
-   * request id, `{sessionId}:{requestId}`, stable across the transport's
-   * retries of one call. A server without sessions must give one.
+   * The call's transaction id. Without one, or when it answers undefined, it
+   * is, in this order (56 §6.2, 58 D7): the call's `idempotency_key`
+   * argument when it is a string that is not empty
+   * (`IDEMPOTENCY_KEY_ARGUMENT`, read from the arguments as sent); then the
+   * MCP session id and the JSON-RPC request id, `{sessionId}:{requestId}`,
+   * stable across the transport's retries of one call. A stateless server,
+   * as MCP 2026-07-28 is served, has no session id, so there a call with
+   * neither is not run: it is answered with a tool error asking for an
+   * `idempotency_key`. Declare `idempotency_key`, a string, in a paid tool's
+   * input schema, so a client can repeat a call it lost the answer to
+   * without paying twice.
    */
   transactionId?: (args: Record<string, unknown>, extra: ToolCallExtra) => string | undefined;
 }
@@ -155,6 +169,18 @@ export interface ToolScopesOptions {
 
 const valueOf = async <T>(v: T | FromToolCall<T> | undefined, args: Record<string, unknown>, principal: Principal) =>
   typeof v === "function" ? await (v as FromToolCall<T>)(args, principal) : v;
+
+const asArguments = (args: unknown): Record<string, unknown> =>
+  args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+
+/** Whether a request schema is `tools/call`'s, by its method literal, so two copies of the MCP SDK agree. */
+function isToolCallSchema(schema: unknown): boolean {
+  try {
+    return (schema as { shape?: { method?: { value?: unknown } } } | undefined)?.shape?.method?.value === "tools/call";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Holds every tool registered on `server` from now on to the scopes that list
@@ -192,6 +218,18 @@ const valueOf = async <T>(v: T | FromToolCall<T> | undefined, args: Record<strin
  * settled from the usage its result reports (`usage`), or at its held lines,
  * and released when it fails or answers a tool error.
  *
+ * Each decision pays for the tool's name and its arguments as sent, every
+ * member kept, sent as `call_digest` (pontive-spec 56 §5.1). Its transaction
+ * id is the map's `transactionId`, else the call's `idempotency_key`
+ * argument, else the MCP session id and the JSON-RPC request id; a call with
+ * none of them, on a stateless server, is not run (56 §6.2, 58 §12 finding
+ * 3). A transaction id billing will not replay, `idempotency_key_reused` or
+ * `idempotency_key_exhausted`, is a tool error saying the call was not run
+ * and needs a new key. The arguments as sent are read from the `tools/call`
+ * itself, which the tool's input schema may strip, so wrap the server before
+ * registering any tool: with `tools`, a server that already has one is
+ * refused.
+ *
  * ```ts
  * const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs);
  * server.registerTool("read_file", { description: "Read a file" }, handler); // needs a scope listing read_file
@@ -215,6 +253,41 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
   if (options.tools && Object.keys(options.tools).length && !options.decisions) {
     throw new Error("pontive: withToolScopes' tools need decisions: pass pontive.decisions");
   }
+
+  // Each tools/call's arguments as sent, by the request's extra, which the
+  // SDK hands the tool's handler: a paid tool's call digests them, every
+  // member kept, and reads its idempotency_key there, both of which the
+  // tool's input schema may strip (pontive-spec 56 §5.1, §6.2).
+  const sent = new WeakMap<object, { arguments: unknown }>();
+  let hooked = true;
+  try {
+    server.server.assertCanSetRequestHandler("tools/call");
+  } catch {
+    hooked = false; // A tool was registered already, so the SDK's tools/call handler is in place.
+  }
+  if (hooked) {
+    type Handler = (request: unknown, extra: unknown) => unknown;
+    const setRequestHandler = server.server.setRequestHandler.bind(server.server) as (schema: unknown, handler: Handler) => void;
+    server.server.setRequestHandler = ((schema: unknown, handler: Handler) =>
+      setRequestHandler(
+        schema,
+        isToolCallSchema(schema)
+          ? (request, extra) => {
+              if (extra && typeof extra === "object") {
+                sent.set(extra, { arguments: (request as { params?: { arguments?: unknown } } | undefined)?.params?.arguments });
+              }
+              return handler(request, extra);
+            }
+          : handler,
+      )) as never;
+  } else if (options.tools && Object.keys(options.tools).length) {
+    throw new Error(
+      "pontive: wrap the server with withToolScopes before registering any tool: a paid tool's call is read from the tools/call as sent",
+    );
+  }
+  // The arguments as sent, or the handler's when the call was not seen.
+  const sentArguments = (extra: Extra | undefined, parsed: unknown): unknown =>
+    extra && typeof extra === "object" && sent.has(extra) ? sent.get(extra)!.arguments : parsed;
 
   // While a person must approve: URL-mode elicitation when the client
   // declared it, then one retry; the error that stands, or none once allowed.
@@ -255,11 +328,13 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
       // The handler's last argument is the request's extra; the first, with an input schema, the arguments.
       const extra = args[args.length - 1] as Extra | undefined;
       const toolArgs = args.length > 1 ? args[0] : {};
+      // The approval binding digests the arguments as sent, as the HTTP layer's gate does.
+      const asSent = sentArguments(extra, toolArgs);
       const principal = principalOf(extra?.authInfo);
       if (!principal) throw new Error(`the tool "${ref.name}" needs a verified Pontive access token`);
       const name = ref.name;
       const authorize = (requestId?: string) =>
-        rs.authorizeToolCall(principal, name, toolArgs, {
+        rs.authorizeToolCall(principal, name, asArguments(asSent), {
           ...(ref.title ? { title: ref.title } : {}),
           ...(requestId ? { requestId } : {}),
           // A call the HTTP layer already let through is not asked about again.
@@ -274,7 +349,7 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
       }
       const paid = options.tools?.[name];
       if (!paid) return callback(...args);
-      return decide(name, paid, principal, (toolArgs ?? {}) as Record<string, unknown>, extra, () => callback(...args));
+      return decide(name, paid, principal, asArguments(toolArgs), asSent, extra, () => callback(...args));
     };
 
   // The tool's decision, before it runs (pontive-spec 56 §6.2): a consume, or a hold settled or released after.
@@ -283,26 +358,32 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
     paid: ToolDecision,
     principal: Principal,
     args: Record<string, unknown>,
+    asSent: unknown,
     extra: Extra | undefined,
     run: () => unknown,
   ): Promise<unknown> => {
     const decisions = options.decisions!;
-    const transactionId =
-      paid.transactionId?.(args, extra ?? {}) ??
-      (extra?.sessionId && extra.requestId !== undefined ? `${extra.sessionId}:${extra.requestId}` : undefined);
-    if (!transactionId) {
-      throw new Error(`pontive: the tool "${name}" has no transaction id: no MCP session; give transactionId in its decision`);
+    // The map's, else the idempotency_key argument as sent, else the session and request id (56 §6.2).
+    let transactionId: string;
+    try {
+      transactionId = toolTransactionId(paid.transactionId?.(args, extra ?? {}), asSent, extra?.sessionId, extra?.requestId);
+    } catch (err) {
+      if (err instanceof TransactionIdRequiredError) return decisionToolError(name, err);
+      throw err;
     }
+    // The tool's name and its arguments as sent, every member kept (56 §5.1).
+    const call: DecisionCall = { name, arguments: asSent };
     const [resource, summary, details, customerId] = await Promise.all([
       valueOf(paid.resource, args, principal),
       paid.summary?.(args, principal),
-      paid.details ? paid.details(args, principal) : args,
+      paid.details ? paid.details(args, principal) : asArguments(asSent),
       paid.customerId?.(args, principal),
     ]);
     const common = {
       permission: paid.permission,
       resource: resource!,
       transactionId,
+      call,
       approval: { ...(summary ? { summary } : {}), ...(details !== undefined ? { details } : {}) },
       ...(customerId ? { customerId } : {}),
       ...(options.onBackgroundError ? { onBackgroundError: options.onBackgroundError } : {}),
@@ -407,3 +488,4 @@ function settledAsHeld(line: DecisionHoldLine): SettleLine {
 
 export { approvalToolError } from "./approval";
 export { decisionToolError } from "./decisions/respond";
+export { IDEMPOTENCY_KEY_ARGUMENT, toolTransactionId } from "./decisions/call";
