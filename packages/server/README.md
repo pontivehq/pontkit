@@ -129,7 +129,11 @@ credential not exchanged); a denial resolves `false`. In the resource
 server's approval gates any of these but `invalid_token` fails closed as
 `approval_unavailable`, logged once. A token is never put in a URL: every
 call is a `POST`, and a delegated principal is the subject
-`{ "type": "token", "id": <token> }` in the body.
+`{ "type": "token", "id": <token>, "properties": { "audience": <principal.audience> } }`
+in the body. `principal.audience` is the API's identifier the resource server
+verified the token for, its `resource`: Pontive refuses a token whose `aud`
+lacks it, `invalid_token`, so a token minted for another API of the instance
+is refused too (pontive-spec 58 §12 finding 2).
 
 ## Agent approvals
 

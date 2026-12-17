@@ -22,7 +22,11 @@ import type { Principal } from "./resource-server";
  * `principal.isDelegated`) the client sends the raw token, and Pontive
  * derives the user and the agent from it and answers for the intersection of
  * the two. Checking by `principal.sub` would answer for the user alone, wider
- * than the agent may act; this client never does that.
+ * than the agent may act; this client never does that. A token is sent with
+ * the API's identifier it was verified for, `principal.audience`, as
+ * `subject.properties.audience`: Pontive refuses a token whose `aud` lacks
+ * it, `invalid_token`, so a token minted for another API of the instance is
+ * refused too (pontive-spec 58 §12 finding 2).
  *
  * Any other principal is checked by subject, as itself, except in an action
  * check (below), which always sends the token.
@@ -418,10 +422,15 @@ export function createAuthorizationClient(config: AuthorizationClientConfig): Au
   // evaluates as the (user, agent) pair (subject type `token`, Pontive's
   // extension), and in an action check, where a bare user subject would hide
   // a third-party client from the approval rules (pontive-spec 51 §5.1); the
-  // principal by its kind and id otherwise.
+  // principal by its kind and id otherwise. A token goes with the API's
+  // identifier the resource server verified it for, as
+  // subject.properties.audience, so Pontive refuses a token minted for
+  // another API too (pontive-spec 58 §12 finding 2).
   const byToken = (principal: Principal, action = false) => principal.isDelegated || action;
-  const subject = (principal: Principal, action = false): { type: string; id: string } =>
-    byToken(principal, action) ? { type: "token", id: principal.token } : { type: principal.kind, id: principal.sub };
+  const subject = (principal: Principal, action = false): { type: string; id: string; properties?: { audience: string } } =>
+    byToken(principal, action)
+      ? { type: "token", id: principal.token, ...(principal.audience ? { properties: { audience: principal.audience } } : {}) }
+      : { type: principal.kind, id: principal.sub };
 
   const check: AuthorizationClient["check"] = async (principal, permission, resource, options) => {
     // The token's scope conjunct first, before anything is asked (pontive-spec 56 D7): without the

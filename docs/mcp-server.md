@@ -387,9 +387,16 @@ type Principal = {
     origin: "cimd" | "dcr";
   };
   token: string;                 // the raw token
+  audience: string;              // the API it was verified for: the resource server's resource
   claims: Record<string, unknown>;   // every claim of the token, the claims template's among them
 };
 ```
+
+`audience` is the API's identifier the token's `aud` holds. A check by token
+and a decision send it to Pontive, as `subject.properties.audience` and as
+`audience`, so Pontive refuses a token minted for another API of the same
+instance, `invalid_token`, as a second line behind the resource server's own
+`aud` check.
 
 **A delegated principal is not the user.** When an agent holds a token for a
 user (`isDelegated: true`, `actor.kind: "agent"`), `sub` is the user and

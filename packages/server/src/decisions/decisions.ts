@@ -81,6 +81,13 @@ export interface DecisionPrincipal extends TokenPrincipal {
   token: string;
   /** The token's granted scopes, which `scopes` are tested against. */
   scopes: string[];
+  /**
+   * The API's identifier the token was verified for, the resource server's
+   * `resource`: sent as the decision's `audience`, so Pontive refuses a token
+   * minted for another API of the instance too, `invalid_token` (pontive-spec
+   * 58 §12 finding 2). Every `Principal` the resource server verified has it.
+   */
+  audience?: string;
 }
 
 /** What both forms of a decision take. */
@@ -436,6 +443,7 @@ export class Decisions extends GeneratedDecisions {
     const approval = options.approval ? await wireApproval(options.approval) : undefined;
     return {
       token: principal.token,
+      ...(principal.audience ? { audience: principal.audience } : {}),
       permission: options.permission,
       resource: { type: options.resource.type, id: options.resource.id },
       ...(approval ? { approval } : {}),

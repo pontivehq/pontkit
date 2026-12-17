@@ -209,6 +209,7 @@ describe("verify", () => {
       approvalScopes: [],
       isDelegated: false,
       token: t,
+      audience: RESOURCE,
       claims: expect.objectContaining({ sub: "user_1", org_id: "org_1", client_id: "app_1" }),
     });
   });
@@ -1043,7 +1044,7 @@ describe("approvals (pontive-spec 51)", () => {
         {
           auth: `Bearer ${SECRET}`,
           body: {
-            subject: { type: "token", id: t },
+            subject: { type: "token", id: t, properties: { audience: RESOURCE } },
             action: { name: "invoice_pay" },
             resource: { type: "invoice", id: "res_inv42" },
             context: {
@@ -1125,7 +1126,7 @@ describe("approvals (pontive-spec 51)", () => {
         {
           auth: `Bearer ${SECRET}`,
           body: {
-            subject: { type: "token", id: t },
+            subject: { type: "token", id: t, properties: { audience: RESOURCE } },
             action: { name: "files:write" },
             resource: { type: "sys_api", id: "api_1" },
             context: {

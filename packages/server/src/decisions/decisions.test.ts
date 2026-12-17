@@ -93,6 +93,15 @@ describe("requireAndConsume", () => {
     expect(seen[0]!.body).toMatchObject({ token: "delegated-token", mode: "consume", quantity: "12" });
   });
 
+  it("names the API the token was verified for as audience, and none without one (58 §12 finding 2)", async () => {
+    const { pontive, seen } = client(() => json(200, allowed(consumption)));
+    const options = { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1" };
+    await pontive.decisions.requireAndConsume({ ...principal, audience: "https://api.acme.com/mcp" }, options);
+    await pontive.decisions.requireAndConsume(principal, options);
+    expect(seen[0]!.body!.audience).toBe("https://api.acme.com/mcp");
+    expect(seen[1]!.body).not.toHaveProperty("audience");
+  });
+
   it("does not retry a consume_busy itself past the deadline, and passes other 429s through untried", async () => {
     const { pontive, seen } = client(() => json(429, { error: { code: "rate_limited", message: "slow down" } }, { "retry-after": "0" }));
     const err = await pontive.decisions

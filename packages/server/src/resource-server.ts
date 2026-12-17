@@ -92,6 +92,14 @@ interface PrincipalBase {
   /** The raw token, e.g. to check permissions by token. */
   token: string;
   /**
+   * The API's identifier the token was verified for: the resource server's
+   * `resource`, which the token's `aud` holds. A check by token
+   * (`@pontive/server/authorization`) and a decision (`pontive.decisions`)
+   * send it as `audience`, so Pontive refuses a token minted for another API
+   * of the instance too, `invalid_token` (pontive-spec 58 §12 finding 2).
+   */
+  audience: string;
+  /**
    * Every claim of the verified token: the claims template's (say
    * `legacy_user_id`) beside the standard ones the fields above are read
    * from. A claim is whatever the issuer wrote, so check its type before
@@ -1135,6 +1143,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
         : {}),
       ...thirdPartyClientOf(payload.third_party_client),
       token,
+      audience: resource,
       claims: payload,
     };
 

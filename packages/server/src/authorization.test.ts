@@ -20,6 +20,7 @@ import type { Principal } from "./resource-server";
 const MGMT = "https://api.us.pontive.com";
 const AUTHZ = "https://authz.us.pontive.com";
 const ISSUER = "https://acme.auth.us.pontive.app";
+const AUDIENCE = "https://api.acme.com/mcp";
 
 const user: Principal = {
   sub: "user_u",
@@ -33,6 +34,7 @@ const user: Principal = {
   approvalScopes: [],
   isDelegated: false,
   token: "user-token",
+  audience: AUDIENCE,
   claims: {},
 };
 
@@ -49,6 +51,7 @@ const delegated: Principal = {
   isDelegated: true,
   actor: { sub: "agt_g", kind: "agent", agentInstance: "run-1" },
   token: "delegated-token",
+  audience: AUDIENCE,
   claims: {},
 };
 
@@ -137,11 +140,18 @@ describe("check", () => {
     expect(await client().check(delegated, "doc:write", doc)).toBe(true);
     const body = mgmt.calls[0]!.body!;
     expect(body).toEqual({
-      subject: { type: "token", id: "delegated-token" },
+      subject: { type: "token", id: "delegated-token", properties: { audience: AUDIENCE } },
       action: { name: "doc:write" },
       resource: { type: "doc", id: "res_1" },
     });
     expect(JSON.stringify(body)).not.toContain("user_u");
+  });
+
+  it("names the API the token was verified for as subject.properties.audience, and none without one (58 §12 finding 2)", async () => {
+    await client().check(delegated, "doc:write", doc);
+    expect(mgmt.calls[0]!.body!.subject).toEqual({ type: "token", id: "delegated-token", properties: { audience: AUDIENCE } });
+    await client().check({ ...delegated, audience: "" }, "doc:write", doc);
+    expect(mgmt.calls[1]!.body!.subject).toEqual({ type: "token", id: "delegated-token" });
   });
 
   it("asks an explicit authz host, or the management origin when it has no api. label", async () => {
@@ -267,7 +277,7 @@ describe("checkBatch", () => {
     expect((mgmt.calls[0]!.body!.evaluations as unknown[]).length).toBe(100);
     expect((mgmt.calls[1]!.body!.evaluations as unknown[]).length).toBe(5);
     for (const c of mgmt.calls) {
-      expect(c.body).toHaveProperty("subject", { type: "token", id: "delegated-token" });
+      expect(c.body).toHaveProperty("subject", { type: "token", id: "delegated-token", properties: { audience: AUDIENCE } });
     }
   });
 
@@ -315,7 +325,7 @@ describe("listAccessible", () => {
     expect(call.url).toBe(`${AUTHZ}/access/v1/search/resource`);
     expect(call.url).not.toContain("delegated-token");
     expect(call.body).toEqual({
-      subject: { type: "token", id: "delegated-token" },
+      subject: { type: "token", id: "delegated-token", properties: { audience: AUDIENCE } },
       action: { name: "doc:read" },
       resource: { type: "doc" },
       page: { token: "2", limit: 10 },
@@ -399,7 +409,7 @@ describe("filterAccessible", () => {
     const body = batchCalls()[0]!.body!;
     // Each distinct id is asked about once.
     expect((body.evaluations as { resource: { id: string } }[]).map((e) => e.resource.id)).toEqual(["res_2", "res_1", "res_4"]);
-    expect(body).toHaveProperty("subject", who.isDelegated ? { type: "token", id: "delegated-token" } : { type: "user", id: "user_u" });
+    expect(body).toHaveProperty("subject", who.isDelegated ? { type: "token", id: "delegated-token", properties: { audience: AUDIENCE } } : { type: "user", id: "user_u" });
   });
 
   it("asks nothing for no items, or none with an id", async () => {
@@ -436,7 +446,7 @@ describe("filterAccessible", () => {
       expect((b.page as { limit: number }).limit).toBe(100);
       expect(b.action).toEqual({ name: "doc:read" });
       expect(b.resource).toEqual({ type: "doc" });
-      expect(b.subject).toEqual(who.isDelegated ? { type: "token", id: "delegated-token" } : { type: "user", id: "user_u" });
+      expect(b.subject).toEqual(who.isDelegated ? { type: "token", id: "delegated-token", properties: { audience: AUDIENCE } } : { type: "user", id: "user_u" });
     }
   });
 
@@ -554,7 +564,7 @@ describe("approvals (pontive-spec 51)", () => {
         approval: { summary: "Pay invoice INV-0042", detailsDigest: "sha256:ab", requestId: "apr_1" },
       });
       expect(mgmt.calls[0]!.body).toEqual({
-        subject: { type: "token", id: "user-token" },
+        subject: { type: "token", id: "user-token", properties: { audience: AUDIENCE } },
         action: { name: "invoice_pay" },
         resource: { type: "invoice", id: "res_inv42" },
         context: { approval: { summary: "Pay invoice INV-0042", details_digest: "sha256:ab" }, approval_request_id: "apr_1" },
@@ -563,7 +573,7 @@ describe("approvals (pontive-spec 51)", () => {
 
     it("sends an empty approval for an action check with nothing to say, by token even for a user, so a third-party client is gated", async () => {
       expect(await client().check(user, "doc:write", doc, { approval: {} })).toBe(true);
-      expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "token", id: "user-token" }, context: { approval: {} } });
+      expect(mgmt.calls[0]!.body).toMatchObject({ subject: { type: "token", id: "user-token", properties: { audience: AUDIENCE } }, context: { approval: {} } });
     });
 
     it("throws ApprovalDeniedError after a denial or an expiry, and an ApprovalError at a limit", async () => {
