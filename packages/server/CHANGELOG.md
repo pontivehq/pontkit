@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.2](https://github.com/revotech-group/pontkit/compare/server-v1.33.1...server-v1.33.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **server:** the management client from management-api v1.180.1, whose sign-up fields are login_ids ([dd9c88e](https://github.com/revotech-group/pontkit/commit/dd9c88ea28cc6e2861b9968cb36ac85f2ead760c))
+
 ## [1.33.1](https://github.com/revotech-group/pontkit/compare/server-v1.33.0...server-v1.33.1) (2026-12-17)
 
 
