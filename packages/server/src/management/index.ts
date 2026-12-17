@@ -40,6 +40,7 @@ export {
   BadRequestError,
   ConflictError,
   ConsumeBusyError,
+  EffectiveAtBeforeRatesError,
   EntitlementUnavailableError,
   InstalledAgentLimitReachedError,
   InternalServerError,

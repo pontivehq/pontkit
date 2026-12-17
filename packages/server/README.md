@@ -232,7 +232,8 @@ const page = await pontive.users.list({ limit: 50 }); // or one page: page.data,
   `ActorLimitNotAllowedError`, `ActorLimitNotEditableError`,
   `ActorLimitTargetInvalidError` and `ActorLimitMeasureUnsupportedError`; so
   does an install past an organization's installed-agent limit,
-  `InstalledAgentLimitReachedError`.
+  `InstalledAgentLimitReachedError`, and a catalog import whose `effective_at`
+  would leave a rate series unpriced, `EffectiveAtBeforeRatesError`.
 - **Headers.** `await call.withResponse()` gives `{ data, response }`, for a
   header such as the `ETag` an `if_match` update needs.
 - **Billing** is typed like the rest: `pontive.billing.customers.create({ name:
@@ -245,28 +246,72 @@ The client is generated from the management API's OpenAPI documents;
 
 Billing renders ready-made catalogs, such as `ai_credits_starter`: prepaid AI
 credits over token meters, priced per model, with a free plan, a per-seat plan
-and an agents add-on. A render is an ordinary catalog document; import it with
-`mode: "create_only"`, which adds what is new and reports anything that exists
-with a difference as a conflict, so a template never changes what you have.
+and an agents add-on. Import one by reference: name the template, its version
+and its parameters, and billing renders it and imports what it rendered, so the
+document never passes through your code. `mode: "create_only"` adds what is new
+and reports anything that exists with a difference as a conflict, so a template
+never changes what you have.
 
 ```ts
 for await (const t of pontive.billing.catalog.templates.list()) {
   console.log(t.key, t.version, t.parameters.map((p) => `${p.key}${p.required ? "" : ` = ${JSON.stringify(p.default_value)}`}`));
 }
 
-const { document } = await pontive.billing.catalog.templates.render("ai_credits_starter", {
-  parameters: { key_prefix: "acme", currency: "EUR", seat_price: "25", providers: ["anthropic"] },
-}); // version: the latest unless you name one
-const plan = await pontive.billing.catalog.import({ document, mode: "create_only" }); // a dry run by default
-if (plan.conflicts.length === 0) await pontive.billing.catalog.import({ document, mode: "create_only", dry_run: false });
+const template = { key: "ai_credits_starter", parameters: { key_prefix: "acme", currency: "EUR", seat_price: "25", providers: ["anthropic"] } };
+const plan = await pontive.billing.catalog.import({ template, mode: "create_only" }); // a dry run of the latest version
+// plan.template echoes the version billing rendered and every parameter, defaults resolved.
+if (plan.conflicts.length === 0) {
+  await pontive.billing.catalog.import({ template: { ...template, version: plan.template!.version }, mode: "create_only", dry_run: false });
+}
 ```
 
-A parameter left out takes its default. An unknown template or version is
-`NotFoundError` (`template_not_found`), and an invalid parameter
-`UnprocessableEntityError` (`template_parameters_invalid`), with one `details`
-entry per parameter, `parameters.<key>`. Both calls need `sys:billing:read`
-and write nothing. A catalog rendered with a `key_prefix` is metered by
-`pontive.ai` with the same `keyPrefix`.
+An apply that is not a dry run must name `template.version`, so what the dry
+run planned is what applies, whatever billing release comes between; the plan's
+`template.version` is that version. A parameter left out takes its default.
+
+Billing records every applied import of a template, and
+`templates.listImports(key, params?)` lists them, newest first, each with the
+parameters it was rendered with. To update to a newer version, apply it with
+the newest record's parameters for your key prefix: defaults in place of your
+own markup or credit price would reprice every model.
+
+```ts
+import type { CatalogTemplateImport } from "@pontive/server/management";
+
+let previous: CatalogTemplateImport | undefined;
+for await (const r of pontive.billing.catalog.templates.listImports("ai_credits_starter")) {
+  if (r.key_prefix === "acme") {
+    previous = r; // newest first
+    break;
+  }
+}
+const update = { key: "ai_credits_starter", parameters: previous!.parameters };
+const dry = await pontive.billing.catalog.import({ template: update }); // mode apply, a dry run of the latest version
+await pontive.billing.catalog.import({ template: { ...update, version: dry.template!.version }, dry_run: false });
+```
+
+`templates.getVersion(key, version)` reads one version's parameters, the latest
+or an older one: a render or an import naming an older version takes that
+version's parameters and refuses any other. A released version is never
+removed, but applying an older one is no rollback: it only appends its prices
+from `effective_at`, and models a newer version added stay.
+
+`effective_at` is when changed rates start, now when left out. One that would
+leave a rate series unpriced, for a template any `effective_at` before the first
+of its version's month on a rate card priced earlier, is refused as
+`EffectiveAtBeforeRatesError` (`422 effective_at_before_rates`), on a dry run
+too. A future `effective_at` schedules the change: until then, a model new in
+the version is priced at the rate card's default rate.
+
+`templates.render(key, body?)` still answers the document, headed by
+`"template": { key, version, parameters }`, to read or edit before importing
+it as `document`. An unknown template or version is `NotFoundError`
+(`template_not_found`), and an invalid parameter `UnprocessableEntityError`
+(`template_parameters_invalid`), with one `details` entry per parameter,
+`template.parameters.<key>` on an import and `parameters.<key>` on a render.
+The reads need `sys:billing:read`, the import `sys:billing:manage`. A catalog
+rendered with a `key_prefix` is metered by `pontive.ai` with the same
+`keyPrefix`.
 
 ### Installed agents
 

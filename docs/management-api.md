@@ -151,6 +151,11 @@ refusals of `pontive.billing.actorLimits` and `pontive.me.billing`'s
 | `ActorLimitTargetInvalidError` | 422 | `actor_limit_target_invalid`: a target the source does not take; `param` names the field |
 | `ActorLimitMeasureUnsupportedError` | 422 | `actor_limit_measure_unsupported`: a measure an actor limit cannot count |
 
+`EffectiveAtBeforeRatesError`, an `UnprocessableEntityError`, is `422
+effective_at_before_rates`, `param` `effective_at`: a catalog import whose
+`effective_at` would leave a rate series unpriced. Its message names the
+earliest `effective_at` that leaves no gap.
+
 `InstalledAgentLimitReachedError`, a `ConflictError`, is `409
 installed_agent_limit_reached`: an install, an organization agent's creation or
 a resume would pass one of the organization's installed-agent limits. Its
@@ -173,25 +178,61 @@ try {
 
 ## Catalog templates
 
-`pontive.billing.catalog.templates` lists the catalogs billing renders, such
-as `ai_credits_starter`, and renders one: `list(params?)`, paged, answers each
-`CatalogTemplate` at its latest version, its `parameters` and `versions`;
-`render(template, body?)` answers `{ document }`, a `billing-catalog/v1`
-document headed by `"template": { key, version }`. Import the document with
-`mode: "create_only"`, which adds new objects only and makes anything that
-exists with a difference a conflict.
+`pontive.billing.catalog.templates` reads the catalogs billing renders, such as
+`ai_credits_starter`:
+
+- `list(params?)`, paged, answers each `CatalogTemplate` at its latest
+  version, with its `parameters` and `versions`;
+- `getVersion(template, version)` answers a `CatalogTemplateVersion`, one
+  version's `parameters`, the latest or an older one;
+- `listImports(template, params?)`, paged, answers billing's record of the
+  template's applied imports, newest first, each a `CatalogTemplateImport`
+  with its `version`, `parameters`, `key_prefix`, `mode`, `source`,
+  `effective_at`, `created_at` and `actor`;
+- `render(template, body?)` answers `{ document }`, a `billing-catalog/v1`
+  document headed by `"template": { key, version, parameters }`.
+
+`pontive.billing.catalog.import` takes exactly one of `document` and
+`template: { key, version?, parameters }`. By reference, billing renders the
+template and imports what it rendered, so the document never passes through
+your code. Dry run first, which is the default, then apply with the version the
+plan's `template` echoes: an apply that is not a dry run must name it.
 
 ```ts
-const { document } = await pontive.billing.catalog.templates.render("ai_credits_starter", {
-  version: "2026-12", // the latest when left out
-  parameters: { key_prefix: "acme", currency: "EUR" }, // each left out takes its default
-});
-const plan = await pontive.billing.catalog.import({ document, mode: "create_only", dry_run: false });
+const template = { key: "ai_credits_starter", parameters: { key_prefix: "acme", currency: "EUR" } }; // each left out takes its default
+const plan = await pontive.billing.catalog.import({ template, mode: "create_only" }); // the latest version
+if (plan.conflicts.length === 0) {
+  await pontive.billing.catalog.import({ template: { ...template, version: plan.template!.version }, mode: "create_only", dry_run: false });
+}
 ```
 
+To update to a newer version, apply it with the parameters of the newest
+import under your key prefix, so your markup or credit price stays yours:
+
+```ts
+let previous: CatalogTemplateImport | undefined;
+for await (const r of pontive.billing.catalog.templates.listImports("ai_credits_starter")) {
+  if (r.key_prefix === "acme") {
+    previous = r;
+    break;
+  }
+}
+const update = { key: "ai_credits_starter", parameters: previous!.parameters };
+const dry = await pontive.billing.catalog.import({ template: update }); // mode apply
+await pontive.billing.catalog.import({ template: { ...update, version: dry.template!.version }, dry_run: false });
+```
+
+Applying an older version is no rollback: it only appends its prices from
+`effective_at`, and models a newer version added stay. A future `effective_at`
+schedules the change, and until then a model new in the version is priced at
+the rate card's default rate. An `effective_at` that would leave a rate series
+unpriced, for a template any before the first of its version's month on a rate
+card priced earlier, is `EffectiveAtBeforeRatesError`, on a dry run too.
+
 `template_not_found` is a `404`, `template_parameters_invalid` a `422` with
-one `details` entry per parameter, `parameters.<key>`. Both need
-`sys:billing:read`; neither writes anything.
+one `details` entry per parameter, `template.parameters.<key>` on an import and
+`parameters.<key>` on a render. The reads need `sys:billing:read` and write
+nothing; the import needs `sys:billing:manage`.
 
 ## Installed agents
 

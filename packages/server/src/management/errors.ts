@@ -220,6 +220,28 @@ export class InstalledAgentLimitReachedError extends ConflictError {
   }
 }
 
+// --- catalog import (pontive-spec 34, Catalog templates) ------------------------------------------
+
+/**
+ * 422 `effective_at_before_rates`: the import's `effective_at` would end a
+ * rate series on a rate card the instance has while the document's first rate
+ * of that series starts later, leaving the series unpriced in between. For a
+ * template that is any `effective_at` before the first of its version's month
+ * on a card priced earlier. `param` is `effective_at`, and the message names
+ * the earliest `effective_at` that leaves no gap. Refused on a dry run too; a
+ * `create_only` import is never refused so.
+ *
+ * ```ts
+ * try {
+ *   await pontive.billing.catalog.import({ template, effective_at: "2026-11-20T00:00:00Z" });
+ * } catch (err) {
+ *   if (err instanceof EffectiveAtBeforeRatesError) return err.message; // "… use an effective_at at or after 2026-12-01T00:00:00Z"
+ *   throw err;
+ * }
+ * ```
+ */
+export class EffectiveAtBeforeRatesError extends UnprocessableEntityError {}
+
 // --- decisions (pontive-spec 56 §5.8, §8) ---------------------------------------------------------
 
 /**
@@ -266,6 +288,8 @@ const CODE = new Map<string, { status: number; kind: ErrorClass }>([
   ["consume_busy", { status: 429, kind: ConsumeBusyError }],
   // Installed agents.
   ["installed_agent_limit_reached", { status: 409, kind: InstalledAgentLimitReachedError }],
+  // The catalog import.
+  ["effective_at_before_rates", { status: 422, kind: EffectiveAtBeforeRatesError }],
   // Decisions.
   ["authorization_unavailable", { status: 503, kind: AuthorizationUnavailableError }],
   ["entitlement_unavailable", { status: 503, kind: EntitlementUnavailableError }],
