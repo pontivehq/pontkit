@@ -260,9 +260,9 @@ metadata, registers with your instance, opens the sign-in and consent page
   with Pontive Tollgate, Pontive's external authorization service, which is
   available: agentgateway's `extAuthz` policy calls it, and it checks
   permissions and records usage in one decision per call, approvals and
-  limits included. Its image is `ghcr.io/pontivehq/tollgate`, 0.1.2 pinned by
+  limits included. Its image is `ghcr.io/pontivehq/tollgate`, 0.1.3 pinned by
   its digest,
-  `ghcr.io/pontivehq/tollgate@sha256:3b40a73743d59dd92df61b51166254e46edef88ccc03fe721f92275d1d2602e6`.
+  `ghcr.io/pontivehq/tollgate@sha256:1732451f133b85a06420c43a363aac273460f3a025d756194783e966d05016cb`.
   Leave the `extAuthz` cache unset on the routes it decides, and set
   Tollgate's `-decision-timeout` to the policy's `requestTimeout`; see
   [Authorize calls at your gateway](https://www.pontive.com/docs/guides/authorize-calls-at-your-gateway).

@@ -257,10 +257,10 @@ Pontive's external authorization service for Envoy's `ext_authz` filter, is
 available: a container you run beside Envoy that verifies the token itself,
 maps routes and MCP tools to permissions, and answers each call you map with
 one authorization and billing decision, approvals and limits included. Its
-image is `ghcr.io/pontivehq/tollgate`; pin 0.1.2 by its digest:
+image is `ghcr.io/pontivehq/tollgate`; pin 0.1.3 by its digest:
 
 ```
-ghcr.io/pontivehq/tollgate@sha256:3b40a73743d59dd92df61b51166254e46edef88ccc03fe721f92275d1d2602e6
+ghcr.io/pontivehq/tollgate@sha256:1732451f133b85a06420c43a363aac273460f3a025d756194783e966d05016cb
 ```
 
 With Tollgate in front, its `ext_authz` filter takes the place of `jwt_authn`
