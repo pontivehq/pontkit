@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.6](https://github.com/revotech-group/pontkit/compare/server-v1.33.5...server-v1.33.6) (2026-12-17)
+
+
+### Bug Fixes
+
+* **server:** a paid MCP tool's session fallback transaction id hashes the session id ([09f3951](https://github.com/revotech-group/pontkit/commit/09f39512a353e5ff73e56c50bed01b5fff4e0c4b))
+
 ## [1.33.5](https://github.com/revotech-group/pontkit/compare/server-v1.33.4...server-v1.33.5) (2026-12-17)
 
 
