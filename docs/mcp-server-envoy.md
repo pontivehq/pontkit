@@ -252,13 +252,23 @@ checks tool scopes at the gateway
 
 Scopes are consent, not permission: whether the user may do what a call asks
 is your server's check, on the token's `roles` and `permissions` or Pontive's
-authorization check. A Pontive external authorization service for Envoy's
-`ext_authz` filter is planned: a container you run beside Envoy that maps
-routes and MCP tools to permissions and answers each call with one
-authorization and billing decision. Until then, `jwt_authn` and RBAC as above
-are the gateway's part.
+authorization check, or the gateway's, with Pontive Tollgate. Tollgate,
+Pontive's external authorization service for Envoy's `ext_authz` filter, is
+available: a container you run beside Envoy that verifies the token itself,
+maps routes and MCP tools to permissions, and answers each call you map with
+one authorization and billing decision, approvals and limits included. Its
+image is `ghcr.io/pontivehq/tollgate`; pin 0.1.2 by its digest:
+
+```
+ghcr.io/pontivehq/tollgate@sha256:3b40a73743d59dd92df61b51166254e46edef88ccc03fe721f92275d1d2602e6
+```
+
+With Tollgate in front, its `ext_authz` filter takes the place of `jwt_authn`
+and RBAC above. The map, the image's signature and the Envoy configuration are
+in [Authorize calls at your gateway](https://www.pontive.com/docs/guides/authorize-calls-at-your-gateway).
 
 ## See also
 
+- [Authorize calls at your gateway](https://www.pontive.com/docs/guides/authorize-calls-at-your-gateway), Pontive Tollgate beside Envoy, Istio or agentgateway
 - [Secure an MCP server with Pontive and agentgateway](./mcp-server-agentgateway.md)
 - [Protect an MCP server with Pontive (TypeScript)](./mcp-server.md)

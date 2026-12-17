@@ -256,12 +256,19 @@ metadata, registers with your instance, opens the sign-in and consent page
 - **Scopes are consent, not permission.** A tool scope says the user let the
   client call the tool. Whether the user may do what the call asks is your
   server's check, on `roles` and `permissions` or Pontive's authorization
-  check ([mcp-server.md](./mcp-server.md#the-principal)). agentgateway can also
-  call an external authorization service per request (`extAuthz`); a Pontive
-  decision service for it, which checks permissions and records usage in one
-  call, is planned.
+  check ([mcp-server.md](./mcp-server.md#the-principal)), or the gateway's,
+  with Pontive Tollgate, Pontive's external authorization service, which is
+  available: agentgateway's `extAuthz` policy calls it, and it checks
+  permissions and records usage in one decision per call, approvals and
+  limits included. Its image is `ghcr.io/pontivehq/tollgate`, 0.1.2 pinned by
+  its digest,
+  `ghcr.io/pontivehq/tollgate@sha256:3b40a73743d59dd92df61b51166254e46edef88ccc03fe721f92275d1d2602e6`.
+  Leave the `extAuthz` cache unset on the routes it decides, and set
+  Tollgate's `-decision-timeout` to the policy's `requestTimeout`; see
+  [Authorize calls at your gateway](https://www.pontive.com/docs/guides/authorize-calls-at-your-gateway).
 
 ## See also
 
+- [Authorize calls at your gateway](https://www.pontive.com/docs/guides/authorize-calls-at-your-gateway), Pontive Tollgate beside agentgateway, Envoy or Istio
 - [Secure an MCP server with Pontive and Envoy](./mcp-server-envoy.md)
 - [Protect an MCP server with Pontive (TypeScript)](./mcp-server.md), the middleware in your server
