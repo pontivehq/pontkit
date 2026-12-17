@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.7](https://github.com/revotech-group/pontkit/compare/server-v1.33.6...server-v1.33.7) (2026-12-17)
+
+
+### Bug Fixes
+
+* **server:** regenerate from management-api v1.180.8 and platform-management-api v1.69.1, the instance's powered_by_badge ([85e9290](https://github.com/revotech-group/pontkit/commit/85e9290360be354af069ea86f23986536f8dfc66))
+
 ## [1.33.6](https://github.com/revotech-group/pontkit/compare/server-v1.33.5...server-v1.33.6) (2026-12-17)
 
 
