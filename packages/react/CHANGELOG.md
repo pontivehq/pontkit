@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.4](https://github.com/revotech-group/pontkit/compare/react-v1.33.3...react-v1.33.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/react needs oidc-client 1.17.0, whose passkeyAutofill lets the screen show a passkey picked in the autofill signing in ([d8999f9](https://github.com/revotech-group/pontkit/commit/d8999f92556dc43311dcee9fdf92e0d05912ff59))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.3 to ^1.33.4
+
 ## [1.33.3](https://github.com/revotech-group/pontkit/compare/react-v1.33.2...react-v1.33.3) (2026-12-17)
 
 
