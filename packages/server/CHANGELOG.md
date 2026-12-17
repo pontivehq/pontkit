@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.33.5](https://github.com/revotech-group/pontkit/compare/server-v1.33.4...server-v1.33.5) (2026-12-17)
+
+
+### Features
+
+* **server:** every decision sends its call's digest, and a paid tool's transaction id can be its idempotency_key argument ([192b18f](https://github.com/revotech-group/pontkit/commit/192b18f683b53beaa185b9f6bf3ec5673918cb88))
+
+
+### Bug Fixes
+
+* **server:** a check by token and a decision name the API the token was verified for ([71c51fb](https://github.com/revotech-group/pontkit/commit/71c51fbafe43b2c1c519a7354ec0e8a4ea13d613))
+* **server:** the management client from management-api 25cb80d, a decision's audience and call_digest, and the two replay codes ([4e50890](https://github.com/revotech-group/pontkit/commit/4e5089003a22f47dcccd37e4996d0c35d78dbb0f))
+
 ## [1.33.4](https://github.com/revotech-group/pontkit/compare/server-v1.33.3...server-v1.33.4) (2026-12-17)
 
 
