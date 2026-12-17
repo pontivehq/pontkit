@@ -13,6 +13,7 @@ import {
   queryArguments,
   routeCall,
   routeTemplate,
+  sessionTransactionId,
   toolTransactionId,
 } from "./call";
 import { TransactionIdRequiredError } from "./errors";
@@ -171,16 +172,74 @@ describe("queryArguments", () => {
 });
 
 describe("toolTransactionId: 56 §6.2's order", () => {
-  it("is the map's, then the idempotency_key argument, then the session and request id", () => {
+  // The first 32 hex characters of the SHA-256 of "s1".
+  const s1 = "e8bc163c82eee18733288c7d4ac636db";
+
+  it("is the map's, then the idempotency_key argument, then the session id's hash and the request id", async () => {
     expect(IDEMPOTENCY_KEY_ARGUMENT).toBe("idempotency_key");
-    expect(toolTransactionId("mapped", { idempotency_key: "k" }, "s", 1)).toBe("mapped");
-    expect(toolTransactionId("", { idempotency_key: "k" }, "s", 1)).toBe("k");
-    expect(toolTransactionId(undefined, { idempotency_key: "k" }, "s", 1)).toBe("k");
-    expect(toolTransactionId(undefined, { idempotency_key: "" }, "s", 1)).toBe("s:1");
-    expect(toolTransactionId(undefined, { idempotency_key: 42 }, "s", "r")).toBe("s:r");
-    expect(toolTransactionId(undefined, Object.create({ idempotency_key: "inherited" }), "s", 0)).toBe("s:0");
-    expect(() => toolTransactionId(undefined, { idempotency_key: null }, undefined, 1)).toThrow(TransactionIdRequiredError);
-    expect(() => toolTransactionId(undefined, undefined, "", 1)).toThrow(TransactionIdRequiredError);
+    expect(await toolTransactionId("mapped", { idempotency_key: "k" }, "s1", 1)).toBe("mapped");
+    expect(await toolTransactionId("", { idempotency_key: "k" }, "s1", 1)).toBe("k");
+    expect(await toolTransactionId(undefined, { idempotency_key: "k" }, "s1", 1)).toBe("k");
+    expect(await toolTransactionId(undefined, { idempotency_key: "k" }, undefined, undefined)).toBe("k");
+    expect(await toolTransactionId(undefined, { idempotency_key: "kéy" }, undefined, 7)).toBe("kéy");
+    expect(await toolTransactionId(undefined, { idempotency_key: "" }, "s1", 1)).toBe(`${s1}:1`);
+    expect(await toolTransactionId(undefined, { idempotency_key: 42 }, "s1", "r")).toBe(`${s1}:r`);
+    expect(await toolTransactionId(undefined, { idempotency_key: null }, "s1", 7)).toBe(`${s1}:7`);
+    expect(await toolTransactionId(undefined, { idempotency_key: { v: "k" } }, "s1", 7)).toBe(`${s1}:7`);
+    expect(await toolTransactionId(undefined, { options: { idempotency_key: "k" } }, "s1", 7)).toBe(`${s1}:7`);
+    expect(await toolTransactionId(undefined, ["idempotency_key", "k"], "s1", 7)).toBe(`${s1}:7`);
+    expect(await toolTransactionId(undefined, Object.create({ idempotency_key: "inherited" }), "s1", 0)).toBe(`${s1}:0`);
+    expect(await toolTransactionId(undefined, undefined, "s1", 7)).toBe(`${s1}:7`);
+  });
+
+  it("is transaction_id_required with none of the three", async () => {
+    const message = "its map gives none, it has no idempotency_key argument, and there is no MCP session id and JSON-RPC request id";
+    await expect(toolTransactionId(undefined, { idempotency_key: null }, undefined, 1)).rejects.toThrow(message);
+    await expect(toolTransactionId(undefined, undefined, "", 1)).rejects.toThrow(TransactionIdRequiredError);
+    await expect(toolTransactionId(undefined, {}, "s1", undefined)).rejects.toThrow(TransactionIdRequiredError);
+    await expect(toolTransactionId(undefined, {}, "s1", null)).rejects.toThrow(message);
+  });
+});
+
+describe("sessionTransactionId: 56 §6.2's session fallback", () => {
+  // A session id as long as agentgateway's, the decision vectors' own.
+  const long =
+    "UnJfiZ2k1AoBhv1y3cY2aX2AkwHa7exQCXHkqk4Kms3u7jbQmYcEcJnQvXbQ0TqBshg3QMsAd7cwbt_kOSeUJCcbvqeORkgIbJYl-j21J07VxlPK2u1OBbCSXzKgtzSzT4dwD4yT819lnCuWD-ZqD3HUBhiTs4MhH-fB7w3atqlDZ5ahx9z0A6WAaTM6FOA1_sXMgQW2qQnSVZxU4Ng8ENbWF-oj0woeArgN";
+  const h = "923eea59b0961ff10b5218f5cebc54a2"; // the first 32 hex characters of the SHA-256 of "s81Hq2"
+
+  it("is the first 32 lowercase hex characters of the SHA-256 of the session id, a colon, and the request id", async () => {
+    expect(long).toHaveLength(228);
+    expect(await sessionTransactionId("s81Hq2", 17)).toBe(`${h}:17`);
+    expect(await sessionTransactionId("s81Hq2", 0)).toBe(`${h}:0`);
+    expect(await sessionTransactionId("s1", 7)).toBe("e8bc163c82eee18733288c7d4ac636db:7");
+    expect(await sessionTransactionId(long, 17)).toBe("242194db950d82097357cf033f91d0cf:17");
+    for (const [session, id] of [["s81Hq2", 17], ["s1", "c-7"], [long, 17]] as const) {
+      const got = await sessionTransactionId(session, id);
+      const want = createHash("sha256").update(Buffer.from(session, "utf8")).digest("hex").slice(0, 32);
+      expect(got.slice(0, got.indexOf(":"))).toBe(want);
+      expect(want).toMatch(/^[0-9a-f]{32}$/);
+    }
+  });
+
+  it("fits a transaction id's 128 characters, whatever the session id's length", async () => {
+    expect(await sessionTransactionId(long, 17)).toHaveLength(35);
+    expect(await sessionTransactionId("s".repeat(4096), 17)).toHaveLength(35);
+  });
+
+  it("writes a string request id as its value, escapes decoded, a colon kept", async () => {
+    expect(await sessionTransactionId("s81Hq2", "c-18")).toBe(`${h}:c-18`);
+    expect(await sessionTransactionId("s81Hq2", JSON.parse(String.raw`"c\u002d18"`))).toBe(`${h}:c-18`);
+    expect(await sessionTransactionId("s81Hq2", "a:b")).toBe(`${h}:a:b`);
+    expect(await sessionTransactionId("s81Hq2", JSON.parse(String.raw`"\"q\""`))).toBe(`${h}:"q"`);
+  });
+
+  it("is transaction_id_required without a session id, or without a request id, or with a null one", async () => {
+    await expect(sessionTransactionId(undefined, 17)).rejects.toThrow(new TransactionIdRequiredError("pontive: the tool call has no transaction id: there is no MCP session id"));
+    await expect(sessionTransactionId("", 17)).rejects.toThrow(TransactionIdRequiredError);
+    await expect(sessionTransactionId("s81Hq2", undefined)).rejects.toThrow(
+      new TransactionIdRequiredError("pontive: the tool call has no transaction id: the call has no JSON-RPC request id"),
+    );
+    await expect(sessionTransactionId("s81Hq2", null)).rejects.toThrow(TransactionIdRequiredError);
   });
 });
 

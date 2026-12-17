@@ -382,8 +382,10 @@ describe("mcp: withToolScopes' per-tool decisions", () => {
 
   const done = { content: [{ type: "text" as const, text: "done" }] };
   const payArgs = { id: z.string(), credits: z.number() };
+  // The first 32 hex characters of the SHA-256 of the session id, mcp_s81Hq2 (56 §6.2).
+  const sessionHash = "9bff0885932270b970b23e078c031989";
 
-  it("decides a paid tool before it runs, by the session and request id", async () => {
+  it("decides a paid tool before it runs, by the session id's hash and the request id", async () => {
     const handler = vi.fn(async () => done);
     const { call, seen } = await connected(ok, (s) => s.registerTool("pay_invoice", { description: "Pay", inputSchema: payArgs }, handler));
     expect((await call("pay_invoice", { id: "res_inv42", credits: 12 })).isError).toBeFalsy();
@@ -394,7 +396,7 @@ describe("mcp: withToolScopes' per-tool decisions", () => {
       mode: "consume",
       feature: "ai_credits",
       quantity: "12",
-      transaction_id: "mcp_s81Hq2:17",
+      transaction_id: `${sessionHash}:17`,
       call_digest: await callDigest({ name: "pay_invoice", arguments: { id: "res_inv42", credits: 12 } }),
     });
   });
@@ -476,7 +478,7 @@ describe("mcp: withToolScopes' per-tool decisions", () => {
       { method: "POST", path: "/v1/entitlements/holds/hold_1/settle", body: { lines: [{ feature: "llm_output_tokens", quantity: "301" }] } },
       { method: "POST", path: "/v1/entitlements/holds/hold_1/release" },
     ]);
-    expect(seen.filter((s) => s.path === "/v1/decisions").map((s) => s.body!.transaction_id)).toEqual(["mcp_s81Hq2:17", "mcp_s81Hq2:18"]);
+    expect(seen.filter((s) => s.path === "/v1/decisions").map((s) => s.body!.transaction_id)).toEqual([`${sessionHash}:17`, `${sessionHash}:18`]);
   });
 
   it("leaves a tool outside the map undecided, and needs decisions for a map", async () => {

@@ -138,14 +138,15 @@ export interface ToolDecision {
    * The call's transaction id. Without one, or when it answers undefined, it
    * is, in this order (56 §6.2, 58 D7): the call's `idempotency_key`
    * argument when it is a string that is not empty
-   * (`IDEMPOTENCY_KEY_ARGUMENT`, read from the arguments as sent); then the
-   * MCP session id and the JSON-RPC request id, `{sessionId}:{requestId}`,
-   * stable across the transport's retries of one call. A stateless server,
-   * as MCP 2026-07-28 is served, has no session id, so there a call with
-   * neither is not run: it is answered with a tool error asking for an
-   * `idempotency_key`. Declare `idempotency_key`, a string, in a paid tool's
-   * input schema, so a client can repeat a call it lost the answer to
-   * without paying twice.
+   * (`IDEMPOTENCY_KEY_ARGUMENT`, read from the arguments as sent); then
+   * `{h}:{requestId}`, `h` the first 32 lowercase hex characters of the
+   * SHA-256 of the MCP session id, which MCP sets no length for, and the
+   * JSON-RPC request id (`sessionTransactionId`), stable across the
+   * transport's retries of one call. A stateless server, as MCP 2026-07-28
+   * is served, has no session id, so there a call with neither is not run:
+   * it is answered with a tool error asking for an `idempotency_key`.
+   * Declare `idempotency_key`, a string, in a paid tool's input schema, so a
+   * client can repeat a call it lost the answer to without paying twice.
    */
   transactionId?: (args: Record<string, unknown>, extra: ToolCallExtra) => string | undefined;
 }
@@ -221,14 +222,14 @@ function isToolCallSchema(schema: unknown): boolean {
  * Each decision pays for the tool's name and its arguments as sent, every
  * member kept, sent as `call_digest` (pontive-spec 56 §5.1). Its transaction
  * id is the map's `transactionId`, else the call's `idempotency_key`
- * argument, else the MCP session id and the JSON-RPC request id; a call with
- * none of them, on a stateless server, is not run (56 §6.2, 58 §12 finding
- * 3). A transaction id billing will not replay, `idempotency_key_reused` or
- * `idempotency_key_exhausted`, is a tool error saying the call was not run
- * and needs a new key. The arguments as sent are read from the `tools/call`
- * itself, which the tool's input schema may strip, so wrap the server before
- * registering any tool: with `tools`, a server that already has one is
- * refused.
+ * argument, else the MCP session id's hash and the JSON-RPC request id
+ * (`sessionTransactionId`); a call with none of them, on a stateless server,
+ * is not run (56 §6.2, 58 §12 finding 3). A transaction id billing will not
+ * replay, `idempotency_key_reused` or `idempotency_key_exhausted`, is a tool
+ * error saying the call was not run and needs a new key. The arguments as
+ * sent are read from the `tools/call` itself, which the tool's input schema
+ * may strip, so wrap the server before registering any tool: with `tools`, a
+ * server that already has one is refused.
  *
  * ```ts
  * const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs);
@@ -363,10 +364,10 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
     run: () => unknown,
   ): Promise<unknown> => {
     const decisions = options.decisions!;
-    // The map's, else the idempotency_key argument as sent, else the session and request id (56 §6.2).
+    // The map's, else the idempotency_key argument as sent, else the session id's hash and the request id (56 §6.2).
     let transactionId: string;
     try {
-      transactionId = toolTransactionId(paid.transactionId?.(args, extra ?? {}), asSent, extra?.sessionId, extra?.requestId);
+      transactionId = await toolTransactionId(paid.transactionId?.(args, extra ?? {}), asSent, extra?.sessionId, extra?.requestId);
     } catch (err) {
       if (err instanceof TransactionIdRequiredError) return decisionToolError(name, err);
       throw err;
@@ -488,4 +489,4 @@ function settledAsHeld(line: DecisionHoldLine): SettleLine {
 
 export { approvalToolError } from "./approval";
 export { decisionToolError } from "./decisions/respond";
-export { IDEMPOTENCY_KEY_ARGUMENT, toolTransactionId } from "./decisions/call";
+export { IDEMPOTENCY_KEY_ARGUMENT, sessionTransactionId, toolTransactionId } from "./decisions/call";

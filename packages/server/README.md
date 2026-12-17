@@ -611,10 +611,14 @@ A `tools/call` is decided before the tool runs. Its call is the tool's name
 and its arguments as sent, every member kept, even those the input schema
 strips, so wrap the server before registering any tool. Its `transactionId`
 is the map's `transactionId`, else the call's `idempotency_key` argument
-(`IDEMPOTENCY_KEY_ARGUMENT`) when it is a string that is not empty, else the
-MCP session id and the JSON-RPC id. Declare `idempotency_key` in a paid
-tool's input schema, so a client can repeat a call it lost the answer to
-without paying twice:
+(`IDEMPOTENCY_KEY_ARGUMENT`) when it is a string that is not empty, else
+`{h}:{id}`: `h` the first 32 lowercase hex characters of the SHA-256 of the
+`Mcp-Session-Id`, and `id` the call's JSON-RPC id, a string's value or a
+number as sent, `sessionTransactionId(sessionId, requestId)`. The session id
+is hashed whatever its length, since MCP bounds none and a transaction id
+holds at most 128 characters: agentgateway's run to 228. Declare
+`idempotency_key` in a paid tool's input schema, so a client can repeat a
+call it lost the answer to without paying twice:
 
 ```ts
 server.registerTool("pay_invoice", {

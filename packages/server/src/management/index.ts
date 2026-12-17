@@ -34,6 +34,7 @@ export {
   queryArguments,
   routeCall,
   routeTemplate,
+  sessionTransactionId,
   toolTransactionId,
   type DecisionCall,
 } from "../decisions/call";

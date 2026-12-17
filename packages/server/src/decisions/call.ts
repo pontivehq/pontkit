@@ -266,26 +266,56 @@ export class NoRouteTemplateError extends Error {
  * and 58 D7 decide: `mapped`, the one the tool's map gives, when it is not
  * empty; else the call's `idempotency_key` argument
  * ({@link IDEMPOTENCY_KEY_ARGUMENT}) when it is a string that is not empty,
- * any other value read as none; else the MCP session id and the JSON-RPC
- * request id, `{session}:{id}`, stable across the transport's retries of one
- * call. A stateless server, as MCP 2026-07-28 is served, has no session id,
- * so a call with neither of the first two throws
+ * any other value read as none; else {@link sessionTransactionId}, from the
+ * MCP session id and the JSON-RPC request id, stable across the transport's
+ * retries of one call. A stateless server, as MCP 2026-07-28 is served, has
+ * no session id, so a call with neither of the first two throws
  * {@link TransactionIdRequiredError}, and is not run.
  */
-export function toolTransactionId(
+export async function toolTransactionId(
   mapped: string | undefined,
   args: unknown,
   sessionId: string | undefined,
-  requestId: string | number | undefined,
-): string {
+  requestId: string | number | null | undefined,
+): Promise<string> {
   if (typeof mapped === "string" && mapped) return mapped;
   const key =
     args && typeof args === "object" && !Array.isArray(args) && Object.prototype.hasOwnProperty.call(args, IDEMPOTENCY_KEY_ARGUMENT)
       ? (args as Record<string, unknown>)[IDEMPOTENCY_KEY_ARGUMENT]
       : undefined;
   if (typeof key === "string" && key) return key;
-  if (sessionId && (typeof requestId === "string" || typeof requestId === "number")) return `${sessionId}:${requestId}`;
-  throw new TransactionIdRequiredError(
-    `pontive: the tool call has no transaction id: its map gives none, it has no ${IDEMPOTENCY_KEY_ARGUMENT} argument, and there is no MCP session`,
-  );
+  try {
+    return await sessionTransactionId(sessionId, requestId);
+  } catch (err) {
+    if (!(err instanceof TransactionIdRequiredError)) throw err;
+    throw new TransactionIdRequiredError(
+      `pontive: the tool call has no transaction id: its map gives none, it has no ${IDEMPOTENCY_KEY_ARGUMENT} argument, and there is no MCP session id and JSON-RPC request id`,
+    );
+  }
+}
+
+/**
+ * A paid MCP tool call's transaction id when neither the tool's map nor the
+ * call's `idempotency_key` argument gives one (pontive-spec 56 §6.2, 58 D7):
+ * `{h}:{id}`, `h` the first 32 lowercase hex characters of the SHA-256 of the
+ * MCP session id's UTF-8 bytes, and `id` the JSON-RPC request id, a string's
+ * value or a number as sent. MCP bounds no session id, agentgateway's run to
+ * 228 characters, and a transaction id holds at most 128, so the session id
+ * is hashed whatever its length. The same call on the same session is the
+ * same id on every retry, in every Pontive SDK and in Pontive Tollgate.
+ *
+ * The MCP SDK hands the request id decoded, so a number is written as
+ * JavaScript writes it: `17` for an id sent `17`, or `17.0`.
+ *
+ * No session id, as on a stateless server, or no request id, or a null one,
+ * throws {@link TransactionIdRequiredError}.
+ */
+export async function sessionTransactionId(sessionId: string | undefined, requestId: string | number | null | undefined): Promise<string> {
+  if (!sessionId) throw new TransactionIdRequiredError("pontive: the tool call has no transaction id: there is no MCP session id");
+  if (typeof requestId !== "string" && typeof requestId !== "number") {
+    throw new TransactionIdRequiredError("pontive: the tool call has no transaction id: the call has no JSON-RPC request id");
+  }
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sessionId)));
+  const h = [...sum.subarray(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${h}:${requestId}`;
 }

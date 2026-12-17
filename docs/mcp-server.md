@@ -343,12 +343,16 @@ const server = withToolScopes(new McpServer({ name: "acme-pay", version: "1.0.0"
 - **The transaction id**, so a retry never pays twice, is in this order: the
   map's `transactionId: (args, extra) => …` when it gives one; else the
   call's `idempotency_key` argument, when it is a string that is not empty;
-  else the MCP session id and the JSON-RPC id, `{sessionId}:{requestId}`,
-  stable across the transport's retries of one call. A stateless server, the
-  one above and MCP 2026-07-28's, has no session id, so there a call with
-  neither is not run: it answers a tool error asking for an
-  `idempotency_key`. Declare the argument in each paid tool's input schema,
-  so a client that lost an answer can repeat the call:
+  else `{h}:{requestId}`, stable across the transport's retries of one call:
+  `h` the first 32 lowercase hex characters of the SHA-256 of the
+  `Mcp-Session-Id`, and the JSON-RPC id, a string's value or a number as
+  sent, as `sessionTransactionId(sessionId, requestId)` builds it. The
+  session id is hashed whatever its length, since MCP bounds none and a
+  transaction id holds at most 128 characters: agentgateway's run to 228. A
+  stateless server, the one above and MCP 2026-07-28's, has no session id,
+  so there a call with neither is not run: it answers a tool error asking
+  for an `idempotency_key`. Declare the argument in each paid tool's input
+  schema, so a client that lost an answer can repeat the call:
   `idempotency_key: z.string().optional()`.
 - **The call** the decision pays for is the tool's name and its arguments as
   sent, every member kept, an `idempotency_key` too, even those the input
