@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.33.3](https://github.com/revotech-group/pontkit/compare/server-v1.33.2...server-v1.33.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **server:** EffectiveAtBeforeRatesError, and the docs import a catalog template by reference ([9731117](https://github.com/revotech-group/pontkit/commit/9731117fa51481f8057f27c59c7cc965d72844b6))
+* **server:** the management client from management-api v1.180.3, a catalog template imported by reference ([7b0ce6f](https://github.com/revotech-group/pontkit/commit/7b0ce6f304f931ccab0d6eeb61f048ab88c065c5))
+
 ## [1.33.2](https://github.com/revotech-group/pontkit/compare/server-v1.33.1...server-v1.33.2) (2026-12-17)
 
 
