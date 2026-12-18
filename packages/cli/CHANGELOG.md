@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.10](https://github.com/revotech-group/pontkit/compare/pontive-v1.33.9...pontive-v1.33.10) (2026-12-18)
+
+
+### Bug Fixes
+
+* **loader:** pontive(), the Vite plugin, from @pontive/pontkit-loader/vite ([249a237](https://github.com/revotech-group/pontkit/commit/249a2379c059c49ea885628864bb0561a7236692))
+* **server:** @pontive/server/express, and sign-out lands on the home page ([cebcd1e](https://github.com/revotech-group/pontkit/commit/cebcd1ecd9f976d848634f3a98325740c74c86ba))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.9 to ^1.33.10
+
 ## [1.33.9](https://github.com/revotech-group/pontkit/compare/pontive-v1.33.8...pontive-v1.33.9) (2026-12-18)
 
 
