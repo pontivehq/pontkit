@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.9](https://github.com/revotech-group/pontkit/compare/react-v1.33.8...react-v1.33.9) (2026-12-18)
+
+
+### Bug Fixes
+
+* **nextjs:** pontive.Provider keeps the root layout in the static shell under Cache Components ([16b0191](https://github.com/revotech-group/pontkit/commit/16b0191f3731d152e377916f07b10d75b534b0e0))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.8 to ^1.33.9
+
 ## [1.33.8](https://github.com/revotech-group/pontkit/compare/react-v1.33.7...react-v1.33.8) (2026-12-18)
 
 
