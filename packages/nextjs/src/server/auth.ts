@@ -109,7 +109,7 @@ export interface PontiveAuth {
  * a request.
  */
 async function requestTime(): Promise<void> {
-  const cache = (await import("next/cache")) as { io?: () => Promise<void> };
+  const cache = (await import("next/cache.js")) as { io?: () => Promise<void> };
   if (typeof cache.io === "function") await cache.io();
 }
 
@@ -171,7 +171,7 @@ export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
     // auth() reads it; outside a request (a static render) there is no one.
     let cookieHeader: string;
     try {
-      const { cookies } = await import("next/headers");
+      const { cookies } = await import("next/headers.js");
       cookieHeader = (await cookies()).toString();
     } catch {
       return props;
@@ -195,7 +195,7 @@ export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
     async auth() {
       // Imported here, not at the top: next/headers only exists inside a
       // request, and this module is also loaded by middleware.
-      const { cookies } = await import("next/headers");
+      const { cookies } = await import("next/headers.js");
       const store = await cookies();
       // The session's expiry is read against the clock.
       await requestTime();
@@ -204,7 +204,7 @@ export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
     },
 
     async middleware(request, decide) {
-      const { NextResponse } = await import("next/server");
+      const { NextResponse } = await import("next/server.js");
       const outcome = await core.refresh(request);
 
       // Browser mode: a signed-in page navigation whose access token lapsed

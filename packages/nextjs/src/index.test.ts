@@ -11,7 +11,7 @@ const router = vi.hoisted(() => ({
   mounted: true,
 }));
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation.js", () => ({
   useRouter: () => {
     if (!router.mounted) throw new Error("invariant expected app router to be mounted");
     return { push: router.push };

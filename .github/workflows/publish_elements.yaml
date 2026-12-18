@@ -74,6 +74,11 @@ jobs:
       - name: Types resolve under node16, nodenext and bundler
         run: npm run check:types
 
+      # Every entry loaded by plain Node, as an ES module and with require:
+      # an app's tests and scripts import them outside any bundler.
+      - name: Entries load in Node
+        run: npm run check:node
+
   release-please:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest-m

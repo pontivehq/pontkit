@@ -19,7 +19,8 @@
     "gen": "npm run gen -w @pontive/pontkit-gen-wrappers",
     "gen:check": "npm run gen:check -w @pontive/pontkit-gen-wrappers",
     "check:lockstep": "node scripts/check-lockstep.mjs",
-    "check:types": "node scripts/check-types.mjs"
+    "check:types": "node scripts/check-types.mjs",
+    "check:node": "node scripts/check-node-imports.mjs"
   },
   "devDependencies": {
     "@pontive/pontkit-core": "1.122.0",

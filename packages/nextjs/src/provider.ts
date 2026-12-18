@@ -1,5 +1,9 @@
 import { createElement, forwardRef, useMemo } from "react";
-import { useRouter } from "next/navigation";
+// next/navigation.js, not next/navigation: next has no exports map, so
+// Node resolves the bare subpath only with its file name (an app's tests,
+// a script importing @pontive/nextjs/server), and a bundler resolves both
+// to the same file.
+import { useRouter } from "next/navigation.js";
 import {
   Provider as ReactProvider,
   type PontProviderElement,

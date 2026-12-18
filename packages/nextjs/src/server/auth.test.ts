@@ -16,7 +16,7 @@ const requestCookies = { value: "pontive_session=s1" as string | null };
 /** next/cache's io(): whether this Next has it, and the order of what waited on it and what read. */
 const io = { present: true, log: [] as string[] };
 
-vi.mock("next/cache", () => ({
+vi.mock("next/cache.js", () => ({
   get io() {
     return io.present
       ? async () => {
@@ -26,7 +26,7 @@ vi.mock("next/cache", () => ({
   },
 }));
 
-vi.mock("next/headers", () => ({
+vi.mock("next/headers.js", () => ({
   cookies: async () => {
     if (requestCookies.value === null) throw new Error("`cookies` was called outside a request scope");
     return { toString: () => requestCookies.value };
