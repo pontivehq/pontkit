@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.33.11](https://github.com/revotech-group/pontkit/compare/nextjs-v1.33.10...nextjs-v1.33.11) (2026-12-18)
+
+
+### Bug Fixes
+
+* **nextjs:** import next/navigation.js, so @pontive/nextjs/server loads in plain Node ([628f58e](https://github.com/revotech-group/pontkit/commit/628f58eebf3a701ce0035fcd2e4444c0a7afad97))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.10 to ^1.33.11
+    * @pontive/react bumped from ^1.33.10 to ^1.33.11
+    * @pontive/server bumped from ^1.33.10 to ^1.33.11
+
 ## [1.33.10](https://github.com/revotech-group/pontkit/compare/nextjs-v1.33.9...nextjs-v1.33.10) (2026-12-18)
 
 
