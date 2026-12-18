@@ -45,6 +45,16 @@ describe("pontive() for Vite", () => {
     expect(JSON.stringify(result)).not.toContain("never");
   });
 
+  it("gives the browser the identifier of the app's API too, when it has one", async () => {
+    const root = project({ ".env.local": `PONTIVE_ISSUER=${ISSUER}\nPONTIVE_CLIENT_ID=app_1\nPONTIVE_API_IDENTIFIER=api://acme\n` });
+    const { result } = await configure(pontive(), { root });
+
+    expect(result.define).toEqual({
+      "import.meta.env.PONTIVE_CLIENT_ID": '"app_1"',
+      "import.meta.env.PONTIVE_API_IDENTIFIER": '"api://acme"',
+    });
+  });
+
   it("mounts the proxy where it is told", async () => {
     const root = project({ ".env.local": `PONTIVE_ISSUER=${ISSUER}\nPONTIVE_CLIENT_ID=app_1\n` });
     const { result } = await configure(pontive({ basePath: "/auth/" }), { root });

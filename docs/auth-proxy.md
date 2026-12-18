@@ -111,9 +111,11 @@ export default defineConfig({
 
 It reads `PONTIVE_ISSUER` and `PONTIVE_CLIENT_ID` from the env files Vite reads (`.env.local`,
 which `npx pontive init` writes), proxies `/__pontive` (`basePath`) to the issuer in `vite` and
-`vite preview`, and gives the browser the client id as `import.meta.env.PONTIVE_CLIENT_ID`, and
-no other variable: the `PONTIVE_` prefix is not exposed as `VITE_` is. The provider's `domain`
-is then `/__pontive`.
+`vite preview`, and gives the browser the client id as `import.meta.env.PONTIVE_CLIENT_ID`, and,
+when `PONTIVE_API_IDENTIFIER` is set, your API's identifier as
+`import.meta.env.PONTIVE_API_IDENTIFIER` (the provider's `api`; public, as every token for the API
+names it), and no other variable: the `PONTIVE_` prefix is not exposed as `VITE_` is. The
+provider's `domain` is then `/__pontive`.
 
 `viteAuthProxy` (`@pontive/pontkit-loader/proxy`) is the proxy table alone, for a config that
 builds its own:

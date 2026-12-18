@@ -21,8 +21,10 @@ import { viteAuthProxy } from "./proxy/vite";
  *   (`viteAuthProxy`), so the provider's `domain` is `/__pontive` and the
  *   auth server's cookies are first-party on the dev origin;
  * - gives the browser the client id as `import.meta.env.PONTIVE_CLIENT_ID`,
- *   and nothing else: not the issuer, and never a secret. The `PONTIVE_`
- *   prefix is not exposed as Vite's `VITE_` one is.
+ *   and, when it is set, the identifier of the app's API as
+ *   `import.meta.env.PONTIVE_API_IDENTIFIER` (the Provider's `api`), and
+ *   nothing else: not the issuer, and never a secret. The `PONTIVE_` prefix
+ *   is not exposed as Vite's `VITE_` one is.
  *
  * The proxy is the dev server's. In production, proxy the same path on the
  * app's host (docs/auth-proxy.md).
@@ -33,7 +35,7 @@ export interface PontiveViteOptions {
 }
 
 /** The variables the plugin reads, under Vite's env rules (mode files, `.env.local`, then the process). */
-type PontiveEnv = Partial<Record<"PONTIVE_ISSUER" | "PONTIVE_CLIENT_ID", string>>;
+type PontiveEnv = Partial<Record<"PONTIVE_ISSUER" | "PONTIVE_CLIENT_ID" | "PONTIVE_API_IDENTIFIER", string>>;
 
 export function pontive(options: PontiveViteOptions = {}): Plugin {
   const basePath = normaliseBasePath(options.basePath ?? DEFAULT_BASE_PATH);
@@ -50,6 +52,8 @@ export function pontive(options: PontiveViteOptions = {}): Plugin {
 
       const issuer = env.PONTIVE_ISSUER?.trim();
       const clientId = env.PONTIVE_CLIENT_ID?.trim() ?? "";
+      // Public, as the client id is: every token for the API names it as its audience.
+      const apiIdentifier = env.PONTIVE_API_IDENTIFIER?.trim();
       missing = [!issuer && "PONTIVE_ISSUER", !clientId && "PONTIVE_CLIENT_ID"].filter((name): name is string => !!name);
 
       const proxy: Record<string, ProxyOptions> | undefined = issuer
@@ -58,7 +62,10 @@ export function pontive(options: PontiveViteOptions = {}): Plugin {
 
       return {
         ...(proxy ? { server: { proxy }, preview: { proxy } } : {}),
-        define: { "import.meta.env.PONTIVE_CLIENT_ID": JSON.stringify(clientId) },
+        define: {
+          "import.meta.env.PONTIVE_CLIENT_ID": JSON.stringify(clientId),
+          ...(apiIdentifier ? { "import.meta.env.PONTIVE_API_IDENTIFIER": JSON.stringify(apiIdentifier) } : {}),
+        },
       } satisfies UserConfig;
     },
     configResolved(resolved) {
@@ -72,7 +79,11 @@ export function pontive(options: PontiveViteOptions = {}): Plugin {
 /** The process's PONTIVE_* variables, for an app that turned env files off (`envDir: false`). */
 function pontiveVariables(): PontiveEnv {
   const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
-  return { PONTIVE_ISSUER: env.PONTIVE_ISSUER, PONTIVE_CLIENT_ID: env.PONTIVE_CLIENT_ID };
+  return {
+    PONTIVE_ISSUER: env.PONTIVE_ISSUER,
+    PONTIVE_CLIENT_ID: env.PONTIVE_CLIENT_ID,
+    PONTIVE_API_IDENTIFIER: env.PONTIVE_API_IDENTIFIER,
+  };
 }
 
 /** Where Vite reads env files: `envDir` from the project root, the root itself by default; false for none. */
