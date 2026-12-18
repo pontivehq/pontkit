@@ -107,7 +107,7 @@ export interface WrapOptions {
  * Read through the namespace: a named import of `preload` from React 18's
  * `react-dom` fails to link under Node's ESM loader.
  */
-function preloadKit(page: PageRuntimeConfig | undefined, domain: string | undefined, theme: unknown): void {
+export function preloadKit(page: PageRuntimeConfig | undefined, domain: string | undefined, theme: unknown): void {
   const kit = kitPreloads(page);
   const hints = ReactDOM as {
     preload?: (href: string, options: { as: "style"; crossOrigin?: string; integrity?: string }) => void;
@@ -155,8 +155,8 @@ export function wrap<T extends HTMLElement, P = {}>(
     const eventCallbacks: UnknownProps = {};
 
     for (const [key, value] of Object.entries(rest)) {
-      // The binding's, not the element's: it goes to the loader (below).
-      if (isProvider && key === "runtimeConfig") continue;
+      // The binding's, not the element's: they go to the loader (below).
+      if (isProvider && (key === "runtimeConfig" || key === "propsPending")) continue;
       if (eventProps.has(key)) eventCallbacks[key] = value;
       else (DOM_PROPS.has(key) ? domProps : elementProps)[key] = value;
     }
@@ -172,11 +172,19 @@ export function wrap<T extends HTMLElement, P = {}>(
     // The runtime config the app's server read for the page, when it gave one
     // (`providerProps()`): the loader then asks for nothing first.
     const runtimeConfig = isProvider ? (rest.runtimeConfig as PageRuntimeConfig | undefined) : undefined;
+    // A binding whose server streams the props in (`@pontive/nextjs`'s
+    // `pontive.Provider`) holds the kit until they have come: no element is
+    // defined, so none acts on props it does not have yet (a server-mode
+    // provider with no `session` would report nobody signed in), and the
+    // loader starts with the domain and the runtime config the server read.
+    const propsPending = isProvider && rest.propsPending === true;
+    const loadStarted = useRef(false);
     if (isProvider) preloadKit(runtimeConfig, domain, rest.theme);
     useEffect(() => {
-      if (!isProvider) return;
+      if (!isProvider || propsPending || loadStarted.current) return;
+      loadStarted.current = true;
       loadWebComponents({ domain, runtimeConfig }).catch(console.error);
-    }, []);
+    }, [propsPending]);
 
     /**
      * Component inputs are assigned as DOM properties, once the tag is defined.

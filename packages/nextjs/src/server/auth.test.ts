@@ -13,6 +13,19 @@ const props = { mode: undefined as "server" | undefined, calls: [] as (string | 
 /** The request's cookies, as next/headers reads them; null: outside a request. */
 const requestCookies = { value: "pontive_session=s1" as string | null };
 
+/** next/cache's io(): whether this Next has it, and the order of what waited on it and what read. */
+const io = { present: true, log: [] as string[] };
+
+vi.mock("next/cache", () => ({
+  get io() {
+    return io.present
+      ? async () => {
+          io.log.push("io");
+        }
+      : undefined;
+  },
+}));
+
 vi.mock("next/headers", () => ({
   cookies: async () => {
     if (requestCookies.value === null) throw new Error("`cookies` was called outside a request scope");
@@ -24,13 +37,17 @@ vi.mock("@pontive/server", () => ({
   createServerAuth: () => ({
     handle: async (req: Request) =>
       new URL(req.url).pathname === "/api/auth/login" ? new Response(null, { status: 302 }) : null,
-    getSession: async () => null,
+    getSession: async () => {
+      io.log.push("session");
+      return null;
+    },
     refresh: async () => outcome.value,
     prepareFlow: async (req: Request) => {
       prepare.calls.push(req);
       return prepare.cookies;
     },
     providerProps: async (cookieHeader?: string | null) => {
+      io.log.push("providerProps");
       props.calls.push(cookieHeader);
       return {
         appId: "app_1",
@@ -44,6 +61,7 @@ vi.mock("@pontive/server", () => ({
 }));
 
 const { pontiveAuth } = await import("./auth");
+const { ServerPropsProvider } = await import("@pontive/nextjs");
 
 const session: Session = {
   user: { id: "user_1", emailVerified: true },
@@ -60,6 +78,8 @@ function req(path: string): Request {
 }
 
 beforeEach(() => {
+  io.present = true;
+  io.log = [];
   outcome.value = { session, setCookies: [], cookieHeader: "pontive_session=old" };
   prepare.cookies = [];
   prepare.calls = [];
@@ -212,3 +232,57 @@ describe("pontiveAuth().middleware and the flow started with the page (pontive-s
     expect(redirected.headers.getSetCookie()).toEqual([]);
   });
 });
+
+describe("pontiveAuth().Provider (Cache Components, pontive-spec 61 §6)", () => {
+  beforeEach(() => {
+    props.mode = undefined;
+    props.calls = [];
+    requestCookies.value = "pontive_session=s1";
+  });
+
+  it("renders the client half with the app's props and the server's as a promise it does not wait for", async () => {
+    const page = "the page";
+    const element = pontiveAuth(config).Provider({ theme: "none", children: page });
+
+    expect(element.type).toBe(ServerPropsProvider);
+    const given = element.props as { theme?: string; children?: unknown; serverProps: Promise<unknown> };
+    expect(given.theme).toBe("none");
+    expect(given.children).toBe(page);
+    expect(given.serverProps).toBeInstanceOf(Promise);
+    await expect(given.serverProps).resolves.toMatchObject({ appId: "app_1", domain: "https://i.example" });
+  });
+
+  it("reads the server's props for the request, the session among them in server mode", async () => {
+    props.mode = "server";
+    const element = pontiveAuth(config).Provider({});
+
+    await expect((element.props as { serverProps: Promise<unknown> }).serverProps).resolves.toMatchObject({ mode: "server", session: null });
+    expect(props.calls).toContain("pontive_session=s1");
+  });
+});
+
+describe("reads that need the request wait for it (io(), Cache Components)", () => {
+  beforeEach(() => {
+    props.mode = undefined;
+    requestCookies.value = "pontive_session=s1";
+  });
+
+  it("auth() reads the session only after io()", async () => {
+    await pontiveAuth(config).auth();
+    expect(io.log).toEqual(["io", "session"]);
+  });
+
+  it("providerProps() reads only after io()", async () => {
+    await pontiveAuth(config).providerProps();
+    expect(io.log[0]).toBe("io");
+    expect(io.log).toContain("providerProps");
+  });
+
+  it("goes straight on where Next has no io() (Next 15)", async () => {
+    io.present = false;
+    await expect(pontiveAuth(config).auth()).resolves.toBeNull();
+    await expect(pontiveAuth(config).providerProps()).resolves.toMatchObject({ appId: "app_1" });
+    expect(io.log).not.toContain("io");
+  });
+});
+

@@ -17,6 +17,13 @@ export default defineConfig({
     },
     rollupOptions: {
       external: [/^react/, /^next/, /^@pontive\//, "node:crypto", "node:http", "node:https"],
+      // The client entry is a client boundary: its components render from a
+      // Server Component as client components, and `pontive.Provider`
+      // (./server) renders its half from there. A banner, since Rollup drops
+      // a module-level "use client" from the source. The server entry imports
+      // the client one by its package name, so no chunk is shared between
+      // them for the directive to leak into.
+      output: { banner: (chunk) => (chunk.name === "index" ? '"use client";' : "") },
     },
     sourcemap: true,
   },

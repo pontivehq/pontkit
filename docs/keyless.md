@@ -29,34 +29,23 @@ import { pontiveAuth } from "@pontive/nextjs/server";
 export const pontive = pontiveAuth();
 ```
 
-The browser never needs a copy of the client id (no `NEXT_PUBLIC_` variable): render the
-provider with the props the server gives it.
+The browser never needs a copy of the client id (no `NEXT_PUBLIC_` variable): the provider
+gets its props from the server. Wrap the page in `pontive.Provider` in the root layout, which
+otherwise stays as it is:
 
 ```tsx
-// app/layout.tsx, a server component
+// app/layout.tsx
 import { pontive } from "@/lib/pontive";
-import { Providers } from "./providers";
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="en">
-      <body>
-        <Providers {...await pontive.providerProps()}>{children}</Providers>
-      </body>
-    </html>
-  );
-}
+// …the layout's fonts and metadata, unchanged
+<body>
+  <pontive.Provider>{children}</pontive.Provider>
+</body>
 ```
 
-```tsx
-// app/providers.tsx
-"use client";
-import { Provider, type ProviderProps } from "@pontive/nextjs";
-
-export function Providers({ children, ...props }: Pick<ProviderProps, "appId" | "domain" | "claimUrl"> & { children: React.ReactNode }) {
-  return <Provider {...props} signinUrl="/login">{children}</Provider>;
-}
-```
+`pontive.Provider` reads `providerProps()` for the request and hands it to the provider as it
+comes, without the page waiting for it: under Cache Components the layout stays in the static
+shell ([the provider's props](server-sessions.md#the-providers-props)).
 
 `providerProps()` answers `{ appId, domain, claimUrl?, … }`: the app's id; the SDK's route
 (`basePath`, default `/api/auth`) for a confidential app, or the auth proxy's path (`authPath`,

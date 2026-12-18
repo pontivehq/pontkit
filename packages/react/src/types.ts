@@ -143,6 +143,14 @@ export interface ProviderInputProps {
    * `providerProps()`; without it the runtime config is read in the browser.
    */
   runtimeConfig?: PageRuntimeConfig;
+  /**
+   * For framework bindings whose server streams the provider's props in
+   * (`@pontive/nextjs`'s `pontive.Provider`): while true, the provider holds
+   * the kit, so no element acts on props it does not have yet, and the kit
+   * loads once they have come, with the runtime config among them. An app
+   * never sets it.
+   */
+  propsPending?: boolean;
   /** Extra request headers for the SDK and the default account client. */
   headers?: Record<string, string>;
   /** The app's own account client; wins over the default one. */

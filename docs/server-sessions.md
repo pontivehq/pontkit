@@ -136,7 +136,7 @@ instead of on the hosted sign-in page. Nothing to turn on: rendering the widget
 is all it takes. The browser still never holds a token (pontive-spec 52).
 
 ```tsx
-// app/layout.tsx renders <Providers {...await pontive.providerProps()}>; app/login/page.tsx:
+// app/layout.tsx wraps the page in <pontive.Provider>; app/login/page.tsx:
 <Signin />
 ```
 
@@ -351,10 +351,55 @@ sign-up pages as `signinUrl` and `signupUrl`
 ([signing in on the app's own pages](#signing-in-on-the-apps-own-pages)), and what the
 signed-in widgets need: `session`, `issuer`, `scope`, `apiBaseUrl` and `authzBaseUrl`
 ([the signed-in widgets](#the-signed-in-widgets)); `@pontive/nextjs` reads the request's
-cookies for `session`, and `@pontive/server`'s `providerProps(cookieHeader)` takes them. Call it
-in a server component and pass the result to the client component that renders the provider, so
-the browser never needs a `NEXT_PUBLIC_` copy of the client id
+cookies for `session`, and `@pontive/server`'s `providerProps(cookieHeader)` takes them. The
+browser never needs a `NEXT_PUBLIC_` copy of the client id
 ([the environment variables](keyless.md#the-variables)).
+
+In Next.js, `pontive.Provider` passes them on: wrap the page in it in the root layout.
+
+```tsx
+// app/layout.tsx: the scaffold's own, with this around {children}
+<body>
+  <pontive.Provider>{children}</pontive.Provider>
+</body>
+```
+
+It is a Server Component that reads nothing itself. It hands `providerProps()`, read for the
+request, to the provider as a promise the page does not wait for, so under Cache Components the
+layout stays in the static shell and the props stream in behind a `<Suspense>` boundary of its
+own. Until they come, the provider holds the kit: nothing upgrades, so no widget acts on props
+it does not have, and `<SignedIn>` and `<SignedOut>` show neither side rather than the
+signed-out one first. The kit then loads with the runtime config among them, whose files the
+server named in the page as soon as it had them. It takes the app's own provider inputs, the
+plain ones a Server Component can pass (`theme`, `locales`, `signinRedirectUrl` …).
+
+Read the session in a component inside `<Suspense>` too: `pontive.auth()` reads the request's
+cookies, which Cache Components allows only there, and it waits for the request (`io()`) before
+it reads the clock for the session's expiry. Next 15 has neither, and needs neither.
+
+```tsx
+// app/page.tsx
+export default function Home() {
+  return (
+    <Suspense>
+      <Account />
+    </Suspense>
+  );
+}
+
+async function Account() {
+  const session = await pontive.auth();
+  if (!session) {
+    // A form, not a <Link>: a Link would prefetch the route, and each prefetch would start a sign-in.
+    return (
+      <form action="/api/auth/login">
+        <button type="submit">Sign in</button>
+      </form>
+    );
+  }
+  return <p>Signed in as {session.user.email}</p>;
+}
+```
 
 It also carries the instance's runtime config, `runtimeConfig` (pontive-spec 52 §14.5): the
 answer of the issuer's `/v1/frontend/runtime-config`, which the server keeps as the issuer's

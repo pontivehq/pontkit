@@ -27,7 +27,7 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 
 | Framework | Detected by | Installs | Writes |
 | --- | --- | --- | --- |
-| Next.js | `next` | `@pontive/nextjs` | `lib/pontive.ts` (`pontiveAuth()`), `app/api/auth/[...pontive]/route.ts`, `app/pontive-provider.tsx` (rendered with `pontive.providerProps()`, so no `NEXT_PUBLIC_` copy), `middleware.ts` (`proxy.ts` from Next 16); under `src/` when the app is |
+| Next.js | `next` | `@pontive/nextjs` | `lib/pontive.ts` (`pontiveAuth()`), `app/api/auth/[...pontive]/route.ts`, and the next step of wrapping `{children}` in `<pontive.Provider>` in the app's own layout (no `NEXT_PUBLIC_` copy), `middleware.ts` (`proxy.ts` from Next 16); under `src/` when the app is |
 | Vite + React | `vite` and `react` | `@pontive/react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), `vite.pontive.ts` (the dev server's `/__pontive` proxy; it hands the browser the client id and no other variable) |
 | Express | `express` | `@pontive/server` | `pontive.ts`: `pontiveRoutes` and `pontiveSession` middleware |
 | Node | anything else | `@pontive/server` | `pontive.ts`: `handlePontive(req, res)` for `node:http` |

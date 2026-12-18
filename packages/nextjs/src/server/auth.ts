@@ -1,4 +1,9 @@
+import { createElement, type ReactElement, type ReactNode } from "react";
 import { createServerAuth, type ProviderProps, type ServerAuthConfig, type Session } from "@pontive/server";
+import type { ProviderProps as ReactProviderProps } from "@pontive/react";
+// The client entry by its package name, a client boundary ("use client"), so
+// its half of the provider renders in the browser and is not bundled here.
+import { ServerPropsProvider } from "@pontive/nextjs";
 
 /**
  * Server-side sessions for a Next.js app.
@@ -18,9 +23,10 @@ import { createServerAuth, type ProviderProps, type ServerAuthConfig, type Sessi
  * // any server component, route handler or server action
  * const session = await pontive.auth();
  *
- * // app/layout.tsx (a server component): the provider's app id, auth domain
- * // and, in keyless mode, the claim route, from the server
- * <Providers {...await pontive.providerProps()}>{children}</Providers>
+ * // app/layout.tsx: the scaffold's own, with the provider around the page
+ * <body>
+ *   <pontive.Provider>{children}</pontive.Provider>
+ * </body>
  * ```
  *
  * In development with no issuer configured it runs in **keyless mode**: the
@@ -43,6 +49,25 @@ export type { ProviderProps, Session, SessionUser, ServerAuthConfig } from "@pon
  */
 export type MiddlewareDecision = (session: Session | null, request: Request) => Response | undefined | Promise<Response | undefined>;
 
+/**
+ * What `pontive.Provider` takes besides the page: the app's own provider
+ * inputs, the ones a Server Component can pass (plain values; no callbacks,
+ * no client objects). The app id, the domain, the mode and the session are
+ * the server's.
+ */
+export type PontiveProviderProps = Pick<
+  ReactProviderProps,
+  | "locales"
+  | "theme"
+  | "invitationUrl"
+  | "signinRedirectUrl"
+  | "continueHereUrl"
+  | "organizationId"
+  | "loginHint"
+  | "autoRedirect"
+  | "headers"
+> & { children?: ReactNode };
+
 export interface PontiveAuth {
   /** Route handlers for `app/api/auth/[...pontive]/route.ts` (or wherever `basePath` points). */
   handlers: { GET: (request: Request) => Promise<Response>; POST: (request: Request) => Promise<Response> };
@@ -59,11 +84,33 @@ export interface PontiveAuth {
    * route, so `<Signin>` and `<Signup>` sign users in on your pages with the
    * session kept on the server (pontive-spec 52), and the signed-in widgets
    * get who is signed in (`session`) and draw their tokens through the same
-   * route (§15.3). Call it in a server component and pass them to the client
-   * component that renders the provider. In server mode it reads the
-   * request's cookies, as `auth()` does.
+   * route (§15.3). `Provider` passes them on; call it yourself only to render
+   * a provider of your own. In server mode it reads the request's cookies, as
+   * `auth()` does, so under Cache Components call it inside `<Suspense>`.
    */
   providerProps(): Promise<ProviderProps>;
+  /**
+   * The provider, for the root layout: wrap the page in it, inside `<body>`.
+   * A Server Component that reads nothing itself, so the layout stays in the
+   * static shell under Cache Components: it hands `providerProps()`, read for
+   * the request, to its client half as a promise, which the page does not
+   * wait for (pontive-spec 61 §6). The kit loads once they have come.
+   */
+  Provider(props: PontiveProviderProps): ReactElement;
+}
+
+/**
+ * Waits for the request. Under Cache Components, `io()` suspends while Next
+ * prerenders, so what follows (the cookies, the clock, the runtime config)
+ * is read at request time, behind the caller's `<Suspense>`, never into the
+ * static shell; it resolves at once during a request, inside a cache scope
+ * (`"use cache: private"`), and in an app without Cache Components. Next 15
+ * has no `io()`, and nothing to wait for: it prerenders nothing that reads
+ * a request.
+ */
+async function requestTime(): Promise<void> {
+  const cache = (await import("next/cache")) as { io?: () => Promise<void> };
+  if (typeof cache.io === "function") await cache.io();
 }
 
 /**
@@ -115,31 +162,43 @@ export function pontiveAuth(config: ServerAuthConfig = {}): PontiveAuth {
   const route = async (request: Request) =>
     (await core.handle(request)) ?? new Response("Not found", { status: 404 });
 
+  async function providerProps(): Promise<ProviderProps> {
+    await requestTime();
+    const props = await core.providerProps();
+    if (props.mode !== "server") return props;
+
+    // Server mode: who is signed in, for the signed-in widgets. Read as
+    // auth() reads it; outside a request (a static render) there is no one.
+    let cookieHeader: string;
+    try {
+      const { cookies } = await import("next/headers");
+      cookieHeader = (await cookies()).toString();
+    } catch {
+      return props;
+    }
+
+    return core.providerProps(cookieHeader);
+  }
+
+  function PontiveProvider({ children, ...own }: PontiveProviderProps): ReactElement {
+    return createElement(ServerPropsProvider, { ...own, serverProps: providerProps() }, children);
+  }
+  PontiveProvider.displayName = "pontive.Provider";
+
   return {
     handlers: { GET: route, POST: route },
 
-    async providerProps() {
-      const props = await core.providerProps();
-      if (props.mode !== "server") return props;
+    providerProps,
 
-      // Server mode: who is signed in, for the signed-in widgets. Read as
-      // auth() reads it; outside a request (a static render) there is no one.
-      let cookieHeader: string;
-      try {
-        const { cookies } = await import("next/headers");
-        cookieHeader = (await cookies()).toString();
-      } catch {
-        return props;
-      }
-
-      return core.providerProps(cookieHeader);
-    },
+    Provider: PontiveProvider,
 
     async auth() {
       // Imported here, not at the top: next/headers only exists inside a
       // request, and this module is also loaded by middleware.
       const { cookies } = await import("next/headers");
       const store = await cookies();
+      // The session's expiry is read against the clock.
+      await requestTime();
 
       return core.getSession(store.toString());
     },

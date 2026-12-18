@@ -65,3 +65,28 @@ describe("the provider's runtime config", () => {
     expect(loadWebComponents).toHaveBeenCalledWith({ domain: "/api/auth", runtimeConfig: undefined });
   });
 });
+
+describe("a provider whose props are still on their way (propsPending)", () => {
+  it("holds the kit, then loads it once, with the props that came", async () => {
+    const { rerender } = render(createElement(Provider, { propsPending: true } as never));
+    await act(async () => {});
+    expect(loadWebComponents).not.toHaveBeenCalled();
+
+    rerender(createElement(Provider, { appId: "app", domain: "/api/auth", runtimeConfig, propsPending: false }));
+    await act(async () => {});
+    rerender(createElement(Provider, { appId: "app", domain: "/api/auth", runtimeConfig, propsPending: false }));
+    await act(async () => {});
+
+    expect(loadWebComponents).toHaveBeenCalledTimes(1);
+    expect(loadWebComponents).toHaveBeenCalledWith({ domain: "/api/auth", runtimeConfig });
+  });
+
+  it("is never told to the element", async () => {
+    const { container } = render(createElement(Provider, { appId: "app", domain: "/api/auth", propsPending: true }));
+    await act(async () => {});
+    const el = container.querySelector("pont-provider") as unknown as FakeProvider;
+
+    expect("propsPending" in el).toBe(false);
+    expect(el.hasAttribute("propspending")).toBe(false);
+  });
+});

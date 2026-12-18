@@ -42,24 +42,13 @@ function nextjs(project: Project): ScaffoldPlan {
   const middlewareName = proxyFile ? "proxy" : "middleware";
   const middlewarePath = `${base}${middlewareName}.${ext}`;
 
-  const lib = `import { pontiveAuth } from "@pontive/nextjs/server";
+  const lib = `import "server-only";
+import { pontiveAuth } from "@pontive/nextjs/server";
 
 // Written by \`pontive init\`. Configured from .env.local, the PONTIVE_*
 // variables: PONTIVE_ISSUER, PONTIVE_CLIENT_ID, PONTIVE_CLIENT_SECRET and
 // PONTIVE_SESSION_SECRET. Anything passed here wins over them.
 export const pontive = pontiveAuth();
-`;
-
-  const provider = `"use client";
-
-// Written by \`pontive init\`. The browser gets the app's id from the server,
-// never from a public variable: render it in app/layout with
-// <PontiveProvider {...await pontive.providerProps()}>{children}</PontiveProvider>
-${ts ? 'import type { ReactNode } from "react";\nimport { Provider, type ProviderProps } from "@pontive/nextjs";' : 'import { Provider } from "@pontive/nextjs";'}
-
-export function PontiveProvider({ children, ...props }${ts ? ': Pick<ProviderProps, "appId" | "domain" | "claimUrl"> & { children: ReactNode }' : ""}) {
-  return <Provider {...props}>{children}</Provider>;
-}
 `;
 
   const route = `// Pontive's sign-in routes: /api/auth/login, /api/auth/callback, /api/auth/logout.
@@ -89,7 +78,6 @@ export const config = {
     files: [
       { path: `${base}lib/pontive.${ext}`, contents: lib },
       { path: `${base}app/api/auth/[...pontive]/route.${ext}`, contents: route },
-      { path: `${base}app/pontive-provider.${ts ? "tsx" : "jsx"}`, contents: provider },
       {
         path: middlewarePath,
         contents: middleware,
@@ -98,9 +86,9 @@ export const config = {
       },
     ],
     nextSteps: [
-      `In ${base}app/layout, make RootLayout async and wrap {children} in <PontiveProvider {...await pontive.providerProps()}>, importing PontiveProvider from "./pontive-provider" and pontive from "../lib/pontive".`,
-      "Sign in at /api/auth/login and out at /api/auth/logout.",
-      "Read the session on the server with await pontive.auth().",
+      `In ${base}app/layout, wrap {children} in <pontive.Provider>, inside <body>, importing pontive from "../lib/pontive". The layout stays as it is otherwise.`,
+      "Sign in with a link or form to /api/auth/login; sign out with a form that POSTs to /api/auth/logout.",
+      "Read the session on the server with await pontive.auth(), in a component inside <Suspense> (Cache Components).",
     ],
   };
 }

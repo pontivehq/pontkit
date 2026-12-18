@@ -54,6 +54,10 @@ export type {
   PontPricingTableElement,
 } from "./elements.generated";
 
+// For framework bindings that render the provider's props on the server
+// themselves (@pontive/nextjs): the kit's files in the page's head.
+export { preloadKit } from "./wrap";
+
 export {
   Provider,
   useAuthState,

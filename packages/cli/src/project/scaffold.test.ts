@@ -11,21 +11,23 @@ function plan(files: Record<string, string | object>) {
 }
 
 describe("scaffolding", () => {
-  it("writes Next.js's lib, route, provider and middleware, a web app", () => {
+  it("writes Next.js's lib, route and middleware, a web app", () => {
     const { dir, plan: p } = plan({ "package.json": { dependencies: { next: "15.2.0" } }, "tsconfig.json": "{}", "app/page.tsx": "" });
     expect(p.appType).toBe("web");
     expect(p.packages).toEqual(["@pontive/nextjs"]);
     const result = writeScaffold(dir, p.files);
-    expect(result.written).toEqual(["lib/pontive.ts", "app/api/auth/[...pontive]/route.ts", "app/pontive-provider.tsx", "middleware.ts"]);
+    expect(result.written).toEqual(["lib/pontive.ts", "app/api/auth/[...pontive]/route.ts", "middleware.ts"]);
     expect(readFileSync(join(dir, "app/api/auth/[...pontive]/route.ts"), "utf8")).toContain('from "../../../../lib/pontive"');
     expect(readFileSync(join(dir, "middleware.ts"), "utf8")).toContain("export function middleware(req: NextRequest)");
     // The PONTIVE_* variables through pontiveAuth's own fallback, and the
     // provider's props from the server: no NEXT_PUBLIC_ copy anywhere.
-    expect(readFileSync(join(dir, "lib/pontive.ts"), "utf8")).toContain("export const pontive = pontiveAuth();");
-    const provider = readFileSync(join(dir, "app/pontive-provider.tsx"), "utf8");
-    expect(provider.startsWith('"use client";')).toBe(true);
-    expect(provider).toContain('Pick<ProviderProps, "appId" | "domain" | "claimUrl">');
-    expect(p.nextSteps.join(" ")).toContain("await pontive.providerProps()");
+    const lib = readFileSync(join(dir, "lib/pontive.ts"), "utf8");
+    expect(lib.startsWith('import "server-only";')).toBe(true);
+    expect(lib).toContain("export const pontive = pontiveAuth();");
+    // The layout is the app's: wrapped in pontive.Provider, never replaced or made async.
+    expect(existsSync(join(dir, "app/pontive-provider.tsx"))).toBe(false);
+    expect(p.nextSteps.join(" ")).toContain("<pontive.Provider>");
+    expect(p.nextSteps.join(" ")).not.toContain("providerProps");
     for (const file of result.written) expect(readFileSync(join(dir, file), "utf8")).not.toContain("NEXT_PUBLIC_");
   });
 
