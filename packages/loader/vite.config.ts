@@ -19,12 +19,15 @@ export default defineConfig({
         // The auth proxy, as its own subpath: a Vite config imports it at
         // build time and should not pull the CDN loader in with it.
         proxy: resolve(__dirname, "src/proxy/index.ts"),
+        // The Vite plugin, for vite.config.ts: imports the app's own Vite
+        // when the config is read, never the loader.
+        vite: resolve(__dirname, "src/vite.ts"),
       },
       formats: ["es", "cjs"],
       fileName: (format, name) => `${name}.${format === "es" ? "js" : "cjs"}`,
     },
     rollupOptions: {
-      external: [/^react/, /^next/, /^@pontive\//, "node:crypto", "node:http", "node:https"],
+      external: [/^react/, /^next/, /^@pontive\//, /^vite$/, "node:crypto", "node:http", "node:https"],
     },
     sourcemap: true,
   },

@@ -27,6 +27,16 @@
         "types": "./dist/proxy/index.d.cts",
         "default": "./dist/proxy.cjs"
       }
+    },
+    "./vite": {
+      "import": {
+        "types": "./dist/vite.d.ts",
+        "default": "./dist/vite.js"
+      },
+      "require": {
+        "types": "./dist/vite.d.cts",
+        "default": "./dist/vite.cjs"
+      }
     }
   },
   "files": [
@@ -43,5 +53,13 @@
   },
   "devDependencies": {
     "@pontive/pontkit-core": "1.122.0"
+  },
+  "peerDependencies": {
+    "vite": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
   }
 }

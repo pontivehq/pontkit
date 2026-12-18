@@ -101,7 +101,7 @@ function viteReact(project: Project): ScaffoldPlan {
 
 // ${HEADER}
 // The browser reaches the auth server through the dev server's /__pontive
-// proxy (vite.pontive.${ts ? "ts" : "js"}). Wrap the app: <PontiveProvider><App /></PontiveProvider>
+// proxy (pontive() in vite.config). Wrap the app: <PontiveProvider><App /></PontiveProvider>
 export function PontiveProvider({ children }${ts ? ": { children: ReactNode }" : ""}) {
   return (
     <Provider domain="/__pontive" appId={import.meta.env.PONTIVE_CLIENT_ID}>
@@ -111,41 +111,15 @@ export function PontiveProvider({ children }${ts ? ": { children: ReactNode }" :
 }
 `;
 
-  const plugin = `import { loadEnv${ts ? ", type Plugin" : ""} } from "vite";
-import { viteAuthProxy } from "@pontive/pontkit-loader/proxy";
-
-// ${HEADER}
-// Add it to vite.config: plugins: [react(), pontive()]. It proxies /__pontive
-// to the instance's auth server and gives the browser the app's client id,
-// and no other variable, from .env.local. In production, proxy /__pontive on
-// your host instead (pontkit docs/auth-proxy.md).
-export function pontive()${ts ? ": Plugin" : ""} {
-  return {
-    name: "pontive",
-    config(config, { mode }) {
-      // Read here, on the dev server, and never handed to the browser: only
-      // the client id is, through define. PONTIVE_ is not an envPrefix.
-      const envDir = typeof config.envDir === "string" ? config.envDir : (config.root ?? process.cwd());
-      const env = loadEnv(mode, envDir, "PONTIVE_");
-      return {
-        ...(env.PONTIVE_ISSUER ? { server: { proxy: viteAuthProxy({ authHost: env.PONTIVE_ISSUER }) } } : {}),
-        define: { "import.meta.env.PONTIVE_CLIENT_ID": JSON.stringify(env.PONTIVE_CLIENT_ID ?? "") },
-      };
-    },
-  };
-}
-`;
-
   return {
     packages: ["@pontive/react", "@pontive/pontkit-loader"],
     appType: "spa",
     redirectUris: ["http://localhost/", "http://127.0.0.1/"],
     files: [
       { path: `${base}pontive.${ts ? "tsx" : "jsx"}`, contents: provider },
-      { path: `vite.pontive.${ts ? "ts" : "js"}`, contents: plugin },
     ],
     nextSteps: [
-      'Add the plugin to vite.config: import { pontive } from "./vite.pontive"; plugins: [react(), pontive()].',
+      'Add the plugin to vite.config: import { pontive } from "@pontive/pontkit-loader/vite"; plugins: [react(), pontive()]. In production, proxy /__pontive on your host.',
       `Wrap the app in <PontiveProvider> from ./${base}pontive in your entry file.`,
     ],
   };

@@ -98,19 +98,28 @@ export const config = { matcher: authProxy.matcher };
 ## Vite (development)
 
 Vite has a proxy of its own; what it does not have is the prefixes and
-`changeOrigin`.
+`changeOrigin`. `pontive()` adds them:
 
 ```ts
 // vite.config.ts
-import { viteAuthProxy } from "@pontive/pontkit-loader/proxy";
+import { pontive } from "@pontive/pontkit-loader/vite";
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), "");
-
-  return {
-    server: { proxy: viteAuthProxy({ authHost: env.PONTIVE_AUTH_HOST }) },
-  };
+export default defineConfig({
+  plugins: [react(), pontive()],
 });
+```
+
+It reads `PONTIVE_ISSUER` and `PONTIVE_CLIENT_ID` from the env files Vite reads (`.env.local`,
+which `npx pontive init` writes), proxies `/__pontive` (`basePath`) to the issuer in `vite` and
+`vite preview`, and gives the browser the client id as `import.meta.env.PONTIVE_CLIENT_ID`, and
+no other variable: the `PONTIVE_` prefix is not exposed as `VITE_` is. The provider's `domain`
+is then `/__pontive`.
+
+`viteAuthProxy` (`@pontive/pontkit-loader/proxy`) is the proxy table alone, for a config that
+builds its own:
+
+```ts
+server: { proxy: viteAuthProxy({ authHost: env.PONTIVE_ISSUER }) },
 ```
 
 Worth doing even where the browser tolerates the cross-site setup: a dev server

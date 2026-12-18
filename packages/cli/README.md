@@ -28,7 +28,7 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 | Framework | Detected by | Installs | Writes |
 | --- | --- | --- | --- |
 | Next.js | `next` | `@pontive/nextjs` | `lib/pontive.ts` (`pontiveAuth()`), `app/api/auth/[...pontive]/route.ts`, and the next step of wrapping `{children}` in `<pontive.Provider>` in the app's own layout (no `NEXT_PUBLIC_` copy), `middleware.ts` (`proxy.ts` from Next 16); under `src/` when the app is |
-| Vite + React | `vite` and `react` | `@pontive/react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), `vite.pontive.ts` (the dev server's `/__pontive` proxy; it hands the browser the client id and no other variable) |
+| Vite + React | `vite` and `react` | `@pontive/react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), and the next step of adding `pontive()` from `@pontive/pontkit-loader/vite` to `vite.config` (the dev server's `/__pontive` proxy; it hands the browser the client id and no other variable) |
 | Express | `express` | `@pontive/server` | `pontive.ts`: `pontiveRoutes` and `pontiveSession` middleware |
 | Node | anything else | `@pontive/server` | `pontive.ts`: `handlePontive(req, res)` for `node:http` |
 | Python | `pyproject.toml`, `requirements.txt`, `setup.py`, `setup.cfg` or `Pipfile`, and no `package.json` | nothing | nothing; the next steps say `pip install pontive` (`uv add` or `poetry add` when it sees their lockfile) and to load `.env.local` |

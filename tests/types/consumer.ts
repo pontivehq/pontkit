@@ -27,7 +27,7 @@ import {
   type EntitlementConsumption,
 } from "@pontive/server";
 import { ActorLimitNotAllowedError, Pontive, type ActorLimit, type User } from "@pontive/server/management";
-import { Provider as NextProvider } from "@pontive/nextjs";
+import { Provider as NextProvider, ServerPropsProvider } from "@pontive/nextjs";
 import { pontiveAuth, type PontiveAuth } from "@pontive/nextjs/server";
 import {
   Provider,
@@ -47,6 +47,7 @@ import PontKit, { isPontElement } from "@pontive/vue";
 import type { GlobalComponents } from "vue";
 import { loadWebComponents } from "@pontive/pontkit-loader";
 import { viteAuthProxy } from "@pontive/pontkit-loader/proxy";
+import { pontive } from "@pontive/pontkit-loader/vite";
 
 /**
  * Only `any` is assignable to a unique symbol: `any` itself, and the `any`
@@ -103,6 +104,10 @@ export const typed: [
   NotAny<typeof isPontElement>,
   NotAny<typeof loadWebComponents>,
   NotAny<typeof viteAuthProxy>,
+  NotAny<typeof pontive>,
+  NotAny<ReturnType<typeof pontive>>,
+  NotAny<PontiveAuth["Provider"]>,
+  NotAny<typeof ServerPropsProvider>,
   NotAny<typeof Pontive>,
   NotAny<typeof RootPontive>,
   NotAny<User>,
@@ -128,6 +133,7 @@ export const typed: [
 ] = [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
+  true, true, true, true,
 ];
 
 export const elements: [

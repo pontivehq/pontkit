@@ -45,15 +45,14 @@ describe("scaffolding", () => {
     expect(result.skipped).toEqual([{ path: "middleware.ts", reason: "middleware.ts exists", manual: expect.stringContaining("pontive.middleware(req)") }]);
   });
 
-  it("writes Vite + React's provider and dev-server plugin, a spa app with loopback redirects", () => {
+  it("writes Vite + React's provider and points at the package's plugin, a spa app with loopback redirects", () => {
     const { dir, plan: p } = plan({ "package.json": { dependencies: { react: "19", vite: "7" } }, "tsconfig.json": "{}", "src/main.tsx": "" });
     expect(p.appType).toBe("spa");
     expect(p.redirectUris).toEqual(["http://localhost/", "http://127.0.0.1/"]);
-    expect(writeScaffold(dir, p.files).written).toEqual(["src/pontive.tsx", "vite.pontive.ts"]);
-    const plugin = readFileSync(join(dir, "vite.pontive.ts"), "utf8");
-    expect(plugin).toContain('loadEnv(mode, envDir, "PONTIVE_")');
-    // Only the client id reaches the browser bundle.
-    expect(plugin).not.toMatch(/PONTIVE_(SECRET_KEY|CLIENT_SECRET)/);
+    // No plugin file of the app's own: @pontive/pontkit-loader/vite's, which the
+    // loader's tests build for real (only the client id reaches the bundle).
+    expect(writeScaffold(dir, p.files).written).toEqual(["src/pontive.tsx"]);
+    expect(p.nextSteps.join(" ")).toContain('import { pontive } from "@pontive/pontkit-loader/vite"');
   });
 
   it("writes Express's module as ESM TypeScript or CommonJS", () => {
