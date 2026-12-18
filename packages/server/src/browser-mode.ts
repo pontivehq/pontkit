@@ -82,7 +82,8 @@ export function createBrowserAuth(cfg: ResolvedConfig): CoreAuth {
 
     let claims: JWTPayload;
     try {
-      claims = await verifyJwt(client, cfg.fetch, token);
+      // Addressed to the app, or to its API when it signs in for one.
+      claims = await verifyJwt(client, cfg.fetch, token, cfg.resource ? [cfg.resource] : []);
     } catch (err) {
       // An expired token is the ordinary case — the handshake renews it — and
       // not worth a warning. Anything else is.

@@ -327,6 +327,35 @@ describe("sign-in", () => {
   });
 });
 
+describe("signing in for the app's API", () => {
+  it("names the API as the resource and asks for its scopes beside the others", async () => {
+    auth = makeAuth({ api: { resource: "api://acme", scopes: ["read", "write"] } });
+    const start = await auth.handle(request("/api/auth/login", new Jar()));
+    const authorize = new URL(start!.headers.get("location")!);
+
+    expect(authorize.searchParams.get("resource")).toBe("api://acme");
+    expect(authorize.searchParams.get("scope")).toBe("openid email profile pontive:me:read pontive:me:manage read write");
+  });
+
+  it("refreshes for the same API, naming no other", async () => {
+    auth = makeAuth({ api: { resource: "api://acme", scopes: ["read"] } });
+    await signIn(new Jar());
+    expect(issuer.tokenCalls.find((c) => c.body.get("grant_type") === "authorization_code")!.body.has("resource")).toBe(false);
+  });
+
+  it("asks for each scope once, and refuses an API with no identifier or a bad scope", () => {
+    expect(() => makeAuth({ scopes: "openid read", api: { resource: "api://acme", scopes: ["read"] } })).not.toThrow();
+    expect(() => makeAuth({ api: { resource: "" } })).toThrow(/api\.resource is required/);
+    expect(() => makeAuth({ api: { resource: undefined } })).toThrow(/api\.resource is required/);
+    expect(() => makeAuth({ api: { resource: "api://acme", scopes: ["read write"] } })).toThrow(/not a scope/);
+  });
+
+  it("leaves a sign-in that names no API as it was", async () => {
+    const start = await auth.handle(request("/api/auth/login", new Jar()));
+    expect(new URL(start!.headers.get("location")!).searchParams.has("resource")).toBe(false);
+  });
+});
+
 describe("refresh", () => {
   it("leaves a fresh session alone", async () => {
     const jar = new Jar();
@@ -510,6 +539,15 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     jar.applyResponse(cb!);
     return cb!;
   }
+
+  it("pushes the app's API as the resource when it signs in for one", async () => {
+    auth = makeAuth({ api: { resource: "api://acme", scopes: ["read"] } });
+    await start({ return_to: "/projects" }, new Jar());
+    const pushed = issuer.parCalls.at(-1)!.body;
+
+    expect(pushed.get("resource")).toBe("api://acme");
+    expect(pushed.get("scope")).toBe("openid email profile pontive:me:read pontive:me:manage read");
+  });
 
   it("pushes the authorization request with the secret and starts the flow bound to it", async () => {
     const jar = new Jar();

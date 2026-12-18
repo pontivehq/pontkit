@@ -41,7 +41,7 @@ export {
   switchOrganizationPath,
   type Organization,
 } from "./organization";
-export { DEFAULT_SCOPES, type ServerAuthConfig } from "./config";
+export { DEFAULT_SCOPES, type ApiConfig, type ServerAuthConfig } from "./config";
 export {
   actorLimitReached,
   AuthorizationRefusedError,

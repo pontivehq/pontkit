@@ -28,6 +28,14 @@ export const DEFAULT_SCOPES = "openid email profile pontive:me:read pontive:me:m
  * use and writes its settings to `.env.local`. `PONTIVE_KEYLESS=0` turns that
  * off; outside development a missing issuer is an error.
  */
+/** The API of yours the app signs in for (`ServerAuthConfig.api`). */
+export interface ApiConfig {
+  /** The API's identifier, exactly as registered, such as `api://acme`. Required. */
+  resource?: string;
+  /** The API's scopes to ask for, such as `["read"]`. */
+  scopes?: string[];
+}
+
 export interface ServerAuthConfig {
   /**
    * Keyless mode only: the tenancy mode of the instance it provisions, `b2c` (one organization per
@@ -78,6 +86,15 @@ export interface ServerAuthConfig {
    * the session.
    */
   scopes?: string;
+  /**
+   * An API of yours the app calls: a registered API (pontive-spec 44). Sign-in
+   * names it as the RFC 8707 `resource` and asks for its `scopes` beside the
+   * others, so the session's access token is addressed to it (`aud` its
+   * identifier) and is refreshed for it. Send `session.accessToken` to the API
+   * as `Authorization: Bearer`. One API per sign-in. The widgets draw their own
+   * tokens and are unaffected.
+   */
+  api?: ApiConfig;
   /** Where the SDK's sign-in routes live. Default `/api/auth`. */
   basePath?: string;
   /** Default `${origin}${basePath}/callback`; must be registered on the app verbatim. */
@@ -160,6 +177,8 @@ export interface ResolvedConfig {
   sessionSecret: string;
   baseUrl?: string;
   scopes: string;
+  /** The API sign-in names as its `resource` (`ServerAuthConfig.api`). */
+  resource?: string;
   basePath: string;
   redirectUri?: string;
   signInPath: string;
@@ -201,6 +220,8 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     throw new Error(`@pontive/server: proxyHops must be a whole number, 1 or more (pass it, or set PONTIVE_PROXY_HOPS)`);
   }
 
+  const api = resolveApi(config.api);
+
   if (config.baseUrl) {
     try {
       new URL(config.baseUrl);
@@ -217,7 +238,8 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     clientSecret: config.clientSecret || undefined,
     sessionSecret: config.sessionSecret ?? "",
     baseUrl: config.baseUrl ? new URL(config.baseUrl).origin : undefined,
-    scopes: config.scopes ?? DEFAULT_SCOPES,
+    scopes: withScopes(config.scopes ?? DEFAULT_SCOPES, api?.scopes ?? []),
+    resource: api?.resource,
     basePath: (config.basePath ?? "/api/auth").replace(/\/+$/, ""),
     redirectUri: config.redirectUri,
     signInPath: config.signInPath ?? "/login",
@@ -235,4 +257,21 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     logger: config.logger ?? console,
     proxyHops,
   };
+}
+
+function resolveApi(api: ApiConfig | undefined): { resource: string; scopes: string[] } | undefined {
+  if (!api) return undefined;
+  const resource = api.resource?.trim();
+  if (!resource) throw new Error("@pontive/server: api.resource is required, the API's identifier (pass it, or set the variable you read it from)");
+  const scopes = api.scopes ?? [];
+  for (const scope of scopes) {
+    if (!/^\S+$/.test(scope)) throw new Error(`@pontive/server: api.scopes holds "${scope}", which is not a scope`);
+  }
+
+  return { resource, scopes };
+}
+
+/** The configured scopes and the API's, each once, in that order. */
+function withScopes(scopes: string, extra: string[]): string {
+  return [...new Set([...scopes.split(/\s+/).filter(Boolean), ...extra])].join(" ");
 }

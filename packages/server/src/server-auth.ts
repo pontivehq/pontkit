@@ -58,7 +58,11 @@ export interface SessionUser {
 /** What `getSession` hands the app. */
 export interface Session {
   user: SessionUser;
-  /** A valid access token, for calling APIs as this user. */
+  /**
+   * A valid access token, for calling APIs as this user. Addressed to the API
+   * the app signs in for (`api`), which accepts it as `Authorization: Bearer`;
+   * without one, to the app itself.
+   */
   accessToken: string;
   /** When the access token expires, epoch milliseconds. */
   expiresAt: number;
@@ -766,6 +770,7 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
     const location = await authorizationUrl(client, cfg.fetch, {
       redirectUri: tx.redirectUri!,
       scopes: cfg.scopes,
+      resource: cfg.resource,
       state: tx.state,
       nonce: tx.nonce,
       codeChallenge: await pkceChallenge(tx.verifier),
@@ -834,6 +839,7 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
       const { request_uri: requestUri } = await pushAuthorizationRequest(client, cfg.fetch, {
         redirectUri: tx.redirectUri!,
         scopes: cfg.scopes,
+        resource: cfg.resource,
         state: tx.state,
         nonce: tx.nonce,
         codeChallenge: await pkceChallenge(tx.verifier),

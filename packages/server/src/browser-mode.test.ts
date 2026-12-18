@@ -167,6 +167,14 @@ describe("browser mode", () => {
     expect(warnings).toHaveLength(2);
   });
 
+  it("accepts a token for the API the app signs in for, and still no other", async () => {
+    auth = createServerAuth({ issuer: ISSUER, clientId: CLIENT_ID, fetch: fakeFetch, api: { resource: "api://acme", scopes: ["read"] } });
+    const forApi = await accessToken({ aud: "api://acme" });
+
+    expect((await auth.getSession(`${ACCESS_COOKIE}=${forApi}`))?.accessToken).toBe(forApi);
+    expect(await auth.getSession(`${ACCESS_COOKIE}=${await accessToken({ aud: "api://other" })}`)).toBeNull();
+  });
+
   it("refuses a tampered token", async () => {
     const token = await accessToken();
     const [h, p, s] = token.split(".");

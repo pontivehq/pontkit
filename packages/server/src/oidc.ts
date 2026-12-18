@@ -142,6 +142,8 @@ export interface AuthorizationRequestInput {
   prompt?: string;
   organizationId?: string;
   loginHint?: string;
+  /** The API the sign-in is for (RFC 8707), whose scopes are in `scopes`. */
+  resource?: string;
 }
 
 /** The authorization request's parameters, in the order `authorizationUrl` has always sent them. */
@@ -159,6 +161,7 @@ function authorizationParams(client: ClientCredentials, input: AuthorizationRequ
   if (input.prompt) params.set("prompt", input.prompt);
   if (input.organizationId) params.set("organization_id", input.organizationId);
   if (input.loginHint) params.set("login_hint", input.loginHint);
+  if (input.resource) params.set("resource", input.resource);
 
   return params;
 }
@@ -347,9 +350,19 @@ export function clientCredentialsToken(
  * is how a key rotation at the issuer is picked up without waiting out the
  * cache.
  */
-export async function verifyJwt(client: ClientCredentials, fetchImpl: Fetch, token: string): Promise<JWTPayload> {
+/**
+ * Verifies a JWT from the issuer: its signature, `iss`, and an `aud` naming
+ * the client or, when given, any of `audiences` (an access token for the API
+ * the app signs in for).
+ */
+export async function verifyJwt(
+  client: ClientCredentials,
+  fetchImpl: Fetch,
+  token: string,
+  audiences: string[] = [],
+): Promise<JWTPayload> {
   const disc = await discover(client.issuer, fetchImpl);
-  const options = { issuer: disc.issuer, audience: client.clientId };
+  const options = { issuer: disc.issuer, audience: [client.clientId, ...audiences] };
 
   try {
     return (await jwtVerify(token, await jwks(disc.jwks_uri, fetchImpl, false), options)).payload;

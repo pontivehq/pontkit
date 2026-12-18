@@ -19,6 +19,28 @@ npm install @pontive/server
 | `@pontive/server/resource-server/mcp` | Its MCP TypeScript SDK adapter. Needs `@modelcontextprotocol/sdk`. |
 | `@pontive/server/ai` | The metered LLM client's errors, presets and types; the client is `pontive.ai`. Needs no provider SDK. |
 
+## Calling your API
+
+An app that calls an API of yours (a registered API) signs in for it: `api`
+names the API's identifier and the scopes to ask for. Sign-in then sends the
+identifier as the RFC 8707 `resource`, so the session's access token is
+addressed to the API and refreshed for it. One API per sign-in; the widgets
+draw their own tokens and are unaffected.
+
+```ts
+const auth = createServerAuth({
+  api: { resource: process.env.PONTIVE_API_IDENTIFIER, scopes: ["read"] },
+});
+
+const session = await auth.getSession(request.headers.get("cookie"));
+await fetch("https://api.acme.com/data", {
+  headers: { authorization: `Bearer ${session.accessToken}` },
+});
+```
+
+The API checks the token with the resource server below. `@pontive/nextjs`'s
+`pontiveAuth()` takes the same option.
+
 ## Resource server
 
 Protect an API or an MCP server with tokens your Pontive instance issued for
