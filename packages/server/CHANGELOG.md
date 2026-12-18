@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.8](https://github.com/revotech-group/pontkit/compare/server-v1.33.7...server-v1.33.8) (2026-12-18)
+
+
+### Bug Fixes
+
+* **server:** regenerate from platform-management-api 96d5a47, a workspace has no slug ([fce7edc](https://github.com/revotech-group/pontkit/commit/fce7edc57d8f8bbe2782cc655e95590e6e416298))
+
 ## [1.33.7](https://github.com/revotech-group/pontkit/compare/server-v1.33.6...server-v1.33.7) (2026-12-17)
 
 
