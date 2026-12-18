@@ -125,13 +125,35 @@ export function PontiveProvider({ children }${ts ? ": { children: ReactNode }" :
   };
 }
 
-/** The Node module both Express and plain Node get: the session, its routes and an http adapter. */
+/** Express's module: the configured `pontive`; the middleware is @pontive/server/express's. */
+function expressModule(ts: boolean, esm: boolean): string {
+  const t = (typed: string, plain = "") => (ts ? typed : plain);
+  const imports = esm
+    ? 'import { createServerAuth } from "@pontive/server";\n'
+    : 'const { createServerAuth } = require("@pontive/server");\n';
+
+  return `${imports}
+// ${HEADER}
+// Node 20.12 and later load .env.local here; earlier, start with
+// node --env-file=.env.local.
+try {
+  ${t("(process as unknown as { loadEnvFile?: (path: string) => void })", "process")}.loadEnvFile?.(".env.local");
+} catch {
+  // No .env.local: the variables come from the environment.
+}
+
+// Configured from the PONTIVE_* variables; anything passed here wins over them.
+${esm ? "export const pontive = createServerAuth();" : "const pontive = createServerAuth();\n\nmodule.exports = { pontive };"}
+`;
+}
+
+/** Plain Node's module: the session, its routes and an http adapter. */
 function nodeModule(ts: boolean, esm: boolean): string {
   const t = (typed: string, plain = "") => (ts ? typed : plain);
   const exp = esm ? "export " : "";
 
   const imports = esm
-    ? `import { createServerAuth${t(", type Session")} } from "@pontive/server";\n${t('import type { IncomingMessage, ServerResponse } from "node:http";\n')}`
+    ? `import { createServerAuth } from "@pontive/server";\n${t('import type { IncomingMessage, ServerResponse } from "node:http";\n')}`
     : `const { createServerAuth } = require("@pontive/server");\n`;
 
   const body = `${imports}
@@ -146,7 +168,7 @@ try {
 
 // Configured from the PONTIVE_* variables; anything passed here wins over them.
 ${exp}const pontive = createServerAuth();
-${t("\ntype Next = (error?: unknown) => void;\n")}
+
 function toRequest(req${t(": IncomingMessage")})${t(": Request")} {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
@@ -172,24 +194,7 @@ ${exp}async function handlePontive(req${t(": IncomingMessage")}, res${t(": Serve
   await send(res, response);
   return true;
 }
-
-/** Express: app.use(pontiveRoutes) serves the sign-in routes. */
-${exp}function pontiveRoutes(req${t(": IncomingMessage")}, res${t(": ServerResponse")}, next${t(": Next")})${t(": void")} {
-  handlePontive(req, res).then((handled) => {
-    if (!handled) next();
-  }, next);
-}
-
-/** Express: app.use(pontiveSession) refreshes the session ahead of your routes and sets req.pontiveSession (null when signed out). */
-${exp}function pontiveSession(req${t(": IncomingMessage & { pontiveSession?: Session | null }")}, res${t(": ServerResponse")}, next${t(": Next")})${t(": void")} {
-  pontive.refresh(toRequest(req)).then((outcome) => {
-    for (const cookie of outcome.setCookies) res.appendHeader("set-cookie", cookie);
-    req.headers.cookie = outcome.cookieHeader;
-    req.pontiveSession = outcome.session;
-    next();
-  }, next);
-}
-${esm ? "" : "\nmodule.exports = { pontive, handlePontive, pontiveRoutes, pontiveSession };\n"}`;
+${esm ? "" : "\nmodule.exports = { pontive, handlePontive };\n"}`;
 
   return body;
 }
@@ -199,18 +204,22 @@ function node(project: Project, express: boolean): ScaffoldPlan {
   const esm = ts || project.esm;
   const base = project.srcDir ? "src/" : "";
   const path = `${base}pontive.${ts ? "ts" : "js"}`;
+  const from = `./pontive${ts ? "" : ".js"}`;
   const importLine = esm
-    ? `import { ${express ? "pontiveRoutes, pontiveSession" : "handlePontive, pontive"} } from "./pontive${ts ? "" : ".js"}"`
-    : `const { ${express ? "pontiveRoutes, pontiveSession" : "handlePontive, pontive"} } = require("./pontive")`;
+    ? `import { ${express ? "pontive" : "handlePontive, pontive"} } from "${from}"`
+    : `const { ${express ? "pontive" : "handlePontive, pontive"} } = require("${from.replace(/\.js$/, "")}")`;
+  const middleware = esm
+    ? 'import { getSession, pontiveRoutes, pontiveSession, requireSession } from "@pontive/server/express"'
+    : 'const { getSession, pontiveRoutes, pontiveSession, requireSession } = require("@pontive/server/express")';
 
   return {
     packages: ["@pontive/server"],
     appType: "web",
-    files: [{ path, contents: nodeModule(ts, esm) }],
+    files: [{ path, contents: express ? expressModule(ts, esm) : nodeModule(ts, esm) }],
     nextSteps: express
       ? [
-          `In your server: ${importLine}; then app.use(pontiveRoutes) and app.use(pontiveSession) before your routes.`,
-          "Sign in at /api/auth/login; req.pontiveSession is the signed-in session or null.",
+          `In your server: ${importLine}; ${middleware}; then app.use(pontiveRoutes(pontive)) and app.use(pontiveSession(pontive)) before your routes, and before any body parser.`,
+          "Sign in at /api/auth/login and out with a form that POSTs to /api/auth/logout. getSession(req) is the signed-in session or null; requireSession() lets only a signed-in user through.",
         ]
       : [
           `In your server: ${importLine}; start each request with if (await handlePontive(req, res)) return;`,

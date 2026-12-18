@@ -15,6 +15,7 @@
 import { createServerAuth, requestApproval, type Session } from "@pontive/server";
 import { createResourceServer, permissionStatus, type Principal } from "@pontive/server/resource-server";
 import { requireBearer, requirePermission } from "@pontive/server/resource-server/express";
+import { getSession, pontiveRoutes, pontiveSession, requireSession } from "@pontive/server/express";
 import { approvalToolError, principalOf } from "@pontive/server/resource-server/mcp";
 import { ApprovalRequiredError, createAuthorizationClient } from "@pontive/server/authorization";
 import { envVarsFor } from "@pontive/server/keyless";
@@ -106,6 +107,10 @@ export const typed: [
   NotAny<typeof viteAuthProxy>,
   NotAny<typeof pontive>,
   NotAny<ReturnType<typeof pontive>>,
+  NotAny<typeof pontiveRoutes>,
+  NotAny<typeof pontiveSession>,
+  NotAny<ReturnType<typeof getSession>>,
+  NotAny<typeof requireSession>,
   NotAny<PontiveAuth["Provider"]>,
   NotAny<typeof ServerPropsProvider>,
   NotAny<typeof Pontive>,
@@ -133,7 +138,7 @@ export const typed: [
 ] = [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-  true, true, true, true,
+  true, true, true, true, true, true, true, true,
 ];
 
 export const elements: [

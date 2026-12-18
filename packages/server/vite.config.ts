@@ -19,6 +19,8 @@ export default defineConfig({
         // Keyless mode's provisioning client and files, for the pontive CLI.
         keyless: resolve(__dirname, "src/keyless.ts"),
         "resource-server-express": resolve(__dirname, "src/resource-server-express.ts"),
+        // Express 5 middleware for both jobs: sign-in and sessions, and the resource server's.
+        express: resolve(__dirname, "src/express.ts"),
         // The metered LLM client's errors, presets and types; it imports no provider SDK.
         ai: resolve(__dirname, "src/ai.ts"),
         // The only entry that imports the MCP SDK, an optional peer dependency.

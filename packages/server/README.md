@@ -14,7 +14,8 @@ npm install @pontive/server
 | `@pontive/server/resource-server` | APIs and MCP servers that accept Pontive access tokens. |
 | `@pontive/server/authorization` | Permission checks and listings for a verified principal, delegated or not. |
 | `@pontive/server/management` | The management API client, `new Pontive({ secretKey })` (also exported from `@pontive/server`). |
-| `@pontive/server/resource-server/express` | Its Express (and Node `http`) adapter. |
+| `@pontive/server/express` | Express 5 middleware for both jobs: `pontiveRoutes`, `pontiveSession`, `getSession` and `requireSession` for sign-in, and the resource server's `requireBearer` and the rest. |
+| `@pontive/server/resource-server/express` | The resource server's Express (and Node `http`) adapter alone. |
 | `@pontive/server/resource-server/mcp` | Its MCP TypeScript SDK adapter. Needs `@modelcontextprotocol/sdk`. |
 | `@pontive/server/ai` | The metered LLM client's errors, presets and types; the client is `pontive.ai`. Needs no provider SDK. |
 

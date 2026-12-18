@@ -93,6 +93,11 @@ export interface ServerAuthConfig {
   signUpPath?: string;
   /** Where a sign-in lands when it did not start from a page. Default `/`. */
   afterSignInPath?: string;
+  /**
+   * Where a sign-out lands. The issuer sends the browser back here, so it is
+   * registered on the app as a post-logout redirect URI. Default `/`.
+   */
+  afterSignOutPath?: string;
   /** An OIDC `prompt` to send, e.g. `login`. */
   prompt?: string;
   /** Default `pontive_session`. */
@@ -160,6 +165,7 @@ export interface ResolvedConfig {
   signInPath: string;
   signUpPath: string;
   afterSignInPath: string;
+  afterSignOutPath: string;
   prompt?: string;
   cookieName: string;
   secureCookies?: boolean;
@@ -217,6 +223,7 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     signInPath: config.signInPath ?? "/login",
     signUpPath: config.signUpPath ?? "/signup",
     afterSignInPath: config.afterSignInPath ?? "/",
+    afterSignOutPath: config.afterSignOutPath ?? "/",
     prompt: config.prompt,
     cookieName: config.cookieName ?? "pontive_session",
     secureCookies: config.secureCookies,

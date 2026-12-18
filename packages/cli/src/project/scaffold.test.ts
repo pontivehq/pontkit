@@ -59,15 +59,26 @@ describe("scaffolding", () => {
     const ts = plan({ "package.json": { dependencies: { express: "5" } }, "tsconfig.json": "{}" });
     writeScaffold(ts.dir, ts.plan.files);
     const tsModule = readFileSync(join(ts.dir, "pontive.ts"), "utf8");
-    expect(tsModule).toContain("export function pontiveRoutes(req: IncomingMessage");
     expect(tsModule).toContain("export const pontive = createServerAuth();");
-    expect(ts.plan.nextSteps[0]).toContain("app.use(pontiveRoutes)");
+    // The middleware is the package's: no adapter of the app's own.
+    expect(tsModule).not.toContain("function");
+    expect(ts.plan.nextSteps[0]).toContain('from "@pontive/server/express"');
+    expect(ts.plan.nextSteps[0]).toContain("app.use(pontiveRoutes(pontive))");
 
     const cjs = plan({ "package.json": { dependencies: { express: "5" } } });
     writeScaffold(cjs.dir, cjs.plan.files);
     const cjsModule = readFileSync(join(cjs.dir, "pontive.js"), "utf8");
     expect(cjsModule).toContain('require("@pontive/server")');
-    expect(cjsModule).toContain("module.exports = { pontive, handlePontive, pontiveRoutes, pontiveSession }");
+    expect(cjsModule).toContain("module.exports = { pontive };");
     expect(cjsModule).not.toMatch(/: IncomingMessage|export /);
+    expect(cjs.plan.nextSteps[0]).toContain('require("@pontive/server/express")');
+  });
+
+  it("writes plain Node's module with its own http adapter", () => {
+    const { dir, plan: p } = plan({ "package.json": { type: "module" }, "server.js": "" });
+    writeScaffold(dir, p.files);
+    const module = readFileSync(join(dir, "pontive.js"), "utf8");
+    expect(module).toContain("export async function handlePontive(req, res)");
+    expect(module).not.toContain("pontiveSession");
   });
 });

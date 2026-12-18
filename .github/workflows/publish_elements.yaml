@@ -60,6 +60,13 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Every package's sources and tests type-checked (vitest only strips
+      # types), after the build, since a package reads its siblings' built
+      # declarations. The tests use the frameworks' own types, so a middleware
+      # Express's types refuse fails here.
+      - name: Type-check
+        run: npm run typecheck
+
       # The built declarations, as an app sees them: every entry imported from
       # an ES module and from CommonJS under moduleResolution node16 and
       # nodenext, and under bundler, none of it `any`. See

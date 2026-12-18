@@ -100,8 +100,9 @@ await fetch(api, { headers: { authorization: `Bearer ${session!.accessToken}` } 
 ```
 
 Register `https://<your origin>/api/auth/callback` as a redirect URI and
-`https://<your origin>/login` as a post-logout redirect URI on the app. Sign-in
-starts at `/api/auth/login`, sign-out at `/api/auth/logout`.
+`https://<your origin>/` as a post-logout redirect URI on the app: sign-out
+lands on the home page (`afterSignOutPath`, default `/`). Sign-in starts at
+`/api/auth/login`, sign-out at `/api/auth/logout`.
 
 ## What the confidential mode handles for you
 
@@ -410,6 +411,35 @@ takes the release from it, and pontkit-core's provider takes the instance's bran
 settings from it. Nothing to set up: pass the props on whole. A page waits for the read only
 while the server has no copy, and at most 150 ms; past that, or when the issuer can't answer,
 the props leave it out and the page reads it itself, as before.
+
+## Express
+
+`@pontive/server/express` is the same for Express 5 (and plain Node `http`):
+
+```js
+// server.js ("type": "module" in package.json)
+import express from "express";
+import { createServerAuth } from "@pontive/server";
+import { getSession, pontiveRoutes, pontiveSession, requireSession } from "@pontive/server/express";
+
+process.loadEnvFile(".env.local");
+const pontive = createServerAuth(); // the PONTIVE_* variables
+
+const app = express();
+app.use(pontiveRoutes(pontive));  // /api/auth/login, /callback, /logout …: before any body parser
+app.use(pontiveSession(pontive)); // refreshes the session ahead of your routes
+
+app.get("/", (req, res) => {
+  const session = getSession(req); // the session, or null
+});
+app.get("/account", requireSession(), (req, res) => {
+  // signed in only: a page load is sent to sign in and back, anything else gets a 401
+});
+```
+
+Sign out with a form that POSTs to `/api/auth/logout`. The same entry exports
+the resource server's middleware (`requireBearer` and the rest), for an API
+the app serves.
 
 ## Other frameworks
 

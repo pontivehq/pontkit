@@ -653,6 +653,7 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
     if (error) url.searchParams.set("error", error);
     return url.toString();
   };
+  const afterSignOut = (request: Request) => new URL(cfg.afterSignOutPath, publicOrigin(cfg, request)).toString();
 
   /**
    * The session in `cookies`, with its refresh token from its own cookie when
@@ -1142,14 +1143,14 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
     // §7); the end-session endpoint is not visited.
     if (stored?.embedded) {
       await revokeEmbedded(stored);
-      return redirect(toSignIn(request), setCookies);
+      return redirect(afterSignOut(request), setCookies);
     }
 
-    let location = toSignIn(request);
+    let location = afterSignOut(request);
     try {
       location =
         (await endSessionUrl(client, cfg.fetch, {
-          postLogoutRedirectUri: toSignIn(request),
+          postLogoutRedirectUri: afterSignOut(request),
           sessionId: stored?.sessionId,
         })) ?? location;
     } catch (err) {

@@ -462,8 +462,19 @@ describe("logout", () => {
     const location = new URL(res!.headers.get("location")!);
     expect(location.origin + location.pathname).toBe(`${ISSUER}/oauth2/logout`);
     expect(location.searchParams.get("logout_hint")).toBe("sess_1");
-    expect(location.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/login`);
+    // The home page by default: an app needs no page of its own for it.
+    expect(location.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/`);
     expect(jar.cookies.has("pontive_session")).toBe(false);
+  });
+
+  it("lands where afterSignOutPath says", async () => {
+    auth = makeAuth({ afterSignOutPath: "/goodbye" });
+    const jar = new Jar();
+    await signIn(jar);
+
+    const res = await auth.handle(request("/api/auth/logout", jar, "POST"));
+    const location = new URL(res!.headers.get("location")!);
+    expect(location.searchParams.get("post_logout_redirect_uri")).toBe(`${ORIGIN}/goodbye`);
   });
 });
 
@@ -708,7 +719,7 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     const res = await auth.handle(request("/api/auth/logout", jar, "POST"));
     jar.applyResponse(res!);
 
-    expect(res!.headers.get("location")).toBe(`${ORIGIN}/login`);
+    expect(res!.headers.get("location")).toBe(`${ORIGIN}/`);
     expect(jar.cookies.has("pontive_session")).toBe(false);
     expect(issuer.revokeCalls).toHaveLength(1);
     expect(issuer.revokeCalls[0].authorization).toBe(BASIC);
@@ -741,7 +752,7 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     const res = await auth.handle(request("/api/auth/logout", jar, "POST"));
     jar.applyResponse(res!);
 
-    expect(res!.headers.get("location")).toBe(`${ORIGIN}/login`);
+    expect(res!.headers.get("location")).toBe(`${ORIGIN}/`);
     expect(jar.cookies.has("pontive_session")).toBe(false);
     expect(warnings.some((w) => w.includes("revoke"))).toBe(true);
   });

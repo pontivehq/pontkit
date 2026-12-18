@@ -58,6 +58,16 @@
         "default": "./dist/management.cjs"
       }
     },
+    "./express": {
+      "import": {
+        "types": "./dist/express.d.ts",
+        "default": "./dist/express.js"
+      },
+      "require": {
+        "types": "./dist/express.d.cts",
+        "default": "./dist/express.cjs"
+      }
+    },
     "./resource-server/express": {
       "import": {
         "types": "./dist/resource-server-express.d.ts",
@@ -113,6 +123,8 @@
     }
   },
   "devDependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/express": "^5.0.6",
+    "express": "^5.3.0"
   }
 }
