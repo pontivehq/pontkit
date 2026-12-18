@@ -1,6 +1,6 @@
 {
   "name": "@pontive/server",
-  "version": "1.33.7",
+  "version": "1.33.8",
   "license": "MIT",
   "description": "The Pontive SDK for TypeScript servers: the management API client, sessions for apps (sign-in, a sealed session cookie, safe token refresh) and resource-server middleware for APIs and MCP servers, on Web Request/Response.",
   "type": "module",
