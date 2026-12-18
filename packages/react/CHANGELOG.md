@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.13](https://github.com/revotech-group/pontkit/compare/react-v1.33.12...react-v1.33.13) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/react needs @pontive/oidc-client 1.17.1, whose getAccessToken useAccessToken calls ([4fd9084](https://github.com/revotech-group/pontkit/commit/4fd9084cabb3067dce5cfbe359ee63f3a3dea685))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.12 to ^1.33.13
+
 ## [1.33.12](https://github.com/revotech-group/pontkit/compare/react-v1.33.11...react-v1.33.12) (2026-12-18)
 
 
