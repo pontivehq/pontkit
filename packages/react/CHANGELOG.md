@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.12](https://github.com/revotech-group/pontkit/compare/react-v1.33.11...react-v1.33.12) (2026-12-18)
+
+
+### Bug Fixes
+
+* **react:** Provider takes api, and useAccessToken gives the token for it ([e422033](https://github.com/revotech-group/pontkit/commit/e422033681bc0703aa5eb161873390897c5c39ae))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.11 to ^1.33.12
+
 ## [1.33.11](https://github.com/revotech-group/pontkit/compare/react-v1.33.10...react-v1.33.11) (2026-12-18)
 
 

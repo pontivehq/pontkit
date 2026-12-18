@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.12](https://github.com/revotech-group/pontkit/compare/server-v1.33.11...server-v1.33.12) (2026-12-18)
+
+
+### Bug Fixes
+
+* **server:** sign in for an API of the app's own, so the session's access token calls it ([8b3d3e1](https://github.com/revotech-group/pontkit/commit/8b3d3e18f152d22b421dbb3b4224fd6d80c5dcb7))
+
 ## [1.33.11](https://github.com/revotech-group/pontkit/compare/server-v1.33.10...server-v1.33.11) (2026-12-18)
 
 
