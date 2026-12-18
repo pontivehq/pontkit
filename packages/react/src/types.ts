@@ -67,6 +67,14 @@ export interface ProviderSession {
   organization: { id: string; roles: string[]; permissions: string[] } | null;
 }
 
+/** An API of the app's that sign-in is for (pontive-spec 61 §7.2). */
+export interface ProviderApi {
+  /** The API's identifier, exactly as registered, e.g. `api://acme`. Required. */
+  resource: string;
+  /** The API's scopes to ask for, e.g. `["read"]`. */
+  scopes?: string[];
+}
+
 /** The inputs of `<pont-provider>` (pontkit-core docs/kit/provider.md). */
 export interface ProviderInputProps {
   /** Required. */
@@ -84,6 +92,15 @@ export interface ProviderInputProps {
   continueHereUrl?: string;
   /** The OAuth scopes every flow asks for. Member management needs `pontive:org:member:*`. */
   scope?: string | string[];
+  /**
+   * An API of yours the app calls, registered with Pontive. Sign-in names it
+   * and asks for its scopes after `scope`, so the session's access token is
+   * addressed to the API; `useAccessToken()` gives the token to send it as
+   * `Authorization: Bearer`. Browser mode only: in server mode the app's
+   * server names its API (`@pontive/server`'s `api`). A new object with the
+   * same API each render is no change.
+   */
+  api?: ProviderApi;
   /** The organization a sign-in starts in. */
   organizationId?: string;
   /**

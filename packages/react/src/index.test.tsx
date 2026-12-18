@@ -17,6 +17,7 @@ import {
   useAccountClient,
   useAuthState,
   useSdk,
+  useAccessToken,
   useSession,
 } from "./index";
 import type { AccountClient, AuthState, ProviderSdk, SessionChange } from "./types";
@@ -118,6 +119,39 @@ describe("Provider", () => {
     await flush();
 
     expect(screen.getByText("default")).toBeTruthy();
+  });
+
+  it("passes the app's API to the provider as a property", async () => {
+    render(<Provider appId="a" domain="d" api={{ resource: "api://acme", scopes: ["read"] }} />);
+    await flush();
+
+    expect((el<FakeProvider>("pont-provider") as unknown as { api: unknown }).api).toEqual({
+      resource: "api://acme",
+      scopes: ["read"],
+    });
+  });
+
+  it("gives the SDK's access token, and says which SDK it needs when there is none", async () => {
+    const own = { getAccessToken: async () => "at_api" } as unknown as ProviderSdk;
+    let got: Promise<string> | undefined;
+    function Probe() {
+      const getAccessToken = useAccessToken();
+      got ??= getAccessToken();
+      return null;
+    }
+    render(<Provider appId="a" domain="d" sdk={own}><Probe /></Provider>);
+    await flush();
+    await expect(got).resolves.toBe("at_api");
+
+    let refused: Promise<unknown> | undefined;
+    function Old() {
+      const getAccessToken = useAccessToken();
+      refused ??= getAccessToken().then(() => null, (err: unknown) => err);
+      return null;
+    }
+    render(<Provider appId="a" domain="d" sdk={{} as unknown as ProviderSdk}><Old /></Provider>);
+    await flush();
+    expect(String(await refused)).toMatch(/oidc-client 1\.17\.1/);
   });
 
   it("follows pont-auth-changed, and shows neither branch before it resolves", async () => {

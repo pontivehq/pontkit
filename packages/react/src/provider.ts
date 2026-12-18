@@ -2,6 +2,7 @@ import React, {
   createContext,
   createElement,
   forwardRef,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -197,6 +198,35 @@ export function useSession(): SessionChange | null {
  */
 export function useSdk(): ProviderSdk {
   return usePontContext("useSdk").sdk;
+}
+
+/**
+ * A function that gives a current access token to call your API with, the
+ * session's own, refreshed first when it is due; with the provider's `api`,
+ * addressed to that API (pontive-spec 61 §7.2):
+ *
+ * ```tsx
+ * const getAccessToken = useAccessToken();
+ * const res = await fetch("/api/orders", {
+ *   headers: { Authorization: `Bearer ${await getAccessToken()}` },
+ * });
+ * ```
+ *
+ * It rejects when no one is signed in. Browser mode only: in server mode the
+ * app's server holds the session and calls its API itself.
+ */
+export function useAccessToken(): () => Promise<string> {
+  const { sdk } = usePontContext("useAccessToken");
+
+  return useCallback(() => {
+    const own = (sdk as { getAccessToken?: () => Promise<string> }).getAccessToken;
+    if (typeof own !== "function") {
+      return Promise.reject(
+        new Error("@pontive/react: useAccessToken() needs an auth SDK with getAccessToken() (@pontive/oidc-client 1.17.1 or later)"),
+      );
+    }
+    return own.call(sdk);
+  }, [sdk]);
 }
 
 /**

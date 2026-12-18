@@ -63,6 +63,7 @@ export {
   useAuthState,
   useSession,
   useSdk,
+  useAccessToken,
   useAccountClient,
   SignedIn,
   SignedOut,
@@ -77,6 +78,7 @@ export type {
 
 export type {
   PontEvent,
+  ProviderApi,
   ProviderInputProps,
   ProviderSession,
   FlowWidgetProps,
