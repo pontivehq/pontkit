@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.12](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.33.11...pontkit-loader-v1.33.12) (2026-12-18)
+
+
+### Bug Fixes
+
+* **loader:** the Vite plugin gives the browser the identifier of the app's API ([152d365](https://github.com/revotech-group/pontkit/commit/152d3653dcee89cd68bb4c52e1be3753d4185a25))
+
 ## [1.33.11](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.33.10...pontkit-loader-v1.33.11) (2026-12-18)
 
 
