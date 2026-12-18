@@ -1,6 +1,6 @@
 {
   "name": "pontive",
-  "version": "1.33.8",
+  "version": "1.33.9",
   "license": "MIT",
   "description": "The Pontive CLI: add Pontive sign-in to an app, with or without an account.",
   "type": "module",
@@ -22,7 +22,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@pontive/server": "^1.33.8",
+    "@pontive/server": "^1.33.9",
     "jose": "^6.2.3"
   }
 }
