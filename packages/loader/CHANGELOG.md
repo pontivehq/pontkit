@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.10](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.33.9...pontkit-loader-v1.33.10) (2026-12-18)
+
+
+### Bug Fixes
+
+* **loader:** pontive(), the Vite plugin, from @pontive/pontkit-loader/vite ([249a237](https://github.com/revotech-group/pontkit/commit/249a2379c059c49ea885628864bb0561a7236692))
+
 ## [1.33.9](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.33.8...pontkit-loader-v1.33.9) (2026-12-18)
 
 

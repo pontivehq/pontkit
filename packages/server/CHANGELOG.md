@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.10](https://github.com/revotech-group/pontkit/compare/server-v1.33.9...server-v1.33.10) (2026-12-18)
+
+
+### Bug Fixes
+
+* **server:** @pontive/server/express, and sign-out lands on the home page ([cebcd1e](https://github.com/revotech-group/pontkit/commit/cebcd1ecd9f976d848634f3a98325740c74c86ba))
+
 ## [1.33.9](https://github.com/revotech-group/pontkit/compare/server-v1.33.8...server-v1.33.9) (2026-12-18)
 
 
