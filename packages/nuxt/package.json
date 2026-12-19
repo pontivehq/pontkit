@@ -1,6 +1,6 @@
 {
   "name": "@pontive/nuxt",
-  "version": "1.33.35",
+  "version": "1.33.36",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -47,8 +47,8 @@
   },
   "dependencies": {
     "@nuxt/kit": "^4.6.0",
-    "@pontive/server": "^1.33.35",
-    "@pontive/vue": "^1.33.35"
+    "@pontive/server": "^1.33.36",
+    "@pontive/vue": "^1.33.36"
   },
   "devDependencies": {
     "nuxt": "^4.7.1",
