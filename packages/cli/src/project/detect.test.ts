@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tempProject } from "../testing";
-import { API_FRAMEWORKS, FRAMEWORKS, detectProject, envFileIn, envFileOf, installCommand, projectName } from "./detect";
+import { API_FRAMEWORKS, FRAMEWORKS, detectProject, djangoPackageOf, envFileIn, envFileOf, installCommand, projectName } from "./detect";
 
 describe("project detection", () => {
   it("knows every guide of @pontive/quickstarts, sign-in and API", () => {
@@ -67,6 +67,17 @@ describe("project detection", () => {
     // Another package whose name holds the framework's is not the framework.
     expect(detectProject(tempProject({ "requirements.txt": "flask-cors\n" })).framework).toBeUndefined();
     expect(detectProject(tempProject({ "requirements.txt": "notflask\n" })).framework).toBeUndefined();
+  });
+
+  it("reads the package a Django project's settings are in from manage.py", () => {
+    const manage = (module: string) => `os.environ.setdefault('DJANGO_SETTINGS_MODULE', '${module}')\n`;
+    expect(detectProject(tempProject({ "manage.py": manage("config.settings") })).djangoPackage).toBe("config");
+    expect(djangoPackageOf(manage("mysite.settings"))).toBe("mysite");
+    expect(djangoPackageOf(manage("config.settings.dev"))).toBe("config");
+    expect(djangoPackageOf(manage("src.notes.settings"))).toBe("src.notes");
+    expect(djangoPackageOf('os.environ.setdefault("DJANGO_SETTINGS_MODULE", "notes.settings")')).toBe("notes");
+    expect(djangoPackageOf("")).toBeUndefined();
+    expect(detectProject(tempProject({ "manage.py": "" })).djangoPackage).toBeUndefined();
   });
 
   it("finds a Python project's installer, name and virtual environment", () => {

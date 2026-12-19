@@ -41,6 +41,8 @@ export interface Project {
   nextMajor?: number;
   /** Python: the virtual environment's interpreter, which installs into it. */
   python?: string;
+  /** Django: the package holding the settings, as manage.py names it (`config` for `config.settings`). */
+  djangoPackage?: string;
 }
 
 /**
@@ -188,11 +190,21 @@ function pythonFramework(cwd: string): string | undefined {
   return named ?? PYTHON_FRAMEWORKS.find((f) => installedInVenv(cwd, f));
 }
 
+/**
+ * The package a Django project's settings are in, from manage.py's
+ * `DJANGO_SETTINGS_MODULE`: `config` for `config.settings`, and for a settings
+ * package (`config.settings.dev`) too.
+ */
+export function djangoPackageOf(managePy: string | undefined): string | undefined {
+  return /DJANGO_SETTINGS_MODULE["']\s*,\s*["']([A-Za-z_][\w.]*?)\.settings(?:\.[\w.]+)?["']/.exec(managePy ?? "")?.[1];
+}
+
 function pythonProject(cwd: string, env: Record<string, string | undefined>, framework?: string): Project {
   const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(readText(join(cwd, "pyproject.toml")) ?? "")?.[1];
   const packageManager: PackageManager = existsSync(join(cwd, "uv.lock")) ? "uv" : existsSync(join(cwd, "poetry.lock")) ? "poetry" : "pip";
   const python = venvPython(cwd, env);
   const fw = framework ?? pythonFramework(cwd);
+  const djangoPackage = fw === "django" ? djangoPackageOf(readText(join(cwd, "manage.py"))) : undefined;
 
   return {
     cwd,
@@ -203,6 +215,7 @@ function pythonProject(cwd: string, env: Record<string, string | undefined>, fra
     ...(name ? { name } : {}),
     srcDir: false,
     ...(python ? { python } : {}),
+    ...(djangoPackage ? { djangoPackage } : {}),
   };
 }
 

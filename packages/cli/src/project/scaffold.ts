@@ -103,12 +103,38 @@ function quoted(commands: string[]): string {
   return commands.map((c) => `\`${c}\``).join(" then ");
 }
 
+/** The package a Django guide's scaffold makes (`mysite`, from `django-admin startproject mysite .`). */
+export function guidePackage(guide: Guide): string | undefined {
+  return guide.scaffold.commands.map((c) => /\bstartproject\s+([A-Za-z_]\w*)/.exec(c)?.[1]).find(Boolean);
+}
+
+/**
+ * A Django guide's step for a project whose settings are in another package
+ * than the guide's scaffold makes: `mysite/settings.py` becomes
+ * `config/settings.py`, and `'mysite.urls'` `'config.urls'`.
+ */
+export function inPackage(step: GuideStep, from: string, to: string): GuideStep {
+  const module = new RegExp(`(?<![\\w.])${from}(?=\\.)`, "g");
+  const rename = (text: string) => text.replace(module, to);
+  const path = step.path.startsWith(`${from}/`) ? `${to.replaceAll(".", "/")}/${step.path.slice(from.length + 1)}` : step.path;
+  return {
+    ...step,
+    path,
+    ...(step.content !== undefined ? { content: rename(step.content) } : {}),
+    ...(step.edits ? { edits: step.edits.map((e) => ({ find: rename(e.find), replace: rename(e.replace) })) } : {}),
+  };
+}
+
 export function scaffoldPlan(project: Project, choice: GuideChoice): ScaffoldPlan {
   const { guide, apiGuide } = guidesFor(project, choice);
   const nextjs = project.framework === "nextjs" && !choice.api;
   const here = basename(project.cwd);
+  // A Django project of its own: the guide's steps in its settings package.
+  const from = project.djangoPackage ? guidePackage(guide) : undefined;
+  const to = project.djangoPackage;
+  const guideSteps = from && to && from !== to ? guide.steps.map((step) => inPackage(step, from, to)) : guide.steps;
 
-  const steps: PlannedStep[] = guide.steps.map((step) => {
+  const steps: PlannedStep[] = guideSteps.map((step) => {
     const path = nextjs && project.srcDir ? `src/${step.path}` : step.path;
     if (!(nextjs && step.path === "proxy.ts")) return { ...step, path };
     // Next.js runs one of proxy.ts and middleware.ts, never both.

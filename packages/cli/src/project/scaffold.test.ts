@@ -130,6 +130,23 @@ describe("scaffolding from @pontive/quickstarts", () => {
     expect(app.pairStep).toContain("npx pontive@latest init --framework fastapi --api --instance ../");
   });
 
+  it("puts a Django guide's steps in the project's own settings package", () => {
+    const manage = "os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')\n";
+    const settings = starter("django", "mysite/settings.py").replace("'mysite.urls'", "'config.urls'");
+    const dir = tempProject({ "manage.py": manage, "config/settings.py": settings, "config/urls.py": starter("django", "mysite/urls.py") });
+    const plan = scaffoldPlan(detectProject(dir), { api: false });
+    expect(plan.steps.map((s) => s.path)).toEqual(guide("django")!.steps.map((s) => s.path.replace(/^mysite\//, "config/")));
+
+    const result = writeSteps(dir, plan.steps, { overwrite: false });
+    expect(result.skipped).toEqual([]);
+    expect(existsSync(join(dir, "mysite"))).toBe(false);
+    expect(readFileSync(join(dir, "config/settings.py"), "utf8")).toContain("LOGIN_URL = '/api/auth/login'\n\nROOT_URLCONF = 'config.urls'");
+
+    // The guide's own scaffold (mysite) is left as the guide has it.
+    const own = scaffoldPlan(detectProject(tempProject({ "manage.py": manage.replace("config", "mysite") })), { api: true });
+    expect(own.steps).toEqual(guide("django-api")!.steps);
+  });
+
   it("refuses a framework with no API guide, and a project whose framework it can't tell", () => {
     expect(() => scaffoldPlan(detectProject(tempProject({ "package.json": { dependencies: { next: "16" } } })), { api: true })).toThrow(/no API guide for nextjs/);
     expect(() => scaffoldPlan(detectProject(tempProject({ ".venv/pyvenv.cfg": "" })), { api: false })).toThrow(/Pass --framework: fastapi, flask, django/);
