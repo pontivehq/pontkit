@@ -395,10 +395,10 @@ describe("pontive init, an app and its API in two folders (pontive-spec 61 D11)"
     expect(calls[0].body).toEqual({
       name: "Notes Web",
       type: "web",
-      mode: "oauth",
       redirect_uris: ["http://localhost/api/auth/callback", "http://127.0.0.1/api/auth/callback"],
       post_logout_redirect_uris: ["http://localhost/", "http://127.0.0.1/"],
     });
+    expect(calls[0].body).not.toHaveProperty("mode");
     expect(state.apis).toEqual(["api://notes"]);
     expect(Object.fromEntries(await readEnvLocal(app))).toEqual({
       PONTIVE_ISSUER: "https://acme-notes-k3x9q2pa-dev.auth.eu.pontive.dev",

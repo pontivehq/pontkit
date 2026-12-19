@@ -84,7 +84,7 @@ export interface CreatedApp {
   clientSecret?: string;
 }
 
-/** A guide's app on the instance, as the dashboard's quick start makes it: oauth, loopback redirects without a port. */
+/** A guide's app on the instance, as the dashboard's quick start makes it: loopback redirects without a port. */
 export async function createApp(
   ctx: Context,
   secretKey: string,
@@ -96,7 +96,6 @@ export async function createApp(
     const created = await pontive.apps.create({
       name: app.name,
       type: app.type,
-      mode: "oauth",
       redirect_uris: app.redirectUris,
       post_logout_redirect_uris: app.postLogoutUris,
     });
