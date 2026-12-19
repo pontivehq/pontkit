@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.36](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.35...pontive-v1.33.36) (2026-12-19)
+
+
+### Features
+
+* **cli:** pontive init knows React Router's framework mode, from @pontive/quickstarts 0.0.7 ([d4a7d54](https://github.com/pontivehq/pontkit/commit/d4a7d54e05e6c16f3c84065b9d6a9f2f8b8dc988))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.35 to ^1.33.36
+
 ## [1.33.35](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.34...pontive-v1.33.35) (2026-12-19)
 
 
