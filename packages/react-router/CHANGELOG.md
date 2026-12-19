@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.37](https://github.com/pontivehq/pontkit/compare/react-router-v1.33.36...react-router-v1.33.37) (2026-12-19)
+
+
+### Miscellaneous Chores
+
+* **react-router:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/react bumped from ^1.33.36 to ^1.33.37
+    * @pontive/server bumped from ^1.33.36 to ^1.33.37
+
 ## [1.33.36](https://github.com/pontivehq/pontkit/compare/react-router-v1.33.35...react-router-v1.33.36) (2026-12-19)
 
 

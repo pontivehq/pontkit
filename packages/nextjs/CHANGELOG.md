@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.33.37](https://github.com/pontivehq/pontkit/compare/nextjs-v1.33.36...nextjs-v1.33.37) (2026-12-19)
+
+
+### Miscellaneous Chores
+
+* **nextjs:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.36 to ^1.33.37
+    * @pontive/react bumped from ^1.33.36 to ^1.33.37
+    * @pontive/server bumped from ^1.33.36 to ^1.33.37
+
 ## [1.33.36](https://github.com/pontivehq/pontkit/compare/nextjs-v1.33.35...nextjs-v1.33.36) (2026-12-19)
 
 

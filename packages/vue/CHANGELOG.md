@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.37](https://github.com/pontivehq/pontkit/compare/vue-v1.33.36...vue-v1.33.37) (2026-12-19)
+
+
+### Features
+
+* **react, vue:** sign-in by redirect to the hosted page ([f6b3ec8](https://github.com/pontivehq/pontkit/commit/f6b3ec8ed7f683eaf04d889462eb618d2bc8d73e))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.36 to ^1.33.37
+
 ## [1.33.36](https://github.com/pontivehq/pontkit/compare/vue-v1.33.35...vue-v1.33.36) (2026-12-19)
 
 
