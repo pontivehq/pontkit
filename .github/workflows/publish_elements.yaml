@@ -142,8 +142,13 @@ jobs:
           # — so gh has no git remote to infer the repo from. Name it directly.
           GH_REPO: ${{ github.repository }}
         run: |
-          pr=$(gh pr list --state open --base main \
-                 --label "autorelease: pending" --json number --jq '.[0].number')
+          # By release-please's branch, not --label: a label filter goes
+          # through GitHub's search index, which can lag a PR the step above
+          # opened seconds ago (release 1.33.25 was missed that way). The
+          # label is still checked, from the PR itself.
+          pr=$(gh pr list --state open --base main --head release-please--branches--main \
+                 --json number,labels \
+                 --jq '[.[] | select(any(.labels[]; .name == "autorelease: pending"))][0].number // empty')
           if [ -z "$pr" ]; then
             echo "No open release PR — nothing to release."
             exit 0
