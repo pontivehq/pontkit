@@ -13,7 +13,7 @@ npm install @pontive/tanstack-start
 ```
 
 ```sh
-# .env: your app's settings in the Pontive dashboard. Read on the server only.
+# .env.local: your app's settings in the Pontive dashboard. Read on the server only.
 PONTIVE_ISSUER=https://<instance>.auth.<region>.pontive.dev
 PONTIVE_CLIENT_ID=app_...
 PONTIVE_CLIENT_SECRET=...
@@ -94,7 +94,7 @@ export const Route = createFileRoute('/settings')({ beforeLoad: requireAuth(), c
 
 ## Configuration
 
-`pontiveMiddleware()` reads the `PONTIVE_*` variables, the dashboard's and `pontive init`'s, on the first request, never at module scope; whatever its config names wins. TanStack Start reads `.env` in development and `vite preview`; in production, set them in your host's environment.
+`pontiveMiddleware()` reads the `PONTIVE_*` variables, the dashboard's and `pontive init`'s, on the first request, never at module scope; whatever its config names wins. TanStack Start reads `.env.local` and `.env` in development and `vite preview`; in production, set them in your host's environment.
 
 | Option | Default | |
 |---|---|---|
