@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.23](https://github.com/pontivehq/pontkit/compare/server-v1.33.22...server-v1.33.23) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** the Prisma test harness takes effect 3.22.6, past its Schema.TemplateLiteral ReDoS ([e5c7dd4](https://github.com/pontivehq/pontkit/commit/e5c7dd47b9447bf3cc8cef0d642f0f3a6bbfa9b8))
+
 ## [1.33.22](https://github.com/pontivehq/pontkit/compare/server-v1.33.21...server-v1.33.22) (2026-12-19)
 
 
