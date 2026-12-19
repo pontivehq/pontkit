@@ -112,6 +112,92 @@ export class TransactionIdRequiredError extends TypeError {
   }
 }
 
+/**
+ * A call that cannot be decided as sent, for a reason its caller can fix
+ * (pontive-spec 56 §6.1, §6.2): `message` says what to change, in words
+ * written for the caller, and `cause`, when set, what was found, for the
+ * log. Nothing was asked.
+ *
+ * The SDK throws one only where the caller's own values are at fault: a
+ * transaction id that is not 1 to 128 printable ASCII characters, an MCP
+ * tool call's `idempotency_key` argument, or the transaction id made from
+ * its session, out of those bounds, and arguments or approval details RFC
+ * 8785 cannot canonicalize, such as a number outside an IEEE 754 double.
+ * Any other `TypeError`, such as options without a `permission`, is the
+ * server's own to fix. A function of the Express middleware's options or of
+ * an MCP paid tool's map throws one to tell its caller what to change:
+ *
+ * ```ts
+ * resource: (req) => {
+ *   if (!req.params.id) throw new CallerError("call again with an invoice id");
+ *   return { type: "invoice", id: req.params.id };
+ * },
+ * ```
+ *
+ * Every answer says its `message` alike: the middleware and
+ * `decisionErrorResponse` `400` `{ "error": { "code": "invalid_request",
+ * "message" } }`, and an MCP paid tool the tool error `The tool
+ * "pay_invoice" was not run: it could not be decided: {message}.`. No
+ * answer carries the cause's text, nor any other error's, which may quote
+ * what the caller sent or name the server's code. Write `message` yourself,
+ * a clause, lowercase and with no final period, never from an error's text
+ * or a value the caller sent; empty, the answer is invalid_request's own
+ * words, "The call could not be decided as sent.".
+ */
+export class CallerError extends TypeError {
+  readonly code = "invalid_request";
+
+  constructor(message = "", options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "CallerError";
+  }
+}
+
+/** What the decision route takes as a transaction id. */
+const TRANSACTION_ID_FORM = "1 to 128 printable ASCII characters";
+/** What RFC 8785 refuses in a document JSON can hold. */
+const UNCANONICAL = "a member is named twice, a number is out of range, or a string is not UTF-8";
+
+/**
+ * The words of each {@link CallerError} the SDK throws, the same in every
+ * Pontive server SDK, each written once and never with a value the caller
+ * sent. @internal
+ */
+export const CALLER_MESSAGES = {
+  /** A transaction id the decision route would refuse, wherever the server read it from. */
+  transactionId: `the call's transaction id is not ${TRANSACTION_ID_FORM}`,
+  /**
+   * A tool call's transaction id the decision route would refuse, read from
+   * its `idempotency_key` argument or made from its session: one the caller
+   * fixes with a key of its own. Pontive Tollgate's words.
+   */
+  idempotencyKey: `the call's transaction id is invalid; call again with an idempotency_key argument of ${TRANSACTION_ID_FORM}`,
+  /** A call's arguments RFC 8785 refuses. */
+  argumentsCanonical: `the call's arguments cannot be canonicalized: ${UNCANONICAL}`,
+  /** An approval's details RFC 8785 refuses. */
+  detailsCanonical: `the call's details cannot be canonicalized: ${UNCANONICAL}`,
+} as const;
+
+/** invalid_request's message for a call that cannot be decided as sent, whatever made it so. @internal */
+export const INVALID_REQUEST_MESSAGE = "The call could not be decided as sent.";
+
+/** The longest transaction id the decision route takes. */
+const MAX_TRANSACTION_ID = 128;
+
+/**
+ * Why the decision route would refuse a transaction id that is not empty,
+ * for the log; undefined when it would take it: 1 to 128 printable ASCII
+ * characters. @internal
+ */
+export function transactionIdProblem(id: string): string | undefined {
+  if (id.length > MAX_TRANSACTION_ID) return `it is ${id.length} characters, more than ${MAX_TRANSACTION_ID}`;
+  for (let i = 0; i < id.length; i++) {
+    const c = id.charCodeAt(i);
+    if (c < 0x20 || c > 0x7e) return `its character ${i} is not printable ASCII`;
+  }
+  return undefined;
+}
+
 const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 
 /** Why the authorization half refused, in words, for a tool error or a log. */

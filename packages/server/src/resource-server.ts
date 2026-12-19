@@ -431,9 +431,14 @@ export class BearerError extends Error {
     readonly code: "invalid_token" | "insufficient_scope" | "insufficient_permission" | undefined,
     /** The `WWW-Authenticate` header value. */
     readonly wwwAuthenticate: string,
+    /**
+     * What was wrong, in the stable words `error_description` carries: never
+     * an underlying error's text, which `cause` keeps for the log.
+     */
     description: string,
+    options?: { cause?: unknown },
   ) {
-    super(description);
+    super(description, options);
     this.name = "BearerError";
   }
 
@@ -454,6 +459,12 @@ export interface ResourceServer {
   readonly leewaySeconds: number;
   /** The metadata's URL, named in every challenge; absent for an identifier that is not an http(s) URL. */
   readonly metadataUrl: string | undefined;
+  /**
+   * The configured `logger`, or `console`: where the adapters log an error
+   * they answer without its text, such as a paid call that could not be
+   * decided.
+   */
+  readonly logger: Pick<Console, "warn">;
   /** The paths the metadata is served at: the RFC 9728 §3.1 path-suffixed one first. */
   readonly metadataPaths: readonly string[];
 
@@ -569,6 +580,50 @@ const INVALID_TOKEN_CODES = new Set([
   "ERR_JOSE_ALG_NOT_ALLOWED",
   "ERR_JOSE_NOT_SUPPORTED",
 ]);
+
+/**
+ * What an invalid token's `error_description` says for an error jose threw:
+ * the words of the cause it matches, as every Pontive SDK words it, never
+ * jose's own text, which the error keeps for the log.
+ */
+function invalidTokenDescription(err: unknown): string {
+  const { code, claim, reason } = (err ?? {}) as { code?: string; claim?: string; reason?: string };
+  switch (code) {
+    case "ERR_JWT_EXPIRED":
+      return "the token has expired";
+    case "ERR_JWT_INVALID":
+    case "ERR_JWS_INVALID":
+      return "the token is not a JWT";
+    case "ERR_JWS_SIGNATURE_VERIFICATION_FAILED":
+      return "the token's signature does not verify";
+    case "ERR_JWKS_NO_MATCHING_KEY":
+    case "ERR_JWKS_MULTIPLE_MATCHING_KEYS":
+      return "no key of the issuer matches the token";
+    case "ERR_JOSE_ALG_NOT_ALLOWED":
+    case "ERR_JOSE_NOT_SUPPORTED":
+      return "the token's signing algorithm is not accepted";
+    case "ERR_JWT_CLAIM_VALIDATION_FAILED":
+      if (reason === "missing") return "the token lacks a required claim";
+      if (reason !== "check_failed") break;
+      switch (claim) {
+        case "iss":
+          return "the token's issuer is not accepted";
+        case "aud":
+          return "the token is not for this audience";
+        case "typ":
+          return "the token's type is not accepted";
+        case "nbf":
+        case "iat":
+          return "the token is not valid yet";
+        case "exp":
+          return "the token has expired";
+      }
+  }
+  return "the token is not valid";
+}
+
+/** The `error_description` of a token this server verified and Pontive refused, when asked about a call made with it. */
+const PONTIVE_REFUSED_DESCRIPTION = "Pontive did not accept the token";
 
 const trimSlash = (value: string) => value.replace(/\/+$/, "");
 
@@ -744,8 +799,14 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     return params.length ? `Bearer ${params.join(", ")}` : "Bearer";
   };
 
-  const unauthorized = (scopes: string[], description: string, tokenSent: boolean) =>
-    new BearerError(401, tokenSent ? "invalid_token" : undefined, challenge(scopes, tokenSent ? "invalid_token" : undefined), description);
+  const unauthorized = (scopes: string[], description: string, tokenSent: boolean, cause?: unknown) =>
+    new BearerError(
+      401,
+      tokenSent ? "invalid_token" : undefined,
+      challenge(scopes, tokenSent ? "invalid_token" : undefined),
+      description,
+      cause === undefined ? undefined : { cause },
+    );
 
   const insufficientScope = (scopes: string[], description = "the token lacks a scope this route needs") => {
     const params = [`error="insufficient_scope"`, `scope=${quote(scopes.join(" "))}`];
@@ -897,7 +958,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     } catch (err) {
       if (err instanceof ApprovalError) throw err;
       // The caller's token, not this server's credential: the client must obtain a new one.
-      if (err instanceof AuthorizationError && err.code === "invalid_token") throw unauthorized([], err.message, true);
+      if (err instanceof AuthorizationError && err.code === "invalid_token") throw unauthorized([], PONTIVE_REFUSED_DESCRIPTION, true, err);
       const kind =
         err instanceof AuthorizationError
           ? `${err.status}${err.code ? ` ${err.code}` : ""}`
@@ -945,7 +1006,13 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     const summary =
       (write ? await write({ name, arguments: argumentsObject, principal }) : undefined) ||
       `Call ${options?.title || entry?.title || name}`;
-    const detailsDigest = await approvalDigest(argumentsObject);
+    let detailsDigest: string;
+    try {
+      detailsDigest = await approvalDigest(argumentsObject);
+    } catch (err) {
+      // A number outside an IEEE 754 double, say: arguments that cannot be digested bind no approval.
+      throw insufficientPermission(`the arguments of the call to the tool "${name}" cannot be digested`, err);
+    }
     const allowed = await askPontive(`the tool "${name}"`, () =>
       authz.check(principal, scope, { type: "sys_api", id: approvalApiId }, {
         approval: {
@@ -1027,12 +1094,13 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
       }
     };
 
-  const insufficientPermission = (description: string) =>
+  const insufficientPermission = (description: string, cause?: unknown) =>
     new BearerError(
       403,
       "insufficient_permission",
       `Bearer error="insufficient_permission"${location ? `, resource_metadata=${quote(location.url)}` : ""}`,
       description,
+      cause === undefined ? undefined : { cause },
     );
 
   const authorizePermission = async (principal: Principal, permission: string, approval?: PermissionApproval) => {
@@ -1120,7 +1188,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
       }));
     } catch (err) {
       const code = (err as { code?: string }).code;
-      if (code && INVALID_TOKEN_CODES.has(code)) throw unauthorized(required, (err as Error).message, true);
+      if (code && INVALID_TOKEN_CODES.has(code)) throw unauthorized(required, invalidTokenDescription(err), true, err);
       throw err;
     }
 
@@ -1265,6 +1333,7 @@ export function createResourceServer(config: ResourceServerConfig): ResourceServ
     leewaySeconds: leeway,
     metadataUrl: location?.url,
     metadataPaths: location?.paths ?? [],
+    logger,
     verify,
     verifyToken,
     metadata,

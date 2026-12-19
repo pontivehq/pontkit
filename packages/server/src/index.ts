@@ -46,6 +46,7 @@ export {
   actorLimitReached,
   AuthorizationRefusedError,
   callDigest,
+  CallerError,
   AuthorizationUnavailableError,
   ConsumeBusyError,
   CustomerUnresolvedError,

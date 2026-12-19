@@ -19,6 +19,7 @@ export {
 } from "../transactions/transactions";
 export {
   AuthorizationRefusedError,
+  CallerError,
   EntitlementRefusedError,
   InsufficientScopeError,
   TransactionIdRequiredError,

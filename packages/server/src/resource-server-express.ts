@@ -8,7 +8,8 @@ import type {
   SettleLine,
 } from "./transactions/transactions";
 import { NoRouteTemplateError, queryArguments, routeTemplate, type DecisionCall } from "./transactions/call";
-import { decisionErrorResponse } from "./transactions/respond";
+import { CallerError } from "./transactions/errors";
+import { decisionErrorResponse, invalidRequestResponse } from "./transactions/respond";
 import type { UsagePropertyValue } from "./management/usage";
 import { PRINCIPAL_KEY, toMcpAuthInfo, type McpAuthInfo } from "./mcp-auth-info";
 import {
@@ -236,6 +237,29 @@ export interface DecisionRouteOptions<R> extends BearerOptions {
   deadline?: number;
   /** Told when a settle, a release or usage owed is given up. Default: a warning. */
   onBackgroundError?: (err: unknown, call: BackgroundCall) => void;
+  /**
+   * Where a call refused `invalid_request` is logged, with the error its
+   * caller is never sent. Default: the resource server's logger.
+   */
+  logger?: Pick<Console, "warn">;
+}
+
+/**
+ * An error a function of the options threw while reading the request: the
+ * call cannot be decided as sent. Kept apart from the decision's own errors
+ * so the middleware answers it `400 invalid_request`.
+ */
+class Unbuilt {
+  constructor(readonly err: unknown) {}
+}
+
+/** `read`'s value, or an {@link Unbuilt} holding what it threw. */
+async function building<T>(read: () => T | Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (err) {
+    throw new Unbuilt(err);
+  }
 }
 
 /** `requireAndConsume`'s options. */
@@ -267,14 +291,16 @@ export interface HeldResponseLike extends DecisionResponseLike {
 }
 
 async function decisionOptions<R extends NodeRequestLike>(req: R, principal: Principal, options: DecisionRouteOptions<R>) {
-  const [resource, transactionId, call, summary, details, customerId] = await Promise.all([
-    options.resource(req, principal),
-    options.transactionId(req, principal),
-    options.call?.(req, principal),
-    options.summary?.(req, principal),
-    options.details?.(req, principal),
-    options.customerId?.(req, principal),
-  ]);
+  const [resource, transactionId, call, summary, details, customerId] = await building(() =>
+    Promise.all([
+      options.resource(req, principal),
+      options.transactionId(req, principal),
+      options.call?.(req, principal),
+      options.summary?.(req, principal),
+      options.details?.(req, principal),
+      options.customerId?.(req, principal),
+    ]),
+  );
   const approval = summary !== undefined || details !== undefined ? { ...(summary ? { summary } : {}), ...(details !== undefined ? { details } : {}) } : undefined;
   return {
     permission: options.permission,
@@ -329,19 +355,31 @@ export function requestCall(req: NodeRequestLike, given?: Partial<DecisionCall>)
 
 function decided<R extends NodeRequestLike, S extends NodeResponseLike>(
   rs: ResourceServer,
-  options: BearerOptions,
+  options: BearerOptions & { logger?: Pick<Console, "warn"> },
   decide: (req: R, res: S, principal: Principal) => Promise<void>,
 ) {
+  const logger = options.logger ?? rs.logger;
+  const bearer: BearerOptions = options.scopes ? { scopes: options.scopes } : {};
   return (req: R, res: S, next: NextFunction): void => {
     (async () => {
-      const principal = await rs.verify(req, options);
+      const principal = await rs.verify(req, bearer);
       req.principal = principal;
       req.auth = toMcpAuthInfo(rs, principal);
       await decide(req, res, principal);
     })().then(
       () => next(),
       (err: unknown) => {
-        const response = err instanceof BearerError ? err.toResponse() : decisionErrorResponse(err, rs.metadataUrl);
+        let response: Response | undefined;
+        if (err instanceof Unbuilt) {
+          // A function of the options could not read the request: 400, its CallerError's message or the same words.
+          logger.warn("[pontive] a paid call could not be decided as sent; it is refused invalid_request:", err.err);
+          response = invalidRequestResponse(err.err);
+        } else if (err instanceof BearerError) {
+          response = err.toResponse();
+        } else {
+          if (err instanceof CallerError) logger.warn("[pontive] a paid call could not be decided as sent; it is refused invalid_request:", err);
+          response = decisionErrorResponse(err, rs.metadataUrl);
+        }
         if (response) send(response, res).catch(next);
         else next(err);
       },
@@ -359,7 +397,17 @@ function decided<R extends NodeRequestLike, S extends NodeResponseLike>(
  * entitlement's `reason` and `limit`, `429 consume_busy` after the retries,
  * `503` when Pontive cannot decide, `400 transaction_id_required`, and `422`
  * `idempotency_key_reused` or `idempotency_key_exhausted` for a transaction
- * id billing will not replay. Any other error goes to `next(err)`.
+ * id billing will not replay.
+ *
+ * A call its caller can fix is `400 invalid_request` with a `message`
+ * saying what to change, a `CallerError`'s: a transaction id that is not 1
+ * to 128 printable ASCII characters, or details RFC 8785 cannot
+ * canonicalize. An error a function of the options throws, `resource`,
+ * `transactionId` and the rest, is `400 invalid_request` too: its message
+ * when it is a `CallerError`, so throw one to tell the caller what to change,
+ * and otherwise "The call could not be decided as sent.". Each is logged to
+ * `logger`, and no answer carries an error's text. Any other error goes to
+ * `next(err)`.
  *
  * The decision pays for the route's call (`call`): by default the request's
  * method and the route path it matched, as a template, and its path
@@ -381,11 +429,11 @@ export function requireAndConsume<R extends NodeRequestLike, S extends DecisionR
   rs: ResourceServer,
   options: ConsumeRouteOptions<R>,
 ) {
-  return decided<R, S>(rs, { ...(options.scopes ? { scopes: options.scopes } : {}) }, async (req, res, principal) => {
+  return decided<R, S>(rs, options, async (req, res, principal) => {
     const [common, quantity, properties] = await Promise.all([
       decisionOptions(req, principal, options),
-      typeof options.quantity === "function" ? options.quantity(req, principal) : options.quantity,
-      options.properties?.(req, principal),
+      building(() => (typeof options.quantity === "function" ? options.quantity(req, principal) : options.quantity)),
+      building(() => options.properties?.(req, principal)),
     ]);
     const decision: AllowedDecision = await options.transactions.requireAndConsume(principal, {
       ...common,
@@ -420,10 +468,10 @@ export function requireAndHold<R extends NodeRequestLike, S extends HeldResponse
   rs: ResourceServer,
   options: HoldRouteOptions<R>,
 ) {
-  return decided<R, S>(rs, { ...(options.scopes ? { scopes: options.scopes } : {}) }, async (req, res, principal) => {
+  return decided<R, S>(rs, options, async (req, res, principal) => {
     const [common, lines] = await Promise.all([
       decisionOptions(req, principal, options),
-      typeof options.lines === "function" ? options.lines(req, principal) : options.lines,
+      building(() => (typeof options.lines === "function" ? options.lines(req, principal) : options.lines)),
     ]);
     const held: HeldCall = await options.transactions.requireAndHold(principal, {
       ...common,

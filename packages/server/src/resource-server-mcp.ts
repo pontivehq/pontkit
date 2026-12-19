@@ -14,8 +14,8 @@ import type {
   SettleLine,
 } from "./transactions/transactions";
 import { toolTransactionId, type DecisionCall } from "./transactions/call";
-import { TransactionIdRequiredError } from "./transactions/errors";
-import { decisionToolError } from "./transactions/respond";
+import { CallerError, refusalToolText } from "./transactions/errors";
+import { decisionToolError, decisionToolWhy, INVALID_REQUEST_GENERIC, type DecisionToolResult } from "./transactions/respond";
 import type { UsagePropertyValue } from "./management/usage";
 import { PRINCIPAL_KEY, toMcpAuthInfo } from "./mcp-auth-info";
 import { BearerError, type BearerOptions, type Principal, type ResourceRef, type ResourceServer } from "./resource-server";
@@ -166,6 +166,11 @@ export interface ToolScopesOptions {
   tools?: Record<string, ToolDecision>;
   /** Told when a held tool's settle or release is given up. Default: a warning. */
   onBackgroundError?: (err: unknown, call: BackgroundCall) => void;
+  /**
+   * Where a paid tool call that could not be decided is logged, with the
+   * error the client is never sent. Default: the resource server's logger.
+   */
+  logger?: Pick<Console, "warn">;
 }
 
 const valueOf = async <T>(v: T | FromToolCall<T> | undefined, args: Record<string, unknown>, principal: Principal) =>
@@ -230,6 +235,17 @@ function isToolCallSchema(schema: unknown): boolean {
  * sent are read from the `tools/call` itself, which the tool's input schema
  * may strip, so wrap the server before registering any tool: with `tools`, a
  * server that already has one is refused.
+ *
+ * **No error's text reaches the client.** A call its caller can fix, a
+ * `CallerError`, is the tool error `The tool "pay_invoice" was not run: it
+ * could not be decided: {message}.`: an `idempotency_key` argument, or the
+ * transaction id made from the session, that is not 1 to 128 printable
+ * ASCII characters, or arguments RFC 8785 cannot canonicalize. A function of
+ * the tool's map throws one to tell the client what to change; anything
+ * else it throws is `… it could not be decided as sent.`, and any other
+ * error of the decision, Pontive's refusal of the request itself or the
+ * server's own invalid options, `… it could not be decided.`. Each of those
+ * is logged to `logger` with the error.
  *
  * ```ts
  * const server = withToolScopes(new McpServer({ name: "acme-files", version: "1.0.0" }), rs);
@@ -353,6 +369,24 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
       return decide(name, paid, principal, asArguments(toolArgs), asSent, extra, () => callback(...args));
     };
 
+  const logger = options.logger ?? rs.logger;
+
+  // A call the map's functions could not make a decision of: a CallerError's
+  // message, or the same words whatever else was thrown, which is logged and
+  // never sent to the client.
+  const undecided = (name: string, err: unknown): DecisionToolResult => {
+    logger.warn(`[pontive] the tool "${name}" could not be decided as sent; it was not run:`, err);
+    const why = err instanceof CallerError && err.message ? `it could not be decided: ${err.message}` : INVALID_REQUEST_GENERIC;
+    return { content: [{ type: "text", text: refusalToolText(name, why) }], isError: true };
+  };
+
+  // A decision's error as the tool error: a refusal's words, a CallerError's
+  // message, or for anything else the same words, the error logged.
+  const refused = (name: string, err: unknown): DecisionToolResult => {
+    if (decisionToolWhy(err) === undefined) logger.warn(`[pontive] the tool "${name}" could not be decided; it was not run:`, err);
+    return decisionToolError(name, err);
+  };
+
   // The tool's decision, before it runs (pontive-spec 56 §6.2): a consume, or a hold settled or released after.
   const decide = async (
     name: string,
@@ -365,21 +399,39 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
   ): Promise<unknown> => {
     const transactions = options.transactions!;
     // The map's, else the idempotency_key argument as sent, else the session id's hash and the request id (56 §6.2).
+    let mapped: string | undefined;
+    try {
+      mapped = paid.transactionId?.(args, extra ?? {});
+    } catch (err) {
+      return undecided(name, err);
+    }
     let transactionId: string;
     try {
-      transactionId = await toolTransactionId(paid.transactionId?.(args, extra ?? {}), asSent, extra?.sessionId, extra?.requestId);
+      transactionId = await toolTransactionId(mapped, asSent, extra?.sessionId, extra?.requestId);
     } catch (err) {
-      if (err instanceof TransactionIdRequiredError) return decisionToolError(name, err);
-      throw err;
+      return refused(name, err);
     }
     // The tool's name and its arguments as sent, every member kept (56 §5.1).
     const call: DecisionCall = { name, arguments: asSent };
-    const [resource, summary, details, customerId] = await Promise.all([
-      valueOf(paid.resource, args, principal),
-      paid.summary?.(args, principal),
-      paid.details ? paid.details(args, principal) : asArguments(asSent),
-      paid.customerId?.(args, principal),
-    ]);
+    let resource: ResourceRef | undefined;
+    let summary: string | undefined;
+    let details: unknown;
+    let customerId: string | undefined;
+    let quantity: number | string | undefined;
+    let properties: Record<string, UsagePropertyValue> | undefined;
+    let lines: DecisionHoldLine[] = [];
+    try {
+      [resource, summary, details, customerId] = await Promise.all([
+        valueOf(paid.resource, args, principal),
+        paid.summary?.(args, principal),
+        paid.details ? paid.details(args, principal) : asArguments(asSent),
+        paid.customerId?.(args, principal),
+      ]);
+      if (paid.lines) lines = (await valueOf(paid.lines, args, principal)) ?? [];
+      else [quantity, properties] = await Promise.all([valueOf(paid.quantity, args, principal), paid.properties?.(args, principal)]);
+    } catch (err) {
+      return undecided(name, err);
+    }
     const common = {
       permission: paid.permission,
       resource: resource!,
@@ -399,21 +451,21 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
       try {
         await once();
       } catch (err) {
-        if (err instanceof ApprovalError) {
-          const refused = err instanceof ApprovalRequiredError ? await askApproval(err, () => once(), extra) : err;
-          if (refused) return { result: approvalToolError(name, refused) };
-        } else {
-          const refused = decisionToolError(name, err);
-          if (refused) return { result: refused };
-          throw err;
+        if (!(err instanceof ApprovalError)) return { result: refused(name, err) };
+        let stands: ApprovalError | undefined;
+        try {
+          stands = err instanceof ApprovalRequiredError ? await askApproval(err, () => once(), extra) : err;
+        } catch (again) {
+          // Decided again once approved, and refused otherwise.
+          return { result: refused(name, again) };
         }
+        if (stands) return { result: approvalToolError(name, stands) };
       }
       return { value: value as T };
     };
 
     if (!paid.lines) {
-      const [quantity, properties] = await Promise.all([valueOf(paid.quantity, args, principal), paid.properties?.(args, principal)]);
-      if (!paid.feature) throw new Error(`pontive: the tool "${name}"'s decision needs feature or lines`);
+      if (!paid.feature) return refused(name, new TypeError(`pontive: the tool "${name}"'s decision needs feature or lines`));
       const consume: RequireAndConsumeOptions = {
         ...common,
         feature: paid.feature,
@@ -426,7 +478,6 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
       return run();
     }
 
-    const lines = (await valueOf(paid.lines, args, principal)) ?? [];
     const hold: RequireAndHoldOptions = {
       ...common,
       lines,
@@ -488,5 +539,6 @@ function settledAsHeld(line: DecisionHoldLine): SettleLine {
 }
 
 export { approvalToolError } from "./approval";
+export { CallerError } from "./transactions/errors";
 export { decisionToolError } from "./transactions/respond";
 export { IDEMPOTENCY_KEY_ARGUMENT, sessionTransactionId, toolTransactionId } from "./transactions/call";

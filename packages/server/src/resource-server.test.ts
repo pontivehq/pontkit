@@ -304,12 +304,17 @@ describe("verify", () => {
   it("refuses a configured issuer's token signed by another key", async () => {
     const err = await refusal(server().verifyToken(await token({}, { signWith: "https://evil.example", kid: "a1" })));
     expect(err.code).toBe("invalid_token");
+    // The SDK's words, never jose's: the cause keeps those for the log.
+    expect(err.message).toBe("the token's signature does not verify");
+    expect(err.cause).toBeInstanceOf(Error);
   });
 
   it("refuses a token for another audience", async () => {
     const err = await refusal(server().verifyToken(await token({ aud: "https://other.acme.com" })));
     expect(err.status).toBe(401);
     expect(err.code).toBe("invalid_token");
+    expect(err.message).toBe("the token is not for this audience");
+    expect(err.message).not.toContain("other.acme.com");
   });
 
   it("accepts a token whose aud is a list containing the resource", async () => {
@@ -322,12 +327,16 @@ describe("verify", () => {
     await expect(server().verifyToken(justExpired)).resolves.toMatchObject({ sub: "user_1" });
 
     expect((await refusal(server({ leewaySeconds: 0 }).verifyToken(justExpired))).code).toBe("invalid_token");
-    expect((await refusal(server().verifyToken(await token({ exp: nowS() - 120 })))).code).toBe("invalid_token");
+    const expired = await refusal(server().verifyToken(await token({ exp: nowS() - 120 })));
+    expect(expired.code).toBe("invalid_token");
+    expect(expired.message).toBe("the token has expired");
   });
 
   it("checks nbf with the same leeway", async () => {
     await expect(server().verifyToken(await token({ nbf: nowS() + 30 }))).resolves.toBeTruthy();
-    expect((await refusal(server().verifyToken(await token({ nbf: nowS() + 120 })))).code).toBe("invalid_token");
+    const early = await refusal(server().verifyToken(await token({ nbf: nowS() + 120 })));
+    expect(early.code).toBe("invalid_token");
+    expect(early.message).toBe("the token is not valid yet");
   });
 
   it("never accepts an ID token", async () => {
@@ -337,7 +346,9 @@ describe("verify", () => {
 
     // Even one naming the resource: only an at+jwt is an access token.
     const sneaky = await token({}, { typ: "JWT" });
-    expect((await refusal(server().verifyToken(sneaky))).code).toBe("invalid_token");
+    const typed = await refusal(server().verifyToken(sneaky));
+    expect(typed.code).toBe("invalid_token");
+    expect(typed.message).toBe("the token's type is not accepted");
   });
 
   it("refuses a token that is not a JWT", async () => {
@@ -1365,10 +1376,13 @@ describe("approvals (pontive-spec 51)", () => {
       });
 
       it("answers the caller's own token refused by Pontive as a 401 invalid_token", async () => {
-        net.evaluate = () => Response.json({ error: { code: "invalid_token", message: "the token expired" } }, { status: 400 });
+        net.evaluate = () => Response.json({ error: { code: "invalid_token", message: "the token expired at 10:02:07" } }, { status: 400 });
         const { res } = await run(toolCall(1));
         expect(res.statusCode).toBe(401);
         expect(res.headers["www-authenticate"]).toContain('error="invalid_token"');
+        // The SDK's words, never Pontive's.
+        expect(res.body).toContain("Pontive did not accept the token");
+        expect(res.body).not.toContain("10:02:07");
       });
     });
 

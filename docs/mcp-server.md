@@ -378,6 +378,14 @@ const server = withToolScopes(new McpServer({ name: "acme-pay", version: "1.0.0"
 | No transaction id: neither the map's nor `idempotency_key`, and no session | "…was not run: it has no transaction id (transaction_id_required); call again with an idempotency_key argument." |
 | `idempotency_key_reused`: the key was first used for another call | "…was not run: its idempotency key was already used for a different call (idempotency_key_reused); call again with a new key." |
 | `idempotency_key_exhausted`: replayed 3 times, or 24 hours on | "…was not run: its idempotency key can no longer be replayed (idempotency_key_exhausted); call again with a new key." |
+| The caller's to fix, a `CallerError`: an `idempotency_key`, or the id made from the session, that is not 1 to 128 printable ASCII characters, or arguments with a number outside a double | "…was not run: it could not be decided: the call's transaction id is invalid; call again with an idempotency_key argument of 1 to 128 printable ASCII characters." |
+| A function of the map threw anything but a `CallerError` | "…was not run: it could not be decided as sent." |
+| Any other error: Pontive refused the request itself, or the map is wrong | "…was not run: it could not be decided." |
+
+No error's own text reaches the client: each answer is in the SDK's words,
+the same in every Pontive server SDK. A function of the map throws a
+`CallerError` to tell the client what to change; the rest are logged to the
+`logger` option, the resource server's by default, with the error.
 
 An HTTP API holds a route to the same decision with `requireAndConsume` and
 `requireAndHold` from `@pontive/server/resource-server/express`; see the

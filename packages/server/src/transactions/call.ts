@@ -1,5 +1,5 @@
-import { approvalDigest, canonicalJson } from "../approval";
-import { TransactionIdRequiredError } from "./errors";
+import { approvalDigest, canonicalJson, NumberOutOfRangeError } from "../approval";
+import { CALLER_MESSAGES, CallerError, TransactionIdRequiredError, transactionIdProblem } from "./errors";
 
 /**
  * The call a decision pays for (pontive-spec 56 §5.1, 58 §12 finding 1):
@@ -55,11 +55,18 @@ export function canonicalCall(call: DecisionCall): string {
 /**
  * The call's `call_digest`: `sha256:` and the lowercase hex SHA-256 of its
  * canonical JSON ({@link canonicalCall}). Rejects with a `TypeError` a call
- * without a name, or arguments with no JSON form (a bigint, a non-finite
- * number).
+ * without a name, or arguments with no JSON form: a {@link CallerError} for
+ * a number outside an IEEE 754 double, which arguments as sent may hold, the
+ * caller's to fix; a plain `TypeError` for a bigint, the server's.
  */
 export async function callDigest(call: DecisionCall): Promise<string> {
-  return approvalDigest(callDocument(call));
+  const document = callDocument(call);
+  try {
+    return await approvalDigest(document);
+  } catch (err) {
+    if (err instanceof NumberOutOfRangeError) throw new CallerError(CALLER_MESSAGES.argumentsCanonical, { cause: err });
+    throw err;
+  }
 }
 
 // --- routes ----------------------------------------------------------------------------------------
@@ -271,6 +278,13 @@ export class NoRouteTemplateError extends Error {
  * retries of one call. A stateless server, as MCP 2026-07-28 is served, has
  * no session id, so a call with neither of the first two throws
  * {@link TransactionIdRequiredError}, and is not run.
+ *
+ * A transaction id read from the argument, or made from the session, that
+ * is not 1 to 128 printable ASCII characters, such as one a long JSON-RPC
+ * request id makes, is the caller's to fix: a {@link CallerError}, "the
+ * call's transaction id is invalid; call again with an idempotency_key
+ * argument of 1 to 128 printable ASCII characters". `mapped` is returned as
+ * it is: the decision refuses one out of bounds.
  */
 export async function toolTransactionId(
   mapped: string | undefined,
@@ -283,15 +297,24 @@ export async function toolTransactionId(
     args && typeof args === "object" && !Array.isArray(args) && Object.prototype.hasOwnProperty.call(args, IDEMPOTENCY_KEY_ARGUMENT)
       ? (args as Record<string, unknown>)[IDEMPOTENCY_KEY_ARGUMENT]
       : undefined;
-  if (typeof key === "string" && key) return key;
-  try {
-    return await sessionTransactionId(sessionId, requestId);
-  } catch (err) {
-    if (!(err instanceof TransactionIdRequiredError)) throw err;
-    throw new TransactionIdRequiredError(
-      `pontive: the tool call has no transaction id: its map gives none, it has no ${IDEMPOTENCY_KEY_ARGUMENT} argument, and there is no MCP session id and JSON-RPC request id`,
-    );
+  let id: string;
+  let from = `the ${IDEMPOTENCY_KEY_ARGUMENT} argument`;
+  if (typeof key === "string" && key) {
+    id = key;
+  } else {
+    try {
+      id = await sessionTransactionId(sessionId, requestId);
+    } catch (err) {
+      if (!(err instanceof TransactionIdRequiredError)) throw err;
+      throw new TransactionIdRequiredError(
+        `pontive: the tool call has no transaction id: its map gives none, it has no ${IDEMPOTENCY_KEY_ARGUMENT} argument, and there is no MCP session id and JSON-RPC request id`,
+      );
+    }
+    from = "the transaction id made from the MCP session id and the JSON-RPC request id";
   }
+  const problem = transactionIdProblem(id);
+  if (problem) throw new CallerError(CALLER_MESSAGES.idempotencyKey, { cause: new TypeError(`${from}: ${problem}`) });
+  return id;
 }
 
 /**

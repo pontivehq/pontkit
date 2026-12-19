@@ -11,6 +11,7 @@ import { createResourceServer, type ResourceServer } from "../resource-server";
 import { requireAndConsume, requireAndHold, type NodeRequestLike } from "../resource-server-express";
 import { authInfo, withToolScopes } from "../resource-server-mcp";
 import { callDigest } from "./call";
+import { CallerError } from "./errors";
 
 const ISSUER = "https://acme.auth.us.pontive.app";
 const RESOURCE = "https://api.acme.com/mcp";
@@ -269,6 +270,69 @@ describe("express: requireAndConsume", () => {
     expect(seen[1]!.body!.call_digest).toBe(await callDigest({ name: "POST /invoices/{id}/pay", arguments: { path: { id: "res_inv42" }, query: {} } }));
   });
 
+  it("answers a call its caller can fix 400 invalid_request with the SDK's words, never an error's text, and logs it", async () => {
+    const { rs, pontive, seen } = network(ok);
+    const warn = vi.fn();
+    const headers = { authorization: `Bearer ${await token()}` };
+    const answer = async (mw: Parameters<typeof run>[0], req: Req) => {
+      const { res, next } = await run(mw, req);
+      expect(next).toBe(false);
+      expect(res.statusCode).toBe(400);
+      return JSON.parse(res.body!) as { error: { code: string; message: string } };
+    };
+
+    // A transaction id the decision route would refuse.
+    const long = { ...headers, "idempotency-key": "k".repeat(129) };
+    expect(await answer(requireAndConsume(rs, { ...options(rs, pontive), logger: { warn } }), routed(long, "res_inv42"))).toEqual({
+      error: { code: "invalid_request", message: "the call's transaction id is not 1 to 128 printable ASCII characters" },
+    });
+    // A function of the options that throws a CallerError tells the caller what to change.
+    const told = requireAndConsume(rs, {
+      ...options(rs, pontive),
+      logger: { warn },
+      resource: () => {
+        throw new CallerError("the invoice id is not a Pontive id");
+      },
+    });
+    expect(await answer(told, routed({ ...headers, "idempotency-key": "idem_1" }, "res_inv42"))).toEqual({
+      error: { code: "invalid_request", message: "the invoice id is not a Pontive id" },
+    });
+    // Anything else it throws is the same words, whatever it said.
+    const thrown = requireAndConsume(rs, {
+      ...options(rs, pontive),
+      logger: { warn },
+      details: () => {
+        throw new Error("SELECT amount FROM invoices WHERE id = 'res_inv42': connection refused at 10.0.0.7");
+      },
+    });
+    const body = await answer(thrown, routed({ ...headers, "idempotency-key": "idem_1" }, "res_inv42"));
+    expect(body).toEqual({ error: { code: "invalid_request", message: "The call could not be decided as sent." } });
+    // Details RFC 8785 cannot canonicalize.
+    const infinite = requireAndConsume(rs, { ...options(rs, pontive), logger: { warn }, details: () => ({ amount: Infinity }) });
+    expect(await answer(infinite, routed({ ...headers, "idempotency-key": "idem_1" }, "res_inv42"))).toEqual({
+      error: {
+        code: "invalid_request",
+        message: "the call's details cannot be canonicalized: a member is named twice, a number is out of range, or a string is not UTF-8",
+      },
+    });
+    expect(seen).toEqual([]);
+    // Each is logged with its error, which the caller never saw.
+    expect(warn).toHaveBeenCalledTimes(4);
+    expect(String(warn.mock.calls[2]![1])).toContain("connection refused");
+    // A hold's lines are read the same way.
+    const lines = requireAndHold(rs, {
+      transactions: pontive.transactions,
+      permission: "document_summarize",
+      resource: () => ({ type: "document", id: "res_doc7" }),
+      transactionId: () => "idem_1",
+      logger: { warn },
+      lines: () => {
+        throw new TypeError("lines[0].quantity is not a number");
+      },
+    });
+    expect((await answer(lines, routed({ ...headers }, "res_doc7"))).error.message).toBe("The call could not be decided as sent.");
+  });
+
   it("answers a transaction id billing will not replay 422 with its code", async () => {
     for (const code of ["idempotency_key_reused", "idempotency_key_exhausted"]) {
       const { rs, pontive } = network(() => Response.json({ error: { code, message: "no" } }, { status: 422 }));
@@ -479,6 +543,78 @@ describe("mcp: withToolScopes' per-tool decisions", () => {
       { method: "POST", path: "/v1/entitlements/holds/hold_1/release" },
     ]);
     expect(seen.filter((s) => s.path === "/v1/transactions/authorize").map((s) => s.body!.transaction_id)).toEqual([`${sessionHash}:17`, `${sessionHash}:18`]);
+  });
+
+  it("answers a call that cannot be decided as a tool error with the SDK's words, never an error's text, and runs nothing", async () => {
+    const handler = vi.fn(async () => done);
+    const notRun = (why: string) => `The tool "pay_invoice" was not run: ${why}.`;
+    const { call } = await connected(ok, (s) => s.registerTool("pay_invoice", { description: "Pay", inputSchema: payArgs }, handler));
+    // An idempotency_key the decision route would refuse.
+    const long = await call("pay_invoice", { id: "res_inv42", credits: 12, idempotency_key: "k".repeat(129) });
+    expect(long).toMatchObject({ isError: true });
+    expect(long.content[0]!.text).toBe(
+      notRun(
+        "it could not be decided: the call's transaction id is invalid; call again with an idempotency_key argument of 1 to 128 printable ASCII characters",
+      ),
+    );
+    // Pontive's refusal of the request itself is the generic words, not Pontive's.
+    const refusing = await connected(
+      () => Response.json({ error: { code: "invalid_request", message: "permission: invoice_pay is not a permission of the API" } }, { status: 400 }),
+      (s) => s.registerTool("pay_invoice", { description: "Pay", inputSchema: payArgs }, handler),
+    );
+    const refused = await refusing.call("pay_invoice", { id: "res_inv42", credits: 12, idempotency_key: "pay-42" });
+    expect(refused.content[0]!.text).toBe(notRun("it could not be decided"));
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("answers what a function of the tool's map throws in the SDK's words, its CallerError's message or the same words, and logs it", async () => {
+    const { rs, pontive } = network(ok);
+    const warn = vi.fn();
+    const handler = vi.fn(async () => done);
+    const server = withToolScopes(new McpServer({ name: "t", version: "1.0.0" }), rs, {
+      transactions: pontive.transactions,
+      logger: { warn },
+      tools: {
+        pay_invoice: {
+          permission: "invoice_pay",
+          resource: (args) => {
+            if (args.id === "told") throw new CallerError("call again with an invoice id from list_invoices");
+            throw new Error("SELECT * FROM invoices: connection refused at 10.0.0.7");
+          },
+          feature: "ai_credits",
+        },
+        unbilled: { permission: "invoice_pay", resource: { type: "invoice", id: "i" } },
+      },
+    });
+    server.registerTool("pay_invoice", { description: "Pay", inputSchema: payArgs }, handler);
+    server.registerTool("unbilled", { description: "No feature" }, handler);
+    const [client, serverSide] = InMemoryTransport.createLinkedPair();
+    serverSide.sessionId = "mcp_s81Hq2";
+    const replies = new Map<number, PromiseWithResolvers<JSONRPCMessage>>();
+    client.onmessage = (m) => {
+      if ("id" in m && typeof m.id === "number") replies.get(m.id)?.resolve(m);
+    };
+    await server.connect(serverSide);
+    await client.start();
+    const info = authInfo(rs, await rs.verifyToken(await token()));
+    let id = 0;
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const reply = Promise.withResolvers<JSONRPCMessage>();
+      replies.set(++id, reply);
+      await client.send({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }, { authInfo: info });
+      return ((await reply.promise) as { result?: { isError?: boolean; content: { text: string }[] } }).result!;
+    };
+    expect((await call("pay_invoice", { id: "told", credits: 1 })).content[0]!.text).toBe(
+      'The tool "pay_invoice" was not run: it could not be decided: call again with an invoice id from list_invoices.',
+    );
+    expect((await call("pay_invoice", { id: "other", credits: 1 })).content[0]!.text).toBe(
+      'The tool "pay_invoice" was not run: it could not be decided as sent.',
+    );
+    // A map the server got wrong is its own error: the generic words, logged.
+    expect((await call("unbilled", {})).content[0]!.text).toBe('The tool "unbilled" was not run: it could not be decided.');
+    expect(handler).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(String(warn.mock.calls[1]![1])).toContain("connection refused");
   });
 
   it("leaves a tool outside the map undecided, and needs transactions for a map", async () => {

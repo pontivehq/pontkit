@@ -609,7 +609,13 @@ A route matched by no path string, a `RegExp` or an array, needs `call`'s
 It answers a refusal itself: `403 insufficient_permission`, the `403`
 approval answer, `402 { "error": { "code": <reason>, "limit" } }`, `429
 consume_busy`, `503`, `400 transaction_id_required`, and `422
-idempotency_key_reused` or `idempotency_key_exhausted`. `requireAndHold` takes
+idempotency_key_reused` or `idempotency_key_exhausted`. A call its caller can
+fix is `400 { "error": { "code": "invalid_request", "message" } }`, the
+message a `CallerError`'s saying what to change: a transaction id that is
+not 1 to 128 printable ASCII characters, or details with a number outside a
+double. A function of the options that throws is `400 invalid_request` too:
+its `CallerError`'s message, or "The call could not be decided as sent.",
+logged to `logger`. No answer carries an error's own text. `requireAndHold` takes
 `lines` and settles what the handler puts in `res.locals.usage`, settles the
 held lines when it succeeds without, and releases the hold when it fails.
 `decisionErrorResponse(err)` is the same answer for a Web-standard handler.

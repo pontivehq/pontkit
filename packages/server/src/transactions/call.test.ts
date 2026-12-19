@@ -16,7 +16,7 @@ import {
   sessionTransactionId,
   toolTransactionId,
 } from "./call";
-import { TransactionIdRequiredError } from "./errors";
+import { CallerError, TransactionIdRequiredError } from "./errors";
 
 /**
  * pontive-spec 56 §5.1 and 58 §12 finding 1's shared call digest vectors:
@@ -181,7 +181,6 @@ describe("toolTransactionId: 56 §6.2's order", () => {
     expect(await toolTransactionId("", { idempotency_key: "k" }, "s1", 1)).toBe("k");
     expect(await toolTransactionId(undefined, { idempotency_key: "k" }, "s1", 1)).toBe("k");
     expect(await toolTransactionId(undefined, { idempotency_key: "k" }, undefined, undefined)).toBe("k");
-    expect(await toolTransactionId(undefined, { idempotency_key: "kéy" }, undefined, 7)).toBe("kéy");
     expect(await toolTransactionId(undefined, { idempotency_key: "" }, "s1", 1)).toBe(`${s1}:1`);
     expect(await toolTransactionId(undefined, { idempotency_key: 42 }, "s1", "r")).toBe(`${s1}:r`);
     expect(await toolTransactionId(undefined, { idempotency_key: null }, "s1", 7)).toBe(`${s1}:7`);
@@ -190,6 +189,25 @@ describe("toolTransactionId: 56 §6.2's order", () => {
     expect(await toolTransactionId(undefined, ["idempotency_key", "k"], "s1", 7)).toBe(`${s1}:7`);
     expect(await toolTransactionId(undefined, Object.create({ idempotency_key: "inherited" }), "s1", 0)).toBe(`${s1}:0`);
     expect(await toolTransactionId(undefined, undefined, "s1", 7)).toBe(`${s1}:7`);
+  });
+
+  it("is the caller's to fix when the argument, or the id made from the session, is not 1 to 128 printable ASCII characters", async () => {
+    const fix = "the call's transaction id is invalid; call again with an idempotency_key argument of 1 to 128 printable ASCII characters";
+    for (const key of ["kéy", "k\n1", "k".repeat(129)]) {
+      const err = await toolTransactionId(undefined, { idempotency_key: key }, "s1", 1).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(CallerError);
+      expect((err as CallerError).message).toBe(fix);
+      // What was found is the cause's, for the log; the key is never in the message.
+      expect(String((err as CallerError).cause)).toContain("the idempotency_key argument");
+    }
+    // A request id long enough that the session's id passes 128 characters.
+    const long = await toolTransactionId(undefined, {}, "s1", "r".repeat(96)).catch((e: unknown) => e);
+    expect(long).toBeInstanceOf(CallerError);
+    expect((long as CallerError).message).toBe(fix);
+    expect(await toolTransactionId(undefined, {}, "s1", "r".repeat(95))).toBe(`${s1}:${"r".repeat(95)}`);
+    expect(await toolTransactionId(undefined, { idempotency_key: "k".repeat(128) }, undefined, 7)).toBe("k".repeat(128));
+    // The map's is the decision's to refuse.
+    expect(await toolTransactionId("kéy", {}, "s1", 1)).toBe("kéy");
   });
 
   it("is transaction_id_required with none of the three", async () => {

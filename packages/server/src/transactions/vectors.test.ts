@@ -10,6 +10,7 @@ import { ApprovalDeniedError, ApprovalError, ApprovalRequiredError } from "../ap
 import {
   AuthorizationRefusedError,
   AuthorizationUnavailableError,
+  CallerError,
   ConsumeBusyError,
   decisionErrorResponse,
   decisionToolError,
@@ -68,7 +69,7 @@ interface Vector {
   hold_id?: string | null;
   remembers?: { payer: WirePayer; on_unavailable: Record<string, string> }[];
   error: Json | null;
-  http?: { status: number; code: string; headers?: Record<string, string>; limit?: unknown } | null;
+  http?: { status: number; code: string; message?: string; headers?: Record<string, string>; limit?: unknown } | null;
   tool_error?: string;
 }
 
@@ -78,6 +79,7 @@ interface Vectors {
     template: string;
     authorization: Record<string, string>;
     transaction_id: Record<string, string>;
+    invalid_request: Record<string, string>;
   };
   principals: Record<string, { token: string; audience: string; claims: Json }>;
   vectors: Vector[];
@@ -201,6 +203,7 @@ async function callTool(v: Vector, pontive: Pontive): Promise<{ result: ToolResu
   const approval = o.approval as { summary?: string; details?: unknown } | undefined;
   const server = withToolScopes(new McpServer({ name: "vectors", version: "1.0.0" }), rs, {
     transactions: pontive.transactions,
+    logger: { warn: () => {} },
     tools: {
       [v.tool!.name]: {
         permission: o.permission as string,
@@ -254,6 +257,8 @@ const KINDS: Record<string, abstract new (...args: never[]) => Error> = {
   authorization_unavailable: AuthorizationUnavailableError,
   entitlement_unavailable: EntitlementUnavailableError,
   api_error: PontiveAPIError,
+  // With a message, a CallerError saying it; without, the server's own TypeError, which is no CallerError.
+  invalid_request: TypeError,
 };
 
 describe("decisions: 56 §6.1 and §6.2's shared vectors", () => {
@@ -272,6 +277,11 @@ describe("decisions: 56 §6.1 and §6.2's shared vectors", () => {
     expect(text(apiError(IdempotencyKeyReusedError, "idempotency_key_reused"))).toBe(want(t.transaction_id.idempotency_key_reused!));
     expect(text(apiError(IdempotencyKeyExhaustedError, "idempotency_key_exhausted"))).toBe(want(t.transaction_id.idempotency_key_exhausted!));
     expect(Object.keys(t.transaction_id)).toHaveLength(3);
+    const message = "call again with an invoice_id argument";
+    expect(text(new CallerError(message))).toBe(want(t.invalid_request["the caller's to fix"]!.replace("{message}", message)));
+    expect(text(new TypeError("pontive: permission is required"))).toBe(want(t.invalid_request["any other error no refusal names"]!));
+    expect(text(new Error("the ledger at 10.0.0.7 is locked"))).toBe(want(t.invalid_request["any other error no refusal names"]!));
+    expect(Object.keys(t.invalid_request)).toHaveLength(2);
     const a = t.authorization;
     expect(authorizationRefusalText("not_permitted", "subject")).toBe(a["not_permitted, refused_side subject"]);
     expect(authorizationRefusalText("not_permitted", "actor")).toBe(a["not_permitted, refused_side actor"]);
@@ -368,6 +378,15 @@ describe("decisions: 56 §6.1 and §6.2's shared vectors", () => {
       if (e.limit !== undefined) expect(err.limit).toEqual(e.limit);
       if (e.status !== undefined) expect(err.status).toBe(e.status);
       if (e.code !== undefined) expect(err.code).toBe(e.code);
+      if (e.kind === "invalid_request") {
+        if (e.message !== undefined) {
+          expect(error).toBeInstanceOf(CallerError);
+          expect(err.message).toBe(e.message);
+        } else {
+          expect(error).not.toBeInstanceOf(CallerError);
+          expect(error).not.toBeInstanceOf(TransactionIdRequiredError);
+        }
+      }
 
       // What the middleware answers: null when it passes the error on.
       if ("http" in v) {
@@ -376,8 +395,9 @@ describe("decisions: 56 §6.1 and §6.2's shared vectors", () => {
           expect(response).toBeUndefined();
         } else {
           expect(response?.status).toBe(v.http.status);
-          const body = (await response!.json()) as { error: string | { code: string; limit?: unknown } };
+          const body = (await response!.json()) as { error: string | { code: string; message?: string; limit?: unknown } };
           expect(typeof body.error === "string" ? body.error : body.error.code).toBe(v.http.code);
+          if (v.http.message !== undefined) expect((body.error as { message?: string }).message).toBe(v.http.message);
           for (const [name, value] of Object.entries(v.http.headers ?? {})) expect(response!.headers.get(name)).toBe(value);
           if ("limit" in v.http) expect((body.error as { limit?: unknown }).limit).toEqual(v.http.limit);
         }

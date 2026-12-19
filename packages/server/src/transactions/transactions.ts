@@ -1,4 +1,4 @@
-import { approvalDigest, approvalErrorOf, ApprovalError, clampSummary } from "../approval";
+import { approvalDigest, approvalErrorOf, ApprovalError, clampSummary, NumberOutOfRangeError } from "../approval";
 import { backoff, type Core, type RequestOptions } from "../management/core";
 import { ConsumeBusyError, EntitlementUnavailableError, type ErrorDetail } from "../management/errors";
 import { Transactions as GeneratedTransactions } from "../management/generated/namespaces";
@@ -23,7 +23,15 @@ import {
 import { OnUnavailableMemory, payerOf, wirePayer, type Payer } from "./availability";
 import { BackgroundQueue } from "./background";
 import { callDigest, type DecisionCall } from "./call";
-import { AuthorizationRefusedError, EntitlementRefusedError, InsufficientScopeError, TransactionIdRequiredError } from "./errors";
+import {
+  AuthorizationRefusedError,
+  CALLER_MESSAGES,
+  CallerError,
+  EntitlementRefusedError,
+  InsufficientScopeError,
+  TransactionIdRequiredError,
+  transactionIdProblem,
+} from "./errors";
 import { HoldSettler, type HoldsApi } from "./holds";
 
 /**
@@ -37,6 +45,12 @@ import { HoldSettler, type HoldsApi } from "./holds";
  *   before anything is asked; one missing throws {@link InsufficientScopeError}.
  * - **Always asked** (56 D8): there is no local pass from the token's claims.
  *   A revocation stops a paid call within seconds.
+ * - **A call its caller can fix throws {@link CallerError}**, before anything
+ *   is asked: a `transactionId` that is not 1 to 128 printable ASCII
+ *   characters, or a `call`'s arguments or an approval's details RFC 8785
+ *   cannot canonicalize. Its `message` says what to change, and every
+ *   answer says it. Any other `TypeError`, such as options without a
+ *   `permission`, is the server's own.
  * - **A refusal throws**, the decision attached: {@link AuthorizationRefusedError},
  *   the approval errors (`ApprovalRequiredError` and its siblings, 51 §7.2),
  *   {@link EntitlementRefusedError}. `consume_busy` is retried after its
@@ -453,9 +467,14 @@ export class Transactions extends GeneratedTransactions {
 
   // --- internals ------------------------------------------------------------
 
-  /** The transaction id is required, and the scopes are tested before anything is asked. */
+  /**
+   * The transaction id is required, and one the decision route would refuse
+   * is the caller's to fix; the scopes are tested before anything is asked.
+   */
   private precheck(principal: DecisionPrincipal, options: DecisionOptions): void {
     if (typeof options?.transactionId !== "string" || !options.transactionId) throw new TransactionIdRequiredError();
+    const problem = transactionIdProblem(options.transactionId);
+    if (problem) throw new CallerError(CALLER_MESSAGES.transactionId, { cause: new TypeError(`transactionId: ${problem}`) });
     required(options.permission, "permission");
     required(options.resource?.type, "resource.type");
     required(options.resource?.id, "resource.id");
@@ -562,12 +581,25 @@ function wireLine(line: DecisionHoldLine): DecisionLine {
   };
 }
 
-/** `approval` as the route takes it: the summary, clamped, and the details' digest. */
+/**
+ * `approval` as the route takes it: the summary, clamped, and the details'
+ * digest. Details holding a number outside an IEEE 754 double are the
+ * caller's to fix, a {@link CallerError}.
+ */
 async function wireApproval(approval: { summary?: string; details?: unknown }): Promise<NonNullable<DecisionRequest["approval"]>> {
   const summary = clampSummary(approval.summary);
+  let digest: string | undefined;
+  if (approval.details !== undefined) {
+    try {
+      digest = await approvalDigest(approval.details);
+    } catch (err) {
+      if (err instanceof NumberOutOfRangeError) throw new CallerError(CALLER_MESSAGES.detailsCanonical, { cause: err });
+      throw err;
+    }
+  }
   return {
     ...(summary ? { summary } : {}),
-    ...(approval.details !== undefined ? { details_digest: await approvalDigest(approval.details) } : {}),
+    ...(digest !== undefined ? { details_digest: digest } : {}),
   };
 }
 

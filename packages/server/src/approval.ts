@@ -294,11 +294,24 @@ export function approvalWireContext(approval: ApprovalContext): Record<string, u
 }
 
 /**
+ * What {@link canonicalJson} throws for a number RFC 8785 cannot write, one
+ * outside an IEEE 754 double: JSON holds `1e400`, which parses to Infinity,
+ * so a caller's arguments as sent may carry one. @internal
+ */
+export class NumberOutOfRangeError extends TypeError {
+  constructor(value: number) {
+    super(`canonicalJson: ${value} has no JSON form`);
+    this.name = "NumberOutOfRangeError";
+  }
+}
+
+/**
  * The canonical JSON of a value, per RFC 8785 (JCS): object keys sorted by
  * UTF-16 code units, no whitespace, numbers in ECMAScript form (`2500.0` is
  * `2500`, `1e21` is `1e+21`). As `JSON.stringify` does, `toJSON` is honoured
  * and a property whose value is `undefined`, a function or a symbol is left
- * out (`null` in an array). Throws on a non-finite number or a bigint.
+ * out (`null` in an array). Throws a `TypeError` on a non-finite number or a
+ * bigint.
  */
 export function canonicalJson(value: unknown): string {
   if (value !== null && typeof value === "object" && typeof (value as { toJSON?: unknown }).toJSON === "function") {
@@ -309,7 +322,7 @@ export function canonicalJson(value: unknown): string {
     case "boolean":
       return value ? "true" : "false";
     case "number":
-      if (!Number.isFinite(value)) throw new TypeError(`canonicalJson: ${value} has no JSON form`);
+      if (!Number.isFinite(value)) throw new NumberOutOfRangeError(value);
       // ECMAScript's Number-to-String is JCS's number form; -0 is "0".
       return JSON.stringify(value);
     case "string":
