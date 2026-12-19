@@ -1,6 +1,6 @@
 {
   "name": "@pontive/react-router",
-  "version": "1.33.36",
+  "version": "1.33.37",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -48,8 +48,8 @@
     "react-router": "^8.0.0"
   },
   "dependencies": {
-    "@pontive/react": "^1.33.36",
-    "@pontive/server": "^1.33.36"
+    "@pontive/react": "^1.33.37",
+    "@pontive/server": "^1.33.37"
   },
   "devDependencies": {
     "react-router": "^8.5.5"
