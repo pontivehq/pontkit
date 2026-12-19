@@ -82,10 +82,10 @@ export interface EnvWrite {
   replaced: string[];
 }
 
-/** Removes the lines that set `names` from `.env.local`. Returns the names it removed. */
-async function dropEnvLines(cwd: string, names: ReadonlySet<string>): Promise<string[]> {
+/** Removes the lines that set `names` from the env file. Returns the names it removed. */
+async function dropEnvLines(cwd: string, names: ReadonlySet<string>, envFile: string): Promise<string[]> {
   const { fs, path } = nodeApis();
-  const file = path.join(cwd, ENV_FILE);
+  const file = path.join(cwd, envFile);
   let text: string;
   try {
     text = await fs.readFile(file, "utf8");
@@ -108,18 +108,20 @@ async function dropEnvLines(cwd: string, names: ReadonlySet<string>): Promise<st
 }
 
 /**
- * Writes variables to `.env.local`, appending: a variable already there is
- * kept as it is, unless its name is in `replace` (`init --reset`, after
- * confirmation), whose old line is removed first.
+ * Writes variables to `.env.local`, or `file` (the env file the framework
+ * loads: Nuxt's `.env`), appending: a variable already there is kept as it
+ * is, unless its name is in `replace` (`init --reset`, after confirmation),
+ * whose old line is removed first.
  */
 export async function writeEnv(
   cwd: string,
   vars: Readonly<Record<string, string | undefined>>,
-  options: { replace?: ReadonlySet<string>; comment?: string } = {},
+  options: { replace?: ReadonlySet<string>; comment?: string; file?: string } = {},
 ): Promise<EnvWrite> {
+  const file = options.file ?? ENV_FILE;
   const replace = new Set(Object.keys(vars).filter((name) => options.replace?.has(name) && vars[name] !== undefined));
-  const removed = replace.size > 0 ? await dropEnvLines(cwd, replace) : [];
-  const { written, skipped } = await appendEnvLocal(cwd, vars, { comment: options.comment });
+  const removed = replace.size > 0 ? await dropEnvLines(cwd, replace, file) : [];
+  const { written, skipped } = await appendEnvLocal(cwd, vars, { comment: options.comment, file });
 
   return {
     added: written.filter((name) => !removed.includes(name)),

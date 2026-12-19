@@ -317,11 +317,11 @@ export function parseEnvFile(text: string): Map<string, string> {
   return vars;
 }
 
-/** The project's `.env.local`, parsed; empty when there is none. */
-export async function readEnvLocal(dir: string): Promise<Map<string, string>> {
+/** The project's `.env.local` (or `file`, the env file its framework loads), parsed; empty when there is none. */
+export async function readEnvLocal(dir: string, file: string = ENV_FILE): Promise<Map<string, string>> {
   const { fs, path } = nodeApis();
   try {
-    return parseEnvFile(await fs.readFile(path.join(dir, ENV_FILE), "utf8"));
+    return parseEnvFile(await fs.readFile(path.join(dir, file), "utf8"));
   } catch (err) {
     if (isMissing(err)) return new Map();
     throw err;
@@ -329,16 +329,18 @@ export async function readEnvLocal(dir: string): Promise<Map<string, string>> {
 }
 
 /**
- * Appends variables to `.env.local`, creating it when missing. A variable the
- * file already sets is never overwritten: it is reported in `skipped`.
+ * Appends variables to `.env.local` (or `options.file`, the env file the
+ * project's framework loads: Nuxt's `.env`), creating it when missing. A
+ * variable the file already sets is never overwritten: it is reported in
+ * `skipped`.
  */
 export async function appendEnvLocal(
   dir: string,
   vars: Readonly<Record<string, string | undefined>>,
-  options: { comment?: string } = {},
+  options: { comment?: string; file?: string } = {},
 ): Promise<{ written: string[]; skipped: string[] }> {
   const { fs, path } = nodeApis();
-  const file = path.join(dir, ENV_FILE);
+  const file = path.join(dir, options.file ?? ENV_FILE);
   let existing = "";
   try {
     existing = await fs.readFile(file, "utf8");
@@ -373,7 +375,9 @@ function ignores(lines: string[], entry: string): boolean {
   const forms =
     entry === ".env.local"
       ? [".env.local", "/.env.local", ".env*.local", "/.env*.local", ".env*", "/.env*", "*.local"]
-      : [bare, `/${bare}`, `${bare}/`, `/${bare}/`, `${bare}/*`, `/${bare}/*`];
+      : entry === ".env"
+        ? [".env", "/.env", ".env*", "/.env*"]
+        : [bare, `/${bare}`, `${bare}/`, `/${bare}/`, `${bare}/*`, `/${bare}/*`];
   return lines.some(line => forms.includes(line.trim()));
 }
 

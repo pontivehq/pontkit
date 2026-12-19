@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { guides } from "@pontive/quickstarts";
 import { CliError } from "../errors";
+import { ENV_FILE } from "./files";
 
 /**
  * What kind of project init is in, and which of @pontive/quickstarts' guides
@@ -40,6 +41,23 @@ export interface Project {
   nextMajor?: number;
   /** Python: the virtual environment's interpreter, which installs into it. */
   python?: string;
+}
+
+/**
+ * The env file a framework loads, where the keys go: its sign-in guide's,
+ * `.env.local` but for Nuxt, which loads `.env` only.
+ */
+export function envFileOf(framework: string | undefined): string {
+  return (framework && guides.find((g) => g.id === framework)?.env.file) || ENV_FILE;
+}
+
+/** The env file of the project in `dir`: `.env.local` when it is no project init knows. */
+export function envFileIn(dir: string, env: Record<string, string | undefined> = {}): string {
+  try {
+    return envFileOf(detectProject(dir, undefined, env).framework);
+  } catch {
+    return ENV_FILE;
+  }
 }
 
 /** A guide's language, as init groups projects. */
@@ -109,6 +127,9 @@ export function detectPackageManager(cwd: string, pkg: PackageJson): PackageMana
  */
 export function detectFramework(pkg: PackageJson): string | undefined {
   if (hasDependency(pkg, "next")) return "nextjs";
+  // Before React and Vue: a Nuxt app depends on vue, a TanStack Start app on react and vite.
+  if (hasDependency(pkg, "nuxt")) return "nuxt";
+  if (hasDependency(pkg, "@tanstack/react-start")) return "tanstack-start";
   if (hasDependency(pkg, "vite") && hasDependency(pkg, "react")) return "react";
   if (hasDependency(pkg, "vite") && hasDependency(pkg, "vue")) return "vue";
   if (hasDependency(pkg, "express")) return "express";

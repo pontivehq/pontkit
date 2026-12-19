@@ -31,7 +31,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@pontive/quickstarts": "~0.0.4",
+    "@pontive/quickstarts": "~0.0.5",
     "@pontive/server": "^1.33.31",
     "jose": "^6.2.3"
   }

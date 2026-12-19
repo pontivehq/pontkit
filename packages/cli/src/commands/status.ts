@@ -3,6 +3,7 @@ import type { Command, CommandResult, Context } from "../command";
 import { CliError } from "../errors";
 import { ExitCode } from "../exit-codes";
 import { apiFor, humanDate, isExpired, markClaimed } from "../keyless";
+import { envFileIn } from "../project/detect";
 import { CONTRACT_VARIABLES, ENV_FILE, KEYLESS_FILE, readEnvLocal, readKeyless } from "../project/files";
 
 /**
@@ -15,7 +16,9 @@ type State = "unclaimed" | "claimed" | "expired" | "configured" | "none";
 
 async function run(ctx: Context): Promise<CommandResult> {
   const keyless = await readKeyless(ctx.cwd);
-  const envFile = await readEnvLocal(ctx.cwd);
+  // The env file the framework loads: Nuxt's .env, else .env.local.
+  const envName = envFileIn(ctx.cwd, ctx.env);
+  const envFile = await readEnvLocal(ctx.cwd, envName);
 
   const set = CONTRACT_VARIABLES.filter((name) => Boolean(envFile.get(name) || ctx.env[name]));
   const missing = CONTRACT_VARIABLES.filter((name) => !set.includes(name));
@@ -72,7 +75,7 @@ async function run(ctx: Context): Promise<CommandResult> {
     unclaimed: `unclaimed, deleted on ${expiresAt ? humanDate(expiresAt) : "?"} unless claimed (pontive claim)`,
     claimed: "claimed",
     expired: `expired${expiresAt ? ` on ${humanDate(expiresAt)}` : ""}; run pontive init --reset for a new one`,
-    configured: `configured in ${ENV_FILE}`,
+    configured: `configured in ${envName}`,
     none: "none; run pontive init",
   };
 
@@ -97,7 +100,8 @@ export const command: Command = {
   name: "status",
   summary: "Show this app's Pontive instance and which PONTIVE_* variables are set",
   help: `Shows the instance, its region, when it is deleted unless claimed (or that it
-is claimed), and which PONTIVE_* variables ${ENV_FILE} or the environment set.
+is claimed), and which PONTIVE_* variables ${ENV_FILE} (Nuxt's .env) or the
+environment set.
 Values are never printed. Exits 5 when the unclaimed instance has expired.
 
 Options:

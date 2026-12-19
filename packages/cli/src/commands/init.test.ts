@@ -439,6 +439,31 @@ describe("pontive init, an app and its API in two folders (pontive-spec 61 D11)"
     });
   });
 
+  it("a Nuxt app keeps its keys in .env, the only file Nuxt loads, and calls its API on NUXT_API_URL; the API's folder reads them there", async () => {
+    const root = tempProject({
+      "acme/package.json": { name: "acme", dependencies: { nuxt: "^4.4.2", vue: "^3.5.30", "vue-router": "^5.0.4" } },
+      "acme/.gitignore": "node_modules\n",
+      "acme-api/go.mod": "module example.com/acme-api\n",
+    });
+    const { fetch } = platform();
+    const web = join(root, "acme");
+    const first = await runCli(web, ["init", "--calls-api", "go", "--skip-install"], { fetch });
+    expect(first.code).toBe(0);
+    expect(first.result).toMatchObject({ framework: "nuxt", guide: "nuxt", api: { identifier: "api://acme", created: true } });
+    expect(existsSync(join(web, ".env.local"))).toBe(false);
+    const env = await readEnvLocal(web, ".env");
+    expect([...env.keys()]).toEqual(expect.arrayContaining(["PONTIVE_ISSUER", "PONTIVE_CLIENT_ID", "PONTIVE_CLIENT_SECRET", "PONTIVE_SESSION_SECRET", "PONTIVE_API_IDENTIFIER"]));
+    expect(env.get("NUXT_API_URL")).toBe("http://localhost:4000");
+    expect(env.has("API_URL")).toBe(false);
+    expect(readFileSync(join(web, ".gitignore"), "utf8")).toContain(".env\n.pontive/\n");
+    expect(first.result.next_steps.join("\n")).toContain("this app calls it on NUXT_API_URL");
+
+    const second = await runCli(join(root, "acme-api"), ["init", "--api", "--instance", "../acme", "--skip-install"], { fetch });
+    expect(second.code).toBe(0);
+    expect(second.result).toMatchObject({ instance: { status: "joined", from: "../acme" }, api: { identifier: "api://acme", created: false } });
+    expect((await readEnvLocal(join(root, "acme-api"))).get("PONTIVE_API_IDENTIFIER")).toBe("api://acme");
+  });
+
   it("finds a parent folder's instance on its own", async () => {
     const root = tempProject({ "go.mod": "module example.com/acme\n", "api/go.mod": "module example.com/acme-api\n" });
     const { fetch } = platform();

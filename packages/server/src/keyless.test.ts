@@ -8,6 +8,7 @@ import {
   claimLinkFor,
   createUnclaimedInstance,
   ensureGitignore,
+  readEnvLocal,
   ensureKeylessInstance,
   generateSessionSecret,
   KEYLESS_FILE,
@@ -260,6 +261,21 @@ describe("the files", () => {
     const env = parseEnvFile(await readFile(join(dir, ".env.local"), "utf8"));
     expect(env.get("PONTIVE_ISSUER")).toBe("https://mine");
     expect(env.get("PONTIVE_CLIENT_ID")).toBe("app_1");
+  });
+
+  it("reads and appends to the env file a framework loads instead, Nuxt's .env", async () => {
+    await writeFile(join(dir, ".env"), "PONTIVE_ISSUER=https://mine\n", "utf8");
+    const got = await appendEnvLocal(dir, { PONTIVE_ISSUER: "https://other", PONTIVE_CLIENT_ID: "app_1" }, { file: ".env" });
+    expect(got).toEqual({ written: ["PONTIVE_CLIENT_ID"], skipped: ["PONTIVE_ISSUER"] });
+    expect(Object.fromEntries(await readEnvLocal(dir, ".env"))).toEqual({ PONTIVE_ISSUER: "https://mine", PONTIVE_CLIENT_ID: "app_1" });
+    expect((await readEnvLocal(dir)).size).toBe(0);
+  });
+
+  it("takes .env as ignored by .env or .env*, and adds it otherwise", async () => {
+    await writeFile(join(dir, ".gitignore"), ".env*\n", "utf8");
+    expect(await ensureGitignore(dir, [".env", ".pontive/"])).toEqual([".pontive/"]);
+    await writeFile(join(dir, ".gitignore"), "*.local\n", "utf8");
+    expect(await ensureGitignore(dir, [".env"])).toEqual([".env"]);
   });
 
   it("creates .gitignore when missing, and adds nothing twice", async () => {

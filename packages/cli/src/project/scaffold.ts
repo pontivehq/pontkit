@@ -45,6 +45,14 @@ export interface GuideChoice {
   callsApi?: string;
 }
 
+/** Where an app reads its API's address: `API_URL`, or Nuxt's runtime config, `NUXT_API_URL`. */
+export const API_URL_VARIABLES: readonly string[] = ["API_URL", "NUXT_API_URL"];
+
+/** The variable `guide` reads its API's address from. */
+export function apiUrlVariable(guide: Guide): string | undefined {
+  return API_URL_VARIABLES.find((name) => (guide.env.variables as readonly string[]).includes(name));
+}
+
 function frameworksOf(language: Language): string[] {
   return FRAMEWORKS.filter((f) => languageOf(f) === language);
 }
@@ -126,7 +134,7 @@ export function scaffoldPlan(project: Project, choice: GuideChoice): ScaffoldPla
     choice.api && apiGuide?.api
       ? `Your app calls ${apiGuide.api.route} with a token for PONTIVE_API_IDENTIFIER and the ${apiGuide.api.scope} scope. Set it up in its own folder with npx pontive@latest init --calls-api ${project.framework} --instance ../${here}`
       : apiGuide?.api && choice.callsApi
-        ? `Set up your API in its own folder with npx pontive@latest init --framework ${choice.callsApi} --api --instance ../${here}; this app calls it on API_URL.`
+        ? `Set up your API in its own folder with npx pontive@latest init --framework ${choice.callsApi} --api --instance ../${here}; this app calls it on ${apiUrlVariable(guide) ?? "API_URL"}.`
         : undefined;
 
   return {

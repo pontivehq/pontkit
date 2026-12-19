@@ -80,6 +80,13 @@ describe("pontive status", () => {
     expect(none.code).toBe(0);
   });
 
+  it("reads a Nuxt app's .env, the file Nuxt loads", async () => {
+    const nuxt = await runCli(tempProject({ "package.json": { dependencies: { nuxt: "4" } }, ".env": ENV }), ["status"]);
+    expect(nuxt.result.instance).toMatchObject({ status: "configured", issuer: "https://x.auth.eu.pontive.dev" });
+    const other = await runCli(tempProject({ "package.json": { dependencies: { express: "5" } }, ".env": ENV }), ["status"]);
+    expect(other.result.instance).toBeNull();
+  });
+
   it("prints names, not values, in human mode", async () => {
     const dir = tempProject({ ".env.local": ENV });
     const { stdout, all } = await runCli(dir, ["status"], { env: {} });

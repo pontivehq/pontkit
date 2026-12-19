@@ -9,7 +9,7 @@ import { ExitCode } from "../exit-codes";
 import { decryptSecrets, ephemeralKey, type ProvisionedSecrets } from "../jwe";
 import { apiFor, box, humanDate, isExpired } from "../keyless";
 import { loadLogin } from "../login";
-import { API_FRAMEWORKS, FRAMEWORKS, detectProject, installCommand, isInstalled, projectName, type Project } from "../project/detect";
+import { API_FRAMEWORKS, FRAMEWORKS, detectProject, envFileIn, envFileOf, installCommand, isInstalled, projectName, type Project } from "../project/detect";
 import {
   ENV_FILE,
   GITIGNORE_ENTRIES,
@@ -26,7 +26,7 @@ import {
 } from "../project/files";
 import { MCP_AGENTS, agentFromProject, isMcpAgent, mcpConfigFile, mcpManualStep, mcpUrl, writeMcpConfig, type McpAgent } from "../project/mcp";
 import { apiBaseName, createApp, ensureApi, identifierFromName } from "../project/instance-api";
-import { overwrites, scaffoldPlan, writeSteps, type GuideChoice, type ScaffoldPlan } from "../project/scaffold";
+import { apiUrlVariable, overwrites, scaffoldPlan, writeSteps, type GuideChoice, type ScaffoldPlan } from "../project/scaffold";
 
 /**
  * `pontive init` (spec 47 §6.4, pontive-spec 61 D11): detect the framework,
@@ -265,13 +265,14 @@ async function findSource(ctx: Context, named: string | undefined): Promise<Sour
   if (dir === undefined) return undefined;
 
   const rel = relative(ctx.cwd, dir) || ".";
-  const [env, keyless] = await Promise.all([readEnvLocal(dir), readKeyless(dir)]);
+  const envName = envFileIn(dir, ctx.env);
+  const [env, keyless] = await Promise.all([readEnvLocal(dir, envName), readKeyless(dir)]);
   const issuer = env.get("PONTIVE_ISSUER") || keyless?.issuer;
   const secretKey = env.get("PONTIVE_SECRET_KEY");
   if (!issuer || !secretKey) {
     throw new CliError(
       "instance_not_found",
-      `${rel} has no Pontive instance of its own (PONTIVE_ISSUER and PONTIVE_SECRET_KEY in its ${ENV_FILE}): run pontive init there first, or name the folder that has it.`,
+      `${rel} has no Pontive instance of its own (PONTIVE_ISSUER and PONTIVE_SECRET_KEY in its ${envName}): run pontive init there first, or name the folder that has it.`,
     );
   }
   if (keyless?.claim_token && isExpired(keyless, ctx.now())) {
@@ -317,7 +318,10 @@ async function joinInstance(ctx: Context, project: Project, plan: ScaffoldPlan, 
     }
   }
 
-  const env = await writeEnv(ctx.cwd, vars, { comment: `Pontive: the instance of ${source.rel}${source.instanceId ? ` (${source.instanceId})` : ""}` });
+  const env = await writeEnv(ctx.cwd, vars, {
+    comment: `Pontive: the instance of ${source.rel}${source.instanceId ? ` (${source.instanceId})` : ""}`,
+    file: envFileOf(project.framework),
+  });
 
   return {
     instance: {
@@ -345,11 +349,13 @@ async function run(ctx: Context): Promise<CommandResult> {
   const choice = guideChoice(ctx);
   const project = detectProject(ctx.cwd, choice.framework, ctx.env);
   const plan = scaffoldPlan(project, choice);
+  // Where the keys go: the env file the framework loads (Nuxt's .env, else .env.local).
+  const envName = envFileOf(project.framework);
   const nextSteps = [...plan.nextSteps];
   const named = option(ctx, "instance");
 
   if (reset && named !== undefined) throw new CliError("invalid_arguments", "--reset makes a new instance and --instance uses another folder's: pass one of them.");
-  if (reset && !(await confirm(ctx, "Provision a new unclaimed instance and point .env.local at it? The current instance is left to expire."))) {
+  if (reset && !(await confirm(ctx, `Provision a new unclaimed instance and point ${envName} at it? The current instance is left to expire.`))) {
     throw canceled(ctx.agentMode ? "init --reset provisions a new instance; pass --yes to confirm." : "Cancelled.");
   }
 
@@ -365,7 +371,7 @@ async function run(ctx: Context): Promise<CommandResult> {
     );
   }
 
-  let envFile = await readEnvLocal(ctx.cwd);
+  let envFile = await readEnvLocal(ctx.cwd, envName);
   const configuredIssuer = envFile.get("PONTIVE_ISSUER") || ctx.env.PONTIVE_ISSUER;
   const ownInstance = !reset && (existing !== null || Boolean(configuredIssuer));
 
@@ -389,7 +395,7 @@ async function run(ctx: Context): Promise<CommandResult> {
   const files = writeSteps(ctx.cwd, plan.steps, { overwrite });
   for (const skipped of files.skipped) nextSteps.push(skipped.manual);
   // .gitignore first, so the secrets are never committable, even for a moment.
-  const gitignore = await ensureGitignore(ctx.cwd, GITIGNORE_ENTRIES);
+  const gitignore = await ensureGitignore(ctx.cwd, [envName, ...GITIGNORE_ENTRIES.filter((entry) => entry !== ENV_FILE)]);
 
   const tenancy = tenancyOption(ctx, envFile);
 
@@ -436,6 +442,7 @@ async function run(ctx: Context): Promise<CommandResult> {
       await writeKeylessRecord(ctx.cwd, keyless);
       const written = await writeEnv(ctx.cwd, envVars(response, secrets, envFile, plan), {
         replace: reset ? REPLACED_ON_RESET : undefined,
+        file: envName,
         comment: `Pontive: unclaimed development instance ${response.instance_id}, deleted ${response.expires_at} unless claimed`,
       });
 
@@ -454,7 +461,7 @@ async function run(ctx: Context): Promise<CommandResult> {
     if (provisioned.kind === "new") {
       env = provisioned.env;
       secretKey = provisioned.secretKey;
-      if (env.kept.length > 0) ctx.out.warn(`${ENV_FILE} already set ${env.kept.join(", ")}; those lines were left as they were.`);
+      if (env.kept.length > 0) ctx.out.warn(`${envName} already set ${env.kept.join(", ")}; those lines were left as they were.`);
     }
   }
 
@@ -463,7 +470,7 @@ async function run(ctx: Context): Promise<CommandResult> {
   // from the project's name; registered on a new instance, or wherever it is
   // not set yet, with the secret key at hand.
   let api: { identifier: string; created?: boolean } | undefined;
-  envFile = await readEnvLocal(ctx.cwd);
+  envFile = await readEnvLocal(ctx.cwd, envName);
   if (needs(plan, "PONTIVE_API_IDENTIFIER")) {
     const name = apiBaseName(projectName(project));
     const identifier = envFile.get("PONTIVE_API_IDENTIFIER") || source?.apiIdentifier || identifierFromName(name);
@@ -476,10 +483,12 @@ async function run(ctx: Context): Promise<CommandResult> {
       api = { identifier };
       if (!key && !envFile.get("PONTIVE_API_IDENTIFIER")) nextSteps.push(`Register the API ${identifier} on the instance (Products → APIs), with a read scope.`);
     }
-    env = merge(env, await writeEnv(ctx.cwd, { PONTIVE_API_IDENTIFIER: identifier }, { replace: reset ? REPLACED_ON_RESET : undefined }));
+    env = merge(env, await writeEnv(ctx.cwd, { PONTIVE_API_IDENTIFIER: identifier }, { replace: reset ? REPLACED_ON_RESET : undefined, file: envName }));
   }
-  if (needs(plan, "API_URL") && plan.apiGuide?.api) {
-    env = merge(env, await writeEnv(ctx.cwd, { API_URL: `http://localhost:${plan.apiGuide.api.port}` }));
+  // Where the app calls its API: API_URL, or Nuxt's NUXT_API_URL.
+  const urlVariable = apiUrlVariable(plan.guide);
+  if (urlVariable && plan.apiGuide?.api) {
+    env = merge(env, await writeEnv(ctx.cwd, { [urlVariable]: `http://localhost:${plan.apiGuide.api.port}` }, { file: envName }));
   }
 
   const mcp = instance.status === "joined" ? null : await connectMcp(ctx, secretKey, instance.region, nextSteps);
@@ -494,14 +503,14 @@ async function run(ctx: Context): Promise<CommandResult> {
     ...(installed.length > 0 ? [`Installed ${installed.join(", ")}.`] : []),
     ...files.written.map((f) => `Wrote ${f}`),
     ...files.skipped.map((s) => `Skipped ${s.path}: ${s.reason}`),
-    ...(env.added.length + env.replaced.length > 0 ? [`Wrote ${[...env.added, ...env.replaced].join(", ")} to ${ENV_FILE}`] : []),
+    ...(env.added.length + env.replaced.length > 0 ? [`Wrote ${[...env.added, ...env.replaced].join(", ")} to ${envName}`] : []),
     ...(instance.status === "provisioned" ? [`Wrote ${KEYLESS_FILE} (keep it private: it holds the claim token)`] : []),
     ...(gitignore.length > 0 ? [`Added ${gitignore.join(", ")} to .gitignore`] : []),
     ...(mcp?.written ? [`Wrote the Pontive MCP server to ${mcp.file}`] : []),
     ...(api?.created ? [`Registered the API ${api.identifier}, with read and write scopes.`] : []),
     "",
     instance.status === "configured"
-      ? `Using the instance already configured in ${ENV_FILE} (${instance.issuer}).`
+      ? `Using the instance already configured in ${envName} (${instance.issuer}).`
       : instance.status === "joined"
         ? `Using the instance of ${instance.from}${instance.instance_id ? ` (${instance.instance_id})` : ""}, ${instance.issuer}${instance.app_id ? `, with a new app ${instance.app_id}` : ""}.`
         : `Instance ${instance.instance_id} (${instance.region}), ${instance.issuer}${instance.status === "reused" ? ", reused from " + KEYLESS_FILE : ""}.`,
@@ -541,14 +550,16 @@ export const command: Command = {
   name: "init",
   summary: "Add Pontive to this app or API, creating an unclaimed development instance when you have no account",
   help: `Detects the framework and writes its quick-start guide, the files the dashboard
-shows: Next.js, React (Vite), Express, FastAPI, Flask, Django or Go. It installs
+shows: Next.js, React (Vite), Vue (Vite), Nuxt, TanStack Start, Express, FastAPI,
+Flask, Django or Go. It installs
 what the guide installs (npm, pnpm, yarn or bun; uv, poetry, or pip in the
 project's virtual environment; go get), creates the guide's new files, edits
 the framework's starter files where the guide's changes still fit, and replaces
 a file of yours only when you agree (or --yes). Signed out, it then creates an
-unclaimed development instance: its settings go to ${ENV_FILE}, its claim token
-to ${KEYLESS_FILE}, both gitignored. It lasts 7 days unless claimed (pontive
-claim). ${ENV_FILE} lines already there are never overwritten.
+unclaimed development instance: its settings go to ${ENV_FILE} (Nuxt's .env,
+the only one it loads), its claim token to ${KEYLESS_FILE}, both gitignored.
+It lasts 7 days unless claimed (pontive claim). Lines already in the env file
+are never overwritten.
 
 An app and its API in two folders share one instance: run init in one, then in
 the other with --instance pointing at the first (a parent folder's .pontive/ is
@@ -562,7 +573,7 @@ Options:
   --calls-api <name>     The app calls an API of yours, made with: ${API_FRAMEWORKS.join(" | ")}
   --instance <folder>    Use the instance of the app or API in that folder
   --reset                Create a new unclaimed instance and point ${ENV_FILE} at it (asks first; --yes)
-  --region <region>      us, eu or au (default: PONTIVE_REGION, else nearest)
+  --region <region>      us, eu, au or sg (default: PONTIVE_REGION, else nearest)
   --name <name>          The project's name (default: from package.json, pyproject.toml or go.mod)
   --tenancy-mode <mode>  b2c or b2b, the new instance's (default: PONTIVE_TENANCY_MODE, else b2c);
                          b2b for fine-grained authorization, which a b2c instance cannot enable

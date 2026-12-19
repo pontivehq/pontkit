@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { tempProject } from "../testing";
-import { API_FRAMEWORKS, FRAMEWORKS, detectProject, installCommand, projectName } from "./detect";
+import { API_FRAMEWORKS, FRAMEWORKS, detectProject, envFileIn, envFileOf, installCommand, projectName } from "./detect";
 
 describe("project detection", () => {
   it("knows every guide of @pontive/quickstarts, sign-in and API", () => {
-    expect(FRAMEWORKS).toEqual(["nextjs", "react", "vue", "express", "fastapi", "flask", "django", "go"]);
+    expect(FRAMEWORKS).toEqual(["nextjs", "react", "vue", "nuxt", "tanstack-start", "express", "fastapi", "flask", "django", "go"]);
     expect(API_FRAMEWORKS).toEqual(["express", "fastapi", "flask", "django", "go"]);
   });
 
@@ -24,6 +24,22 @@ describe("project detection", () => {
     expect(detectProject(tempProject({ "package.json": { dependencies: { express: "5" } } })).framework).toBe("express");
     expect(detectProject(tempProject({ "package.json": { name: "x" } })).framework).toBe("express");
     expect(detectProject(tempProject({ "package.json": { dependencies: { hono: "4" } } })).framework).toBeUndefined();
+  });
+
+  it("detects Nuxt before Vue, and TanStack Start before React on Vite", () => {
+    expect(detectProject(tempProject({ "package.json": { dependencies: { nuxt: "^4.4.2", vue: "^3.5.30", "vue-router": "^5.0.4" } } })).framework).toBe("nuxt");
+    const start = { dependencies: { "@tanstack/react-start": "latest", "@tanstack/react-router": "latest", react: "^19.2.0" }, devDependencies: { vite: "^8.0.0" } };
+    expect(detectProject(tempProject({ "package.json": start })).framework).toBe("tanstack-start");
+  });
+
+  it("puts the keys in the env file the framework loads: Nuxt's .env, else .env.local", () => {
+    expect(envFileOf("nuxt")).toBe(".env");
+    expect(envFileOf("vue")).toBe(".env.local");
+    expect(envFileOf("django")).toBe(".env.local");
+    expect(envFileOf(undefined)).toBe(".env.local");
+    expect(envFileIn(tempProject({ "package.json": { dependencies: { nuxt: "4" } } }))).toBe(".env");
+    expect(envFileIn(tempProject({ "package.json": { dependencies: { express: "5" } } }))).toBe(".env.local");
+    expect(envFileIn(tempProject())).toBe(".env.local");
   });
 
   it("takes the package manager from the lockfile, then packageManager, then npm", () => {
