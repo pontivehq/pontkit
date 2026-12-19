@@ -46,6 +46,18 @@ export type ApprovalAction =
       api?: string;
       /** The MCP tool, when the scope is asked for one tool. */
       tool?: string;
+    }
+  | {
+      /**
+       * The release of a user's provider token on an app's connection
+       * (pontive-spec 62 §8.3): approved here, spent by the exchange that
+       * releases it (`providerTokens`). No resource and no details.
+       */
+      type: "connection";
+      /** The app, `app_…`. */
+      appId: string;
+      /** The connection's slug, `google`. */
+      connection: string;
     };
 
 export interface RequestApprovalOptions {
@@ -70,7 +82,7 @@ export interface RequestApprovalOptions {
   bindingMessage?: string;
   /** The action. */
   action: ApprovalAction;
-  /** The resource, for a permission action; none for a scope. */
+  /** The resource, for a permission action; none for a scope or a connection. */
   resource?: { type: string; id: string };
   /** What the approver reads, 1 to 200 characters. */
   summary?: string;
@@ -167,6 +179,13 @@ export async function requestApproval(options: RequestApprovalOptions): Promise<
   if (!options.loginHint && !options.loginHintToken) {
     throw new Error("requestApproval: loginHint (user_…) or loginHintToken names the user acted for");
   }
+  const { action } = options;
+  if (action.type === "connection") {
+    if (!action.appId || !action.connection) throw new TypeError("requestApproval: a connection action names its appId and connection");
+    if (options.resource || options.details !== undefined || options.detailsDigest) {
+      throw new TypeError("requestApproval: a connection action takes no resource, details or detailsDigest");
+    }
+  }
   const fetchImpl = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const disc = (await discover(issuer, fetchImpl)) as Awaited<ReturnType<typeof discover>> & {
     backchannel_authentication_endpoint?: string;
@@ -189,7 +208,6 @@ export async function requestApproval(options: RequestApprovalOptions): Promise<
     return fetchImpl(url, { method: "POST", headers, body, ...(signal ? { signal } : {}) });
   };
 
-  const { action } = options;
   const summary = clampSummary(options.summary);
   const digest = options.detailsDigest ?? (options.details !== undefined ? await approvalDigest(options.details) : undefined);
   const detail = {
@@ -197,7 +215,9 @@ export async function requestApproval(options: RequestApprovalOptions): Promise<
     action:
       action.type === "permission"
         ? { type: "permission", resource_type: action.resourceType, permission: action.permission }
-        : { type: "scope", scope: action.scope, ...(action.api ? { api: action.api } : {}), ...(action.tool ? { tool: action.tool } : {}) },
+        : action.type === "connection"
+          ? { type: "connection", app_id: action.appId, connection: action.connection }
+          : { type: "scope", scope: action.scope, ...(action.api ? { api: action.api } : {}), ...(action.tool ? { tool: action.tool } : {}) },
     ...(options.resource ? { resource: { type: options.resource.type, id: options.resource.id } } : {}),
     ...(summary ? { summary } : {}),
     ...(digest ? { details_digest: digest } : {}),

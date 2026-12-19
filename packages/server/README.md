@@ -364,6 +364,54 @@ const { access_token } = await requestApproval({
 });
 ```
 
+An agent may ask in advance for the release of a user's provider token too,
+with `action: { type: "connection", appId: "app_…", connection: "google" }`
+and no `resource` or `details`: the exchange that releases the token spends
+the approval.
+
+## Provider tokens for agents
+
+A user connected their Google, Slack or other account to your app. An agent
+acting for that user, or your API's backend acting for the user whose token
+it received (an MCP server serving Claude, say), gets the user's provider
+token from your instance by token exchange (pontive-spec 62). An admin first
+lists the caller among the connection's clients
+(`pontive.apps.connections.clients.replace`), and on an agent the user's
+delegation grant names the connection.
+
+```ts
+import { InteractionRequiredError, providerTokens } from "@pontive/server";
+
+const tokens = providerTokens({ issuer, clientId: "agt_…", clientSecret }); // or the API backend's sa_…
+
+const google = await tokens.get({
+  subjectToken: delegatedToken, // the agent's delegated token, the user's token, or delegationId: "dlg_…"
+  appId: "app_…",
+  connection: "google",
+  scopes: ["https://www.googleapis.com/auth/calendar.readonly"],
+  purpose: "Read Ann's calendar to prepare tomorrow's meeting", // recorded, and an approver's summary
+});
+// google.accessToken, google.expiresAt, google.scopes (what the token carries), google.connectedAccountId
+```
+
+- **The user must act.** `InteractionRequiredError` (`reason`:
+  `account_not_connected`, `reconnect_required`,
+  `insufficient_granted_scopes` with `missingScopes`, or `approval_required`
+  with `approvalRequestId`): send the user to `interactionUri`, the hosted
+  `/connect` page or `/approve`, then call `get` again. A denied or expired
+  approval is `ApprovalDeniedError`; any other refusal `ProviderTokenError`
+  (`status`, `code`).
+- **Kept in memory** per client until 60 seconds before the token expires,
+  and at most 5 minutes, so a revoked delegation or a disconnect is seen
+  within that; concurrent gets for one user, app, connection and scopes make
+  one request. A released token cannot be recalled: it works at the provider
+  until it expires, and some providers' never do.
+- **MCP tools.** A handler wrapped by `withToolScopes` that throws
+  `InteractionRequiredError` has its link sent to a client that declared
+  URL-mode elicitation, and runs once more when the client accepts;
+  otherwise the call is answered with `interactionToolError(err)`, a tool
+  error naming the link.
+
 ## Manage your instance
 
 ```ts

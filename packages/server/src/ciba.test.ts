@@ -160,6 +160,40 @@ describe("requestApproval (CIBA, pontive-spec 51 §9)", () => {
     ]);
   });
 
+  it("sends a connection action, the release of a user's provider token, with no resource and no digest (pontive-spec 62 §8.3)", async () => {
+    idp.polls = [issued];
+    await run({
+      issuer: ISSUER,
+      clientId: "agt_1",
+      clientSecret: "s3cret",
+      loginHint: "user_1",
+      action: { type: "connection", appId: "app_cal", connection: "google" },
+      summary: "Read Ann's calendar to prepare tomorrow's meeting",
+      tokenResource: "https://api.acme.com",
+      fetch: idp.fetch,
+    });
+    const start = idp.sent[0]!;
+    expect(start.form.get("resource")).toBe("https://api.acme.com");
+    expect(JSON.parse(start.form.get("authorization_details")!)).toEqual([
+      {
+        type: "pontive_action",
+        action: { type: "connection", app_id: "app_cal", connection: "google" },
+        summary: "Read Ann's calendar to prepare tomorrow's meeting",
+      },
+    ]);
+  });
+
+  it("refuses a connection action with a resource, details or a digest, or without its app or connection, before sending anything", async () => {
+    const connection = { type: "connection" as const, appId: "app_cal", connection: "google" };
+    const { resource, details, ...rest } = base();
+    const plain = { ...rest, action: connection };
+    await expect(requestApproval({ ...plain, resource })).rejects.toThrow(TypeError);
+    await expect(requestApproval({ ...plain, details })).rejects.toThrow(TypeError);
+    await expect(requestApproval({ ...plain, detailsDigest: "sha256:00" })).rejects.toThrow(TypeError);
+    await expect(requestApproval({ ...plain, action: { ...connection, appId: "" } })).rejects.toThrow(/appId and connection/);
+    expect(idp.sent).toEqual([]);
+  });
+
   it("falls back to /oauth2/bc-authorize when discovery names no backchannel endpoint", async () => {
     delete idp.discovery.backchannel_authentication_endpoint;
     idp.polls = [issued];

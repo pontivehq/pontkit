@@ -4,6 +4,7 @@ import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 import { ApprovalError, ApprovalRequiredError, approvalToolError } from "./approval";
+import { InteractionRequiredError, interactionToolError } from "./provider-tokens";
 import type {
   BackgroundCall,
   DecisionHoldLine,
@@ -37,6 +38,8 @@ import { BearerError, type BearerOptions, type Principal, type ResourceRef, type
  * refuses a `tools/call` at the HTTP layer with a `403` the client steps up
  * from, and `withToolScopes(server, rs)` holds every tool handler to the same
  * rule inside the server, and to its approval gate (pontive-spec 51 §10.2).
+ * It also sends the user the link a provider token's
+ * `InteractionRequiredError` names (pontive-spec 62 §9).
  */
 
 export { PRINCIPAL_KEY };
@@ -236,6 +239,17 @@ function isToolCallSchema(schema: unknown): boolean {
  * may strip, so wrap the server before registering any tool: with `tools`, a
  * server that already has one is refused.
  *
+ * **Provider tokens** (pontive-spec 62 §9): a handler that throws an
+ * `InteractionRequiredError` from `providerTokens(…).get` (the user must
+ * connect an account, connect it again, grant a scope, or a person must
+ * approve the release) is answered as an approval is. A client that declared
+ * URL-mode elicitation is sent `elicitation/create` with the error's
+ * `interactionUri`, and once it accepts, the handler runs again, once.
+ * Otherwise, when the error has no link, or when the retry throws one again,
+ * the call is answered with `interactionToolError(err)`: a tool error naming
+ * the link and what the user does there, never the token endpoint's words.
+ * The error is found through `cause` too.
+ *
  * **No error's text reaches the client.** A call its caller can fix, a
  * `CallerError`, is the tool error `The tool "pay_invoice" was not run: it
  * could not be decided: {message}.`: an `idempotency_key` argument, or the
@@ -364,10 +378,44 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
         const refused = err instanceof ApprovalRequiredError ? await askApproval(err, authorize, extra) : err;
         if (refused) return approvalToolError(name, refused);
       }
+      const run = () => interacting(() => callback(...args), extra);
       const paid = options.tools?.[name];
-      if (!paid) return callback(...args);
-      return decide(name, paid, principal, asArguments(toolArgs), asSent, extra, () => callback(...args));
+      if (!paid) return run();
+      return decide(name, paid, principal, asArguments(toolArgs), asSent, extra, run);
     };
+
+  // A provider token's InteractionRequiredError from the handler (pontive-spec
+  // 62 §9): the link sent by URL-mode elicitation and the handler run once
+  // more, or the tool error naming the link.
+  const elicitLink = async (err: InteractionRequiredError, extra: Extra | undefined): Promise<boolean> => {
+    const url = err.interactionUri;
+    if (!url || !server.server.getClientCapabilities()?.elicitation?.url) return false;
+    try {
+      const answer = await server.server.elicitInput(
+        { mode: "url", message: err.elicitationMessage(), url, elicitationId: err.approvalRequestId ?? crypto.randomUUID() },
+        extra?.requestId !== undefined ? { relatedRequestId: extra.requestId } : undefined,
+      );
+      return answer.action === "accept";
+    } catch {
+      return false; // No answer from the client: the tool error still names the link.
+    }
+  };
+  const interacting = async (handler: () => unknown, extra: Extra | undefined): Promise<unknown> => {
+    try {
+      return await handler();
+    } catch (err) {
+      const first = interactionOf(err);
+      if (!first) throw err;
+      if (!(await elicitLink(first, extra))) return interactionToolError(first);
+      try {
+        return await handler();
+      } catch (again) {
+        const still = interactionOf(again);
+        if (still) return interactionToolError(still);
+        throw again;
+      }
+    }
+  };
 
   const logger = options.logger ?? rs.logger;
 
@@ -533,12 +581,21 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
   return server;
 }
 
+/** The InteractionRequiredError an error is, or wraps as its `cause`. */
+function interactionOf(err: unknown): InteractionRequiredError | undefined {
+  for (let e = err, depth = 0; e && depth < 8; e = (e as { cause?: unknown }).cause, depth++) {
+    if (e instanceof InteractionRequiredError) return e;
+  }
+  return undefined;
+}
+
 /** A held line, settled at what was held. */
 function settledAsHeld(line: DecisionHoldLine): SettleLine {
   return { feature: line.feature, quantity: line.quantity, ...(line.properties ? { properties: line.properties } : {}) };
 }
 
 export { approvalToolError } from "./approval";
+export { InteractionRequiredError, interactionToolError } from "./provider-tokens";
 export { CallerError } from "./transactions/errors";
 export { decisionToolError } from "./transactions/respond";
 export { IDEMPOTENCY_KEY_ARGUMENT, sessionTransactionId, toolTransactionId } from "./transactions/call";

@@ -10,6 +10,8 @@
  * `Pontive` is the management API client (all of it is in
  * `@pontive/server/management`). `requestApproval` is CIBA for agents: a
  * person's approval asked for before acting (pontive-spec 51 §9).
+ * `providerTokens` releases a user's provider token (their Google or Slack
+ * token) to an agent acting for them or an API's backend (pontive-spec 62).
  *
  * Config falls back to the `PONTIVE_*` environment variables, and development
  * with no issuer runs in keyless mode (see `./keyless`, exported as
@@ -106,6 +108,18 @@ export {
   type ApprovedToken,
   type RequestApprovalOptions,
 } from "./ciba";
+export {
+  interactionToolError,
+  InteractionRequiredError,
+  PROVIDER_ACCESS_TOKEN_TYPE,
+  ProviderTokenError,
+  providerTokens,
+  type InteractionReason,
+  type ProviderToken,
+  type ProviderTokenRequest,
+  type ProviderTokens,
+  type ProviderTokensOptions,
+} from "./provider-tokens";
 export {
   approvalDigest,
   ApprovalDeniedError,
