@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.29](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.28...pontive-v1.33.29) (2026-12-19)
+
+
+### Features
+
+* **cli:** pontive init knows Vue on Vite, from @pontive/quickstarts 0.0.4 ([90a63fc](https://github.com/pontivehq/pontkit/commit/90a63fc82eeb3d2b2a39830154f2bbd55e8dbad3))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.28 to ^1.33.29
+
 ## [1.33.28](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.27...pontive-v1.33.28) (2026-12-19)
 
 
