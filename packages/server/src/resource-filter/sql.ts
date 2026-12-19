@@ -6,8 +6,8 @@
  * table names come only from the caller's options. Byte for byte what the
  * Python and Go SDKs render, which the shared corpus checks.
  */
-import { ResourceFilterError } from "./errors";
-import { plainValue, subtreeValue, type ActionFilter, type ResourceFilter } from "./filter";
+import type { ResourceFilter } from "./filter";
+import { checkLayout, isConstant, mappedColumns, option, planFilter, type Term } from "./plan";
 
 export type SqlDialect = "postgres" | "mysql" | "sqlite";
 
@@ -67,18 +67,16 @@ const OPTION_KEYS: ReadonlySet<string> = new Set(["dialect", "columns", "hierarc
 
 export function renderSql(filter: ResourceFilter, options: ToSqlOptions): SqlFragments {
   const o = checkOptions(options);
-  const actions = Object.entries(o.actions ?? {}).map(([name, alias]) => {
-    if (typeof alias !== "string" || alias === "") throw option(`actions.${name}`, "an action's column alias is required");
-    return [filter.action(name), alias] as const;
-  });
-
-  // Every filter's columns are checked before any is rendered.
-  for (const [af] of actions) checkColumns(af, o);
-  checkColumns(filter, o);
+  const plan = planFilter(filter, { mapped: mappedColumns(o.columns), hierarchyType: o.hierarchy?.type }, o.actions);
 
   const b = new Builder(o);
-  const select = actions.map(([af, alias]) => `${b.expression(af)} AS ${alias}`).join(", ");
-  const where = b.expression(filter);
+  // A flag is true or false, never NULL: a NULL organization or ancestors
+  // column makes a condition NULL, which a WHERE reads as false but a column
+  // would carry as NULL.
+  const select = plan.actions
+    .map(({ alias, term }) => `${isConstant(term) ? b.render(term) : `${b.render(term)} IS TRUE`} AS ${alias}`)
+    .join(", ");
+  const where = b.render(plan.where);
   return { select, where, params: b.params };
 }
 
@@ -103,11 +101,8 @@ function checkOptions(options: ToSqlOptions): ToSqlOptions {
     for (const key of HIERARCHY_KEYS) {
       if (typeof h[key] !== "string" || h[key] === "") throw option(`hierarchy.${key}`, `hierarchy.${key} is required`);
     }
-    if (columns.ancestors !== undefined) throw option("hierarchy", "columns.ancestors and hierarchy are two ways to match subtrees: give one");
-    if (columns.parent === undefined) throw new ResourceFilterError("missing_column", "columns.parent", "hierarchy walks up from columns.parent");
-  } else if (columns.parent !== undefined) {
-    throw option("hierarchy", "columns.parent needs the hierarchy table it walks");
   }
+  checkLayout(mappedColumns(columns), options.hierarchy !== undefined);
 
   if (options.paramStart !== undefined) {
     if (options.dialect !== "postgres") throw option("paramStart", "paramStart numbers Postgres placeholders only");
@@ -123,33 +118,6 @@ function checkOptions(options: ToSqlOptions): ToSqlOptions {
   return options;
 }
 
-/** The columns `f` needs, refused before anything is rendered: a condition is never dropped. */
-function checkColumns(f: ActionFilter, o: ToSqlOptions): void {
-  const c = f.conditions;
-  const needs = (key: keyof SqlColumns, why: string) => {
-    if (o.columns[key] === undefined) throw new ResourceFilterError("missing_column", `columns.${key}`, `${why} needs columns.${key}`);
-  };
-  if (f.kind === "none") return;
-  if (f.kind === "all") {
-    if (f.suspended_organizations.length > 0) needs("organization", "excluding suspended organizations");
-    return;
-  }
-  if (c.any_organization) needs("organization", "any_organization");
-  if (c.organizations.length > 0) needs("organization", "organizations");
-  if (c.subtrees.length > 0) {
-    if (o.hierarchy) {
-      for (const [i, e] of c.subtrees.entries()) {
-        if (e.type !== o.hierarchy.type) {
-          throw new ResourceFilterError("unmapped_type", `conditions.subtrees[${i}]`, `a ${e.type} subtree is not in the ${o.hierarchy.type} hierarchy`);
-        }
-      }
-    } else {
-      needs("ancestors", "subtrees");
-    }
-  }
-  if (c.resources.length > 0 || c.subtrees.some((e) => e.include_self)) needs("id", "resources");
-}
-
 class Builder {
   readonly params: unknown[] = [];
   private next: number;
@@ -160,30 +128,31 @@ class Builder {
     this.arrays = o.dialect === "postgres" && !o.expandLists;
   }
 
-  expression(f: ActionFilter): string {
+  /** A term as SQL: `or` and `and` in parentheses, every value a parameter. */
+  render(t: Term): string {
     const { columns } = this.o;
-    const suspended = f.suspended_organizations.map(plainValue);
-    const org = columns.organization as string;
-
-    if (f.kind === "none") return "(1=0)";
-    if (f.kind === "all") return suspended.length === 0 ? "(1=1)" : `(${org} IS NULL OR ${this.notIn(org, suspended)})`;
-
-    const c = f.conditions;
-    const terms: string[] = [];
-    if (c.any_organization) {
-      terms.push(suspended.length === 0 ? `${org} IS NOT NULL` : `(${org} IS NOT NULL AND ${this.notIn(org, suspended)})`);
+    switch (t.op) {
+      case "true":
+        return "(1=1)";
+      case "false":
+        return "(1=0)";
+      case "or":
+        return `(${t.terms.map((x) => this.render(x)).join(" OR ")})`;
+      case "and":
+        return `(${t.terms.map((x) => this.render(x)).join(" AND ")})`;
+      case "isNull":
+        return `${columns[t.column]} IS NULL`;
+      case "isNotNull":
+        return `${columns[t.column]} IS NOT NULL`;
+      case "in":
+        return this.in(columns[t.column] as string, t.values);
+      case "notIn":
+        return this.notIn(columns[t.column] as string, t.values);
+      case "overlap":
+        return this.overlap(columns.ancestors as string, t.values);
+      case "tree":
+        return this.tree(columns.parent as string, this.o.hierarchy as SqlHierarchy, t.values);
     }
-    if (c.organizations.length > 0) terms.push(this.in(org, c.organizations.map(plainValue)));
-    if (c.subtrees.length > 0) {
-      terms.push(
-        this.o.hierarchy
-          ? this.tree(columns.parent as string, this.o.hierarchy, c.subtrees.map(plainValue))
-          : this.overlap(columns.ancestors as string, c.subtrees.map(subtreeValue)),
-      );
-    }
-    const ids = [...new Set([...c.resources.map(plainValue), ...c.subtrees.filter((e) => e.include_self).map(plainValue)])];
-    if (ids.length > 0) terms.push(this.in(columns.id as string, ids));
-    return terms.length === 0 ? "(1=0)" : `(${terms.join(" OR ")})`;
   }
 
   private placeholder(value: unknown): string {
@@ -206,9 +175,12 @@ class Builder {
   private overlap(col: string, values: readonly string[]): string {
     switch (this.o.dialect) {
       case "postgres":
-        return this.arrays ? `${col} && ${this.placeholder([...values])}::text[]` : `${col} && ARRAY[${this.each(values)}]::text[]`;
+        // One array parameter, typed by the column, so a varchar[] column works
+        // as a text[] one does; spelled out, ARRAY[...] needs a text[] column.
+        return this.arrays ? `${col} && ${this.placeholder([...values])}` : `${col} && ARRAY[${this.each(values)}]::text[]`;
       case "mysql":
-        return `JSON_OVERLAPS(${col}, CAST(${this.placeholder(JSON.stringify(values))} AS JSON))`;
+        // A string argument is read as JSON; MariaDB refuses CAST(? AS JSON).
+        return `JSON_OVERLAPS(${col}, ${this.placeholder(JSON.stringify(values))})`;
       case "sqlite":
         return `EXISTS (SELECT 1 FROM json_each(${col}) WHERE value IN (${this.each(values)}))`;
     }
@@ -223,8 +195,4 @@ class Builder {
       `) SELECT id FROM pontive_tree)`
     );
   }
-}
-
-function option(field: string, message: string): ResourceFilterError {
-  return new ResourceFilterError("invalid_option", field, message);
 }

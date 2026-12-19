@@ -106,6 +106,36 @@
         "types": "./dist/resource-server-mcp.d.cts",
         "default": "./dist/resource-server-mcp.cjs"
       }
+    },
+    "./prisma": {
+      "import": {
+        "types": "./dist/prisma.d.ts",
+        "default": "./dist/prisma.js"
+      },
+      "require": {
+        "types": "./dist/prisma.d.cts",
+        "default": "./dist/prisma.cjs"
+      }
+    },
+    "./drizzle": {
+      "import": {
+        "types": "./dist/drizzle.d.ts",
+        "default": "./dist/drizzle.js"
+      },
+      "require": {
+        "types": "./dist/drizzle.d.cts",
+        "default": "./dist/drizzle.cjs"
+      }
+    },
+    "./typeorm": {
+      "import": {
+        "types": "./dist/typeorm.d.ts",
+        "default": "./dist/typeorm.js"
+      },
+      "require": {
+        "types": "./dist/typeorm.d.cts",
+        "default": "./dist/typeorm.cjs"
+      }
     }
   },
   "files": [
@@ -124,16 +154,33 @@
     "jose": "^6.2.3"
   },
   "peerDependencies": {
-    "@modelcontextprotocol/sdk": "^1.20.0"
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "drizzle-orm": ">=0.45.0 <1.0.0",
+    "typeorm": "^0.3.20 || ^1.0.0"
   },
   "peerDependenciesMeta": {
     "@modelcontextprotocol/sdk": {
+      "optional": true
+    },
+    "drizzle-orm": {
+      "optional": true
+    },
+    "typeorm": {
       "optional": true
     }
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/better-sqlite3": "^7.6.13",
     "@types/express": "^5.0.6",
-    "express": "^5.3.0"
+    "@types/pg": "^8.23.1",
+    "better-sqlite3": "^12.11.1",
+    "drizzle-orm": "^0.45.4",
+    "express": "^5.3.0",
+    "mysql2": "^3.27.0",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "typeorm": "^1.1.4",
+    "typeorm-0.3": "npm:typeorm@^0.3.31"
   }
 }

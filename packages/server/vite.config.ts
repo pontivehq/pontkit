@@ -25,14 +25,20 @@ export default defineConfig({
         ai: resolve(__dirname, "src/ai.ts"),
         // The only entry that imports the MCP SDK, an optional peer dependency.
         "resource-server-mcp": resolve(__dirname, "src/resource-server-mcp.ts"),
+        // Resource filters for the ORMs (pontive-spec 60 D13), one entry each:
+        // Prisma's imports nothing, TypeORM's its types only, Drizzle's
+        // drizzle-orm, an optional peer dependency.
+        prisma: resolve(__dirname, "src/prisma.ts"),
+        drizzle: resolve(__dirname, "src/drizzle.ts"),
+        typeorm: resolve(__dirname, "src/typeorm.ts"),
       },
       formats: ["es", "cjs"],
       fileName: (format, name) => `${name}.${format === "es" ? "js" : "cjs"}`,
     },
     rollupOptions: {
-      external: [/^jose/, /^@modelcontextprotocol\//],
+      external: [/^jose/, /^@modelcontextprotocol\//, /^drizzle-orm(\/|$)/, /^typeorm(\/|$)/],
     },
     sourcemap: true,
   },
-  plugins: [dts({ rollupTypes: false, include: ["src/**/*.ts"], exclude: ["**/*.test.*"] })],
+  plugins: [dts({ rollupTypes: false, include: ["src/**/*.ts"], exclude: ["**/*.test.*", "**/testdata/**"] })],
 });

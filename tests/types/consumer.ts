@@ -20,6 +20,9 @@ import { approvalToolError, principalOf } from "@pontive/server/resource-server/
 import { ApprovalRequiredError, createAuthorizationClient } from "@pontive/server/authorization";
 import { envVarsFor } from "@pontive/server/keyless";
 import { AI_PRESETS, MeteredCallRefusedError, type MeteredFetch, type MeteredFetchOptions } from "@pontive/server/ai";
+import { toPrisma, ResourceFilterError as PrismaFilterError, type PrismaFilter } from "@pontive/server/prisma";
+import { toDrizzle, type DrizzleFilter, type ToDrizzleOptions } from "@pontive/server/drizzle";
+import { toTypeOrm, type ToTypeOrmOptions, type TypeOrmFilter } from "@pontive/server/typeorm";
 import {
   actorLimitReached,
   ConsumeBusyError,
@@ -146,10 +149,20 @@ export const typed: [
   Same<Awaited<ReturnType<Pontive["authz"]["filter"]>>, ResourceFilter>,
   Same<ReturnType<ResourceFilter["toSql"]>, SqlFragments>,
   NotAny<ResourceFilterError>,
+  NotAny<typeof toPrisma>,
+  Same<PrismaFilter<"canUpdate">["flags"], (row: object) => { canUpdate: boolean }>,
+  Same<PrismaFilterError, ResourceFilterError>,
+  NotAny<typeof toDrizzle>,
+  NotAny<DrizzleFilter["where"]>,
+  NotAny<NonNullable<ToDrizzleOptions["columns"]["id"]>>,
+  NotAny<typeof toTypeOrm>,
+  NotAny<ToTypeOrmOptions["dataSource"]>,
+  Same<TypeOrmFilter<"can_update">["select"], { can_update: string }>,
 ] = [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
   true, true, true, true, true, true, true, true, true, true, true,
+  true, true, true, true, true, true, true, true, true,
 ];
 
 export const elements: [

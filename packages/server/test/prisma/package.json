@@ -1,0 +1,16 @@
+{
+  "name": "pontive-server-prisma-test",
+  "private": true,
+  "description": "Prisma for the resource filter adapters' database suite (src/resource-filter/orms.databases.test.ts) only: kept out of the workspace so its engines are never part of an ordinary install. `npm ci` here, then `npm run generate`.",
+  "type": "module",
+  "scripts": {
+    "generate": "prisma generate --schema postgresql.prisma && prisma generate --schema mysql.prisma && prisma generate --schema sqlite.prisma"
+  },
+  "dependencies": {
+    "@prisma/adapter-better-sqlite3": "7.10.1",
+    "@prisma/adapter-mariadb": "7.10.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "prisma": "7.10.1"
+  }
+}

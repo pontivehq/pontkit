@@ -1,0 +1,95 @@
+name: Resource filter ORMs
+
+# The resource filter corpus through @pontive/server's ORM adapters on real
+# databases (pontive-spec 60 D13, step 2): Drizzle, TypeORM 1.x and 0.3.x and
+# Prisma on Postgres 16, MySQL 8.4 and MariaDB 11.8, and Prisma on SQLite
+# (packages/server/src/resource-filter/orms.databases.test.ts). The ordinary
+# `npm test` runs Drizzle and TypeORM on SQLite only, and Prisma's where
+# without a client: Prisma needs `prisma generate`, so its install is kept in
+# packages/server/test/prisma, out of the workspace. GitHub-owned actions
+# only, pinned by commit. No secret: the databases are this job's own, with
+# throwaway passwords.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/server/src/resource-filter/**"
+      - "packages/server/src/prisma.ts"
+      - "packages/server/src/drizzle.ts"
+      - "packages/server/src/typeorm.ts"
+      - "packages/server/test/prisma/**"
+      - "packages/server/package.json"
+      - "package-lock.json"
+      - ".github/workflows/resource-filter-orms.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "packages/server/src/resource-filter/**"
+      - "packages/server/src/prisma.ts"
+      - "packages/server/src/drizzle.ts"
+      - "packages/server/src/typeorm.ts"
+      - "packages/server/test/prisma/**"
+      - "packages/server/package.json"
+      - "package-lock.json"
+      - ".github/workflows/resource-filter-orms.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  orms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+        env:
+          POSTGRES_PASSWORD: rf-test
+          POSTGRES_DB: rf
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql:8.4@sha256:2eefa37102820b382a2655dd5f0d3c237dc9e7101881cf8606f0552b134676ac
+        env:
+          MYSQL_ROOT_PASSWORD: rf-test
+          MYSQL_DATABASE: rf
+        ports: ["3306:3306"]
+        # Over TCP: the temporary server MySQL runs while it initialises listens on its socket only.
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -prf-test --silent" --health-interval 2s --health-timeout 5s --health-retries 60
+      mariadb:
+        image: mariadb:11.8@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8
+        env:
+          MARIADB_ROOT_PASSWORD: rf-test
+          MARIADB_DATABASE: rf
+        ports: ["3307:3306"]
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 2s --health-timeout 5s --health-retries 60
+    env:
+      RESOURCE_FILTERS: "1"
+      POSTGRES_URL: postgres://postgres:rf-test@127.0.0.1:5432/rf
+      MYSQL_URL: mysql://root:rf-test@127.0.0.1:3306/rf
+      MARIADB_URL: mysql://root:rf-test@127.0.0.1:3307/rf
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Setup Node.js 24.x
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.x
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            packages/server/test/prisma/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma's clients
+        working-directory: packages/server/test/prisma
+        run: |
+          npm ci
+          npm run generate
+
+      - name: Corpus through Drizzle, TypeORM and Prisma on Postgres, MySQL, MariaDB and SQLite
+        working-directory: packages/server
+        run: npx vitest run src/resource-filter/

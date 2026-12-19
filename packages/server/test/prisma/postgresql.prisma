@@ -1,0 +1,27 @@
+// The corpus's tables (src/resource-filter/testdata/corpus.ts), which the
+// suite creates itself: this schema only generates the client.
+generator client {
+  provider = "prisma-client"
+  output   = "./generated/postgresql"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Doc {
+  id          String  @id
+  orgId       String?  @map("org_id")
+  ancestorIds String[] @map("ancestor_ids")
+  parentId    String?  @map("parent_id")
+  title       String?
+
+  @@map("docs")
+}
+
+model Folder {
+  id       String  @id
+  parentId String? @map("parent_id")
+
+  @@map("folders")
+}

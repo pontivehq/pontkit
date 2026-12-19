@@ -223,6 +223,82 @@ changing, deleting, sharing or exporting a row, and any tool an agent calls on
 one, takes a live check** (`createAuthorizationClient().check`), as a row may
 have changed since the filter was made.
 
+**MySQL and MariaDB: compare ids as stored.** Give the copy's id,
+organization and parent columns a binary collation (`utf8mb4_bin` or
+`utf8mb4_0900_bin`). The default ignores case and accents, so
+`org_id IN ('acct-7')` would also admit rows of `ACCT-7`, another
+organization. The helpers write no `COLLATE`, which would lose the column's
+index; the column's collation is the rule, for `toSql` and every ORM below.
+
+Each ORM has its own entry, taking `columns` in the ORM's own terms and
+`actions` as `toSql` does. Every action column is true or false, never NULL,
+and anything an adapter cannot write throws `ResourceFilterError` rather than
+admitting more.
+
+### Prisma
+
+```ts
+import { toPrisma } from "@pontive/server/prisma";
+
+const access = toPrisma(filter, {
+  provider: "postgresql",                       // or "mysql", "sqlite"
+  columns: { id: "id", organization: "orgId", ancestors: "ancestorIds" }, // field names
+  actions: { "doc:update": "canUpdate" },
+});
+const rows = await prisma.doc.findMany({ where: { AND: [{ title: { contains: q } }, access.where] } });
+const shown = rows.map((row) => ({ ...row, ...access.flags(row) })); // canUpdate: true or false
+```
+
+`ancestors` is a `String[]` on PostgreSQL and a `Json` array on MySQL. A
+Prisma where has no action columns, so `flags(row)` reads each action from
+the fetched row by `explain`'s rule: select every mapped field, or it throws
+`missing_column` rather than answering false. Prisma cannot write two things,
+and they throw `invalid_option`: a parent-only copy (`hierarchy`), and on
+SQLite a filter that needs the ancestors (its Json filter has no array match).
+For either, use `filter.toSql` with `prisma.$queryRaw`. Prisma binds one
+placeholder per id.
+
+### Drizzle
+
+```ts
+import { and } from "drizzle-orm";
+import { toDrizzle } from "@pontive/server/drizzle";
+
+const access = toDrizzle(filter, {
+  columns: { id: docs.id, organization: docs.orgId, ancestors: docs.ancestorIds },
+  actions: { "doc:update": "canUpdate" },
+});
+const rows = await db.select({ id: docs.id, title: docs.title, ...access.select }).from(docs).where(and(mine, access.where));
+```
+
+The database is read from the columns (Postgres, MySQL or SQLite); a parent-only
+copy gives `parent` and `hierarchy: { table: folders, id: folders.id, parent:
+folders.parentId, type: "folder" }`. Each action column reads as a boolean.
+`drizzle-orm` 0.45 is an optional peer dependency.
+
+### TypeORM
+
+```ts
+import { toTypeOrm } from "@pontive/server/typeorm";
+
+const qb = dataSource.getRepository(Doc).createQueryBuilder("d").where("d.title LIKE :q", { q });
+const access = toTypeOrm(filter, {
+  dataSource,                                   // postgres, mysql, mariadb, sqlite, better-sqlite3 or sqljs
+  columns: { id: "d.id", organization: "d.orgId", ancestors: "d.ancestorIds" },
+  actions: { "doc:update": "can_update" },
+});
+qb.andWhere(access.where, access.parameters);
+for (const [alias, expression] of Object.entries(access.select)) qb.addSelect(expression, alias);
+const rows = await qb.getRawMany();
+```
+
+Query builders only: `find()` has no action columns, and an empty condition
+list there returns every row. `columns` are the builder's `alias.property`
+paths, `hierarchy` takes database names, and every call names its parameters
+apart, so two filters in one builder never bind each other's values. With
+`getRawMany()` an action column is `true`/`false` on Postgres and the number
+`1`/`0` on MySQL, MariaDB and SQLite. TypeORM 0.3.20 and later, and 1.x.
+
 ## Agent approvals
 
 A customer can require a person's approval before an agent or a third-party

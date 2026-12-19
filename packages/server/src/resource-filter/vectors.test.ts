@@ -11,14 +11,14 @@ import { ResourceFilterError } from "./errors";
 import { ResourceFilter, type ExplainRow } from "./filter";
 import type { ToSqlOptions } from "./sql";
 
-const PIN = "f3ca8c573b1bb0eda37f2f15405450496756019d4b430a0c3744747e928647bc";
+const PIN = "dcdaa0003635b07eec9c095330fe8cc1e736fe790b0d9dc605a579c72c03ba80";
 
 const raw = readFileSync(new URL("./testdata/resource-filter-vectors.json", import.meta.url));
 
 interface Row {
   id: string;
   organization: string | null;
-  ancestors: string[];
+  ancestors: string[] | null;
   parent: string | null;
 }
 
@@ -120,13 +120,15 @@ describe("resource filter corpus", () => {
         try {
           db.exec("CREATE TABLE docs (id TEXT, org_id TEXT, ancestor_ids TEXT, parent_id TEXT); CREATE TABLE folders (id TEXT, parent_id TEXT)");
           const insert = db.prepare("INSERT INTO docs VALUES (?, ?, ?, ?)");
-          for (const row of c.rows) insert.run(row.id, row.organization, JSON.stringify(row.ancestors), row.parent);
+          // A NULL ancestors column is SQL NULL, not JSON null.
+          for (const row of c.rows) insert.run(row.id, row.organization, row.ancestors === null ? null : JSON.stringify(row.ancestors), row.parent);
           const folder = db.prepare("INSERT INTO folders VALUES (?, ?)");
           for (const f of c.folders ?? []) folder.run(f.id, f.parent);
           const sql = `SELECT d.id${r!.select ? `, ${r!.select}` : ""} FROM docs d WHERE ${r!.where}`;
           const rows = db.prepare(sql).all(...(r!.params as string[])) as Record<string, unknown>[];
           expect(rows.map((x) => x.id).sort()).toEqual(c.expect.admitted);
           for (const [alias, ids] of Object.entries(c.expect.flags ?? {})) {
+            for (const x of rows) expect([0, 1], `${String(x.id)}'s ${alias}`).toContain(x[alias]);
             expect(rows.filter((x) => x[alias] === 1).map((x) => x.id).sort(), alias).toEqual(ids);
           }
         } finally {
