@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.26](https://github.com/pontivehq/pontkit/compare/server-v1.33.25...server-v1.33.26) (2026-12-19)
+
+
+### Bug Fixes
+
+* **management:** regenerate from management-api b36f5f5, the default app is a setting and actor totals are a search ([8c0259b](https://github.com/pontivehq/pontkit/commit/8c0259bea4df6b8ab673b31e5c4e1c6c1aeb1d1e))
+
 ## [1.33.25](https://github.com/pontivehq/pontkit/compare/server-v1.33.24...server-v1.33.25) (2026-12-19)
 
 
