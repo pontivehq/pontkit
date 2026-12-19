@@ -7,8 +7,8 @@ import { organizationFromClaims, SWITCH_ORGANIZATION_ROUTE } from "./organizatio
 import type { CoreAuth, RefreshOutcome, Session, SessionUser } from "./server-auth";
 
 /**
- * Server-side sessions for an app whose browser holds the session: a regular
- * app, or a public oauth app, on the browser SDK.
+ * Server-side sessions for an app whose browser holds the session: a public
+ * app (`spa` or `native`) on the browser SDK.
  *
  * The browser SDK signs the user in and is the only thing that ever spends the
  * refresh token. The auth server, reached through the auth proxy on this app's

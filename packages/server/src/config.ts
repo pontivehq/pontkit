@@ -8,10 +8,10 @@ export const DEFAULT_SCOPES = "openid email profile pontive:me:read pontive:me:m
  *
  * Whether `clientSecret` is set picks the mode, and nothing else does:
  *
- * - **With a secret** (a confidential oauth app): the server holds the whole
+ * - **With a secret** (a confidential app, `web`): the server holds the whole
  *   session in a sealed cookie, signs users in through its own routes, and
  *   refreshes in middleware. Needs `sessionSecret`.
- * - **Without one** (a regular app, or a public oauth app): the browser SDK
+ * - **Without one** (a public app, `spa` or `native`): the browser SDK
  *   signs users in and is the only thing that refreshes. The server reads the
  *   access token cookie the auth server keeps current, through the auth proxy,
  *   and sends a lapsed navigation through the auth server's session handshake.
