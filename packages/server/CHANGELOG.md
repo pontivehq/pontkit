@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.21](https://github.com/pontivehq/pontkit/compare/server-v1.33.20...server-v1.33.21) (2026-12-19)
+
+
+### Bug Fixes
+
+* **server:** regenerate from management-api bf64181 and platform-management-api dab8e22 ([0703cd4](https://github.com/pontivehq/pontkit/commit/0703cd46b33c7a613dd5dfc4dcb6a0fdedd72d03))
+
 ## [1.33.20](https://github.com/revotech-group/pontkit/compare/server-v1.33.19...server-v1.33.20) (2026-12-19)
 
 
