@@ -1,7 +1,6 @@
 {
   "name": "@pontive/react-router",
   "version": "1.33.34",
-  "private": true,
   "license": "MIT",
   "repository": {
     "type": "git",
