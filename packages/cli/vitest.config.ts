@@ -10,6 +10,7 @@ export default defineConfig({
     // built, as CI runs it.
     alias: [
       { find: "@pontive/server/keyless", replacement: resolve(__dirname, "../server/src/keyless.ts") },
+      { find: "@pontive/server/management", replacement: resolve(__dirname, "../server/src/management/index.ts") },
       { find: "@pontive/pontkit-loader/proxy", replacement: resolve(__dirname, "../loader/src/proxy/index.ts") },
     ],
   },
