@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.18](https://github.com/revotech-group/pontkit/compare/server-v1.33.17...server-v1.33.18) (2026-12-19)
+
+
+### Features
+
+* **server:** pontive.authz.filter() and ResourceFilter: a resource filter as SQL for Postgres, MySQL and SQLite ([f15ae2c](https://github.com/revotech-group/pontkit/commit/f15ae2c16fbba65384dca7d19aab228be5e0689a))
+
 ## [1.33.17](https://github.com/revotech-group/pontkit/compare/server-v1.33.16...server-v1.33.17) (2026-12-19)
 
 
