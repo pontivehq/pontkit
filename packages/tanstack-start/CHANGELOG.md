@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.33](https://github.com/pontivehq/pontkit/compare/tanstack-start-v1.33.32...tanstack-start-v1.33.33) (2026-12-19)
+
+
+### Bug Fixes
+
+* **cli:** pontive init puts a TanStack Start app's keys in .env.local, from @pontive/quickstarts 0.0.6 ([42f8757](https://github.com/pontivehq/pontkit/commit/42f87570b82da8a3da1bda121724d5f7f5ea392f))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/react bumped from ^1.33.32 to ^1.33.33
+    * @pontive/server bumped from ^1.33.32 to ^1.33.33
+
 ## [1.33.32](https://github.com/pontivehq/pontkit/compare/tanstack-start-v1.33.31...tanstack-start-v1.33.32) (2026-12-19)
 
 
