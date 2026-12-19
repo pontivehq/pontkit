@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.14](https://github.com/revotech-group/pontkit/compare/react-v1.33.13...react-v1.33.14) (2026-12-19)
+
+
+### Bug Fixes
+
+* **react:** PontiveProvider, and the sign-in and sign-up pages default to /login and /signup ([d7bfd5f](https://github.com/revotech-group/pontkit/commit/d7bfd5fe2bfc22a1e2280624267e503db3e61664))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.13 to ^1.33.14
+
 ## [1.33.13](https://github.com/revotech-group/pontkit/compare/react-v1.33.12...react-v1.33.13) (2026-12-18)
 
 

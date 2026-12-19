@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.33.14](https://github.com/revotech-group/pontkit/compare/server-v1.33.13...server-v1.33.14) (2026-12-19)
+
+
+### Features
+
+* **server:** pontive.transactions, the paid call's authorization at POST /v1/transactions/authorize ([66aef40](https://github.com/revotech-group/pontkit/commit/66aef40e918d23dc3ec8d1b35906a7eb092a9ee3))
+
+
+### Bug Fixes
+
+* **react:** PontiveProvider, and the sign-in and sign-up pages default to /login and /signup ([d7bfd5f](https://github.com/revotech-group/pontkit/commit/d7bfd5fe2bfc22a1e2280624267e503db3e61664))
+
 ## [1.33.13](https://github.com/revotech-group/pontkit/compare/server-v1.33.12...server-v1.33.13) (2026-12-18)
 
 
