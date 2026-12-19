@@ -1,6 +1,6 @@
 {
   "name": "@pontive/tanstack-start",
-  "version": "1.33.29",
+  "version": "1.33.0",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -50,8 +50,8 @@
     "react-dom": "^19"
   },
   "dependencies": {
-    "@pontive/react": "^1.33.29",
-    "@pontive/server": "^1.33.29"
+    "@pontive/react": "^1.33.0",
+    "@pontive/server": "^1.33.0"
   },
   "devDependencies": {
     "@tanstack/react-router": "^1.171.0",
