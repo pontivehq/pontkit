@@ -81,6 +81,14 @@ export {
   type TokenPrincipal,
   type UsageAttribution,
   type UsageTrackResult,
+  ResourceFilter,
+  ResourceFilterError,
+  type Explanation,
+  type ExplainRow,
+  type FilterRequest,
+  type ResourceFilterEntry,
+  type SqlFragments,
+  type ToSqlOptions,
 } from "./management";
 export {
   OrganizationLimitExceededError,

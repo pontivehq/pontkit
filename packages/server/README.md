@@ -158,6 +158,70 @@ verified the token for, its `resource`: Pontive refuses a token whose `aud`
 lacks it, `invalid_token`, so a token minted for another API of the instance
 is refused too (pontive-spec 58 §12 finding 2).
 
+## Filtering your own tables
+
+When you keep your own copy of your organizations and resources, such as a
+`docs` table or a vector store's chunks, `pontive.authz.filter()` asks Pontive
+which of them a user, an agent or a service account may see, once, and gives
+it as SQL for your own query (`POST /v1/resource-filters` on the authz host,
+pontive-spec 60):
+
+```ts
+import { Pontive } from "@pontive/server";
+
+const pontive = new Pontive({ secretKey: process.env.PONTIVE_SECRET_KEY });
+
+const filter = await pontive.authz.filter({
+  subject: { type: "user", id: userId },
+  action: "doc:read",
+  resource: { type: "doc" },
+  context: {
+    identify_by: "external_id",                 // name rows by your own ids
+    more_actions: ["doc:update"],               // up to 5, each a column in `select`
+  },
+});
+
+const { select, where, params } = filter.toSql({
+  dialect: "postgres",                          // or "mysql", "sqlite"
+  columns: { id: "d.id", organization: "d.org_id", ancestors: "d.ancestor_ids" },
+  actions: { "doc:update": "can_update" },
+});
+await db.query(`SELECT d.*, ${select} FROM docs d WHERE ${where}`, params);
+```
+
+Every value is a parameter, `params` in the order of `select` then `where`;
+a Postgres query with its own parameters first starts ours at `paramStart`.
+The answer is `all`, `none`, or conditions on organizations, subtrees and
+resources, and the helper renders each:
+
+- **The columns it needs.** `id`, the row's Pontive id or `external_id`;
+  `organization`, its organization's; `ancestors`, the ids of the resources
+  above it, root side first (a `text[]` in Postgres, a JSON array in MySQL and
+  SQLite). Where your copy names resources by **external id**, an ancestor is
+  `type:external_id`, such as `folder:12`, because an external id is unique
+  only within its type: a folder `12` and a project `12` are different
+  ancestors. Pontive ids are unique, so they stay bare. A copy that keeps only
+  a parent column gives `parent` and a `hierarchy`
+  (`{ table, id, parent, type }`) instead, and the helper walks it with a
+  recursive query. A condition whose column you did not give throws: the
+  helper never admits more than the answer does.
+- **Suspended organizations are excluded for you.** When the answer is
+  everything, it names the suspended organizations and the SQL leaves them
+  out. If you keep each organization's status yourself, ask with
+  `context.exclude_suspended: false` and exclude them in your own query.
+- **Why a row is shown.** `filter.explain({ id, organization, ancestors })`
+  names the entry that admits it, with its roles, or `null`; with an action,
+  that action's filter. Why a row is not shown is `POST /v1/authz/explain`.
+- **Keeping it.** An answer may be kept for its `max-age` (10 s). Pass it
+  back as `previous` and Pontive answers `304` when nothing changed, which
+  gives you the same filter: `await pontive.authz.filter(request, { previous })`.
+  `ResourceFilter.from(answer)` reads an answer you fetched some other way.
+
+A filter decides what a list, a search or a retrieval shows. **Opening,
+changing, deleting, sharing or exporting a row, and any tool an agent calls on
+one, takes a live check** (`createAuthorizationClient().check`), as a row may
+have changed since the filter was made.
+
 ## Agent approvals
 
 A customer can require a person's approval before an agent or a third-party

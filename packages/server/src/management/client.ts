@@ -1,6 +1,7 @@
 import { AI } from "../ai/client";
 import { OnUnavailableMemory } from "../transactions/availability";
 import { BackgroundQueue } from "../transactions/background";
+import { Authz } from "../resource-filter/authz";
 import { Transactions } from "../transactions/transactions";
 import { managementAudience, managementBase, secretKeyRegion } from "../management-credential";
 import { processEnv, type Env } from "../env";
@@ -128,6 +129,12 @@ export class Pontive extends PontiveNamespaces {
    */
   declare readonly transactions: Transactions;
   /**
+   * Authorization on the authz host (pontive-spec 08, 60): the generated
+   * AuthZEN decisions and searches, and `filter`, a resource filter for your
+   * own copy of your organizations and resources, as SQL.
+   */
+  declare readonly authz: Authz;
+  /**
    * The metered LLM client (pontive-spec 57 §7.3): a `fetch` for the OpenAI
    * and Anthropic SDKs that holds each call's worst case, refuses what the
    * Customer cannot pay, and settles the usage off the response path. Its
@@ -213,6 +220,7 @@ export class Pontive extends PontiveNamespaces {
     // One queue for every settle and release, so a shutdown that closes either client sends them all.
     const queue = new BackgroundQueue();
     this.transactions = new Transactions(this.core, { entitlements: { ...entitlements, holds: holdsApi }, memory, queue });
+    this.authz = new Authz(this.core);
     this.ai = new AI({ holds: holdsApi, consume: entitlements.consume, memory, queue });
   }
 }

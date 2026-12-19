@@ -27,7 +27,15 @@ import {
   Pontive as RootPontive,
   type EntitlementConsumption,
 } from "@pontive/server";
-import { ActorLimitNotAllowedError, Pontive, type ActorLimit, type User } from "@pontive/server/management";
+import {
+  ActorLimitNotAllowedError,
+  Pontive,
+  ResourceFilter,
+  ResourceFilterError,
+  type ActorLimit,
+  type SqlFragments,
+  type User,
+} from "@pontive/server/management";
 import { PontiveProvider as NextProvider, ServerPropsProvider } from "@pontive/nextjs";
 import { pontiveAuth, type PontiveAuth } from "@pontive/nextjs/server";
 import {
@@ -135,10 +143,13 @@ export const typed: [
   NotAny<MeteredFetchOptions>,
   NotAny<typeof AI_PRESETS>,
   Same<ReturnType<ReturnType<Pontive["ai"]["fromToken"]>["fetch"]>, MeteredFetch>,
+  Same<Awaited<ReturnType<Pontive["authz"]["filter"]>>, ResourceFilter>,
+  Same<ReturnType<ResourceFilter["toSql"]>, SqlFragments>,
+  NotAny<ResourceFilterError>,
 ] = [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
-  true, true, true, true, true, true, true, true,
+  true, true, true, true, true, true, true, true, true, true, true,
 ];
 
 export const elements: [

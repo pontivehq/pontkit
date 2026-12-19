@@ -39,6 +39,25 @@ export {
   toolTransactionId,
   type DecisionCall,
 } from "../transactions/call";
+export {
+  ActionFilter,
+  Authz,
+  ResourceFilter,
+  ResourceFilterError,
+  type Explanation,
+  type ExplainRow,
+  type FilterOptions,
+  type FilterRequest,
+  type ResourceFilterConditions,
+  type ResourceFilterEntry,
+  type ResourceFilterErrorCode,
+  type ResourceFilterKind,
+  type SqlColumns,
+  type SqlDialect,
+  type SqlFragments,
+  type SqlHierarchy,
+  type ToSqlOptions,
+} from "../resource-filter";
 export { APIPromise, Page, PagePromise, type RequestOptions } from "./core";
 export {
   ActorLimitConflictError,
