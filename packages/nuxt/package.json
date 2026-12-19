@@ -1,0 +1,58 @@
+{
+  "name": "@pontive/nuxt",
+  "version": "1.33.27",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/pontkit.git",
+    "directory": "packages/nuxt"
+  },
+  "homepage": "https://github.com/pontivehq/pontkit/tree/main/packages/nuxt#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/pontkit/issues"
+  },
+  "description": "Pontive for Nuxt: server-side sessions, the sign-in routes and the Vue components, as one module.",
+  "keywords": [
+    "nuxt",
+    "nuxt-module",
+    "authentication",
+    "pontive"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/module.d.ts",
+      "import": "./dist/module.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "vite build && node ../../scripts/declarations.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "nuxt": "^4.6.0",
+    "vue": "^3.5"
+  },
+  "dependencies": {
+    "@nuxt/kit": "^4.6.0",
+    "@pontive/server": "^1.33.27",
+    "@pontive/vue": "^1.33.27"
+  },
+  "devDependencies": {
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.0"
+  }
+}
