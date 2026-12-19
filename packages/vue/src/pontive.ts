@@ -109,6 +109,16 @@ function createContext(options: PontiveOptions): PontiveContext {
     state.organization = safely(() => browserSdk.getOrganization?.() ?? null);
   }
 
+  // Server mode: the app's server read the session for this page, so it is
+  // known from the start, on the server's render and on the page's first one
+  // alike (Nuxt renders on the server, and hydrates what it rendered).
+  if (options.mode === "server") {
+    state.isLoaded = true;
+    state.isSignedIn = !!options.session;
+    readIdentity();
+    loaded();
+  }
+
   return {
     options,
     sdk,
@@ -118,6 +128,8 @@ function createContext(options: PontiveOptions): PontiveContext {
     element,
     whenLoaded: () => loadedPromise,
     setAuth(auth) {
+      // A state still resolving never undoes one already known.
+      if (!auth.resolved && state.isLoaded) return;
       state.isSignedIn = !!auth.isAuthenticated;
       state.isLoaded = state.isLoaded || !!auth.resolved;
       readIdentity();

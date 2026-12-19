@@ -6,6 +6,7 @@ import type { AppSdkConfig, AuthState, SessionChange } from "./types";
 /** The part of Vue Router the provider uses: present when the app installed it. */
 interface AppRouter {
   push(to: string): Promise<unknown>;
+  resolve(to: string): { matched: readonly unknown[] };
 }
 
 /** `{ url }` of `pont-redirect`, the provider's post-sign-in navigation. */
@@ -21,6 +22,25 @@ function routerPath(url: string): string | null {
     return `${target.pathname}${target.search}${target.hash}`;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Whether the router shows `path` itself: a page it has a route for, and not
+ * one of the SDK's routes on the app's server (`domain` in server mode, such
+ * as `/api/auth/callback`), which only a page load reaches. Nuxt's router
+ * without pages, for one, matches nothing and would only rewrite the address.
+ */
+function routable(router: AppRouter, path: string, domain: string | undefined): boolean {
+  if (domain?.startsWith("/")) {
+    const base = domain.replace(/\/+$/, "");
+    const pathname = path.split(/[?#]/)[0];
+    if (pathname === base || pathname.startsWith(`${base}/`)) return false;
+  }
+  try {
+    return router.resolve(path).matched.length > 0;
+  } catch {
+    return false;
   }
 }
 
@@ -43,7 +63,9 @@ function routerPath(url: string): string | null {
  *
  * With Vue Router installed, the provider's navigations are the router's: a
  * signed-in user sent on from the sign-in page, and the switch between the
- * sign-in and sign-up pages, are route changes, not page loads.
+ * sign-in and sign-up pages, are route changes, not page loads. A path the
+ * router has no page for, or one of the SDK's routes on the app's server, is
+ * a page load.
  *
  * Keep `<RouterView />` inside it, never the other way round: `requireAuth()`
  * waits for the session, which only a mounted provider resolves.
@@ -83,7 +105,7 @@ export const PontiveProvider = defineComponent({
       if (event.defaultPrevented) return;
       const app = router();
       const path = app ? routerPath((event as CustomEvent<RedirectDetail>).detail?.url ?? "") : null;
-      if (!app || path === null) return;
+      if (!app || path === null || !routable(app, path, pontive.options.domain)) return;
       event.preventDefault();
       void app.push(path);
     }
@@ -104,8 +126,11 @@ export const PontiveProvider = defineComponent({
     const app = router();
     // The app's router switches between the sign-in and sign-up pages
     // (`@pontive/oidc-client` 1.13.0+), unless the app gave its own.
-    const config: AppSdkConfig | undefined =
-      app && !ownConfig?.navigate ? { ...ownConfig, navigate: (path: string) => void app.push(path) } : ownConfig;
+    const navigate = (path: string): void => {
+      if (app && routable(app, path, options.domain)) void app.push(path);
+      else window.location.assign(path);
+    };
+    const config: AppSdkConfig | undefined = app && !ownConfig?.navigate ? { ...ownConfig, navigate } : ownConfig;
 
     onMounted(() => {
       pontive.setElement(elementRef.value?.element ?? null);

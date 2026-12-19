@@ -196,6 +196,35 @@ describe("PontiveProvider", () => {
     expect(fire(el("pont-provider"), "pont-redirect", { url: `${location.origin}/orders` }, true)).toBe(true);
   });
 
+  it("leaves a redirect the router has no page for to the element", async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: { render: () => null } }] });
+    render(() => null, OPTIONS, [router]);
+    await flushPromises();
+
+    expect(fire(el("pont-provider"), "pont-redirect", { url: `${location.origin}/orders` }, true)).toBe(true);
+    expect(router.currentRoute.value.fullPath).toBe("/");
+  });
+
+  it("leaves the SDK's routes on the app's server to the element in server mode, even under a catch-all page", async () => {
+    render(() => null, { ...OPTIONS, domain: "/api/auth", mode: "server", session: null } as Options, [anyRouter()]);
+    await flushPromises();
+
+    expect(fire(el("pont-provider"), "pont-redirect", { url: `${location.origin}/api/auth/callback?code=c` }, true)).toBe(true);
+    expect(fire(el("pont-provider"), "pont-redirect", { url: `${location.origin}/api/authors` }, true)).toBe(false);
+  });
+
+  it("loads a page the router has no route for, when the SDK navigates", async () => {
+    const assign = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, assign, origin: location.origin, href: location.href });
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/login", component: { render: () => null } }] });
+    render(() => null, OPTIONS, [router]);
+    await flushPromises();
+
+    const config = (el("pont-provider") as unknown as { config?: { navigate?: (path: string) => void } }).config;
+    config!.navigate!("/signup");
+    expect(assign).toHaveBeenCalledWith("/signup");
+  });
+
   it("says what is missing when the plugin is not installed", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(() => mount(PontiveProvider)).toThrow(/createPontive/);
@@ -283,6 +312,22 @@ describe("useAuth", () => {
 
     expect(api().user.value?.sub).toBe("user_9");
     expect(api().organization.value?.id).toBe("org_9");
+  });
+
+  it("knows the session at once in server mode: the server read it for the page", async () => {
+    const session = { user: { sub: "user_9", email: "grace@example.com" }, organization: { id: "org_9", roles: [], permissions: [] } };
+    const signedIn = probe({ ...OPTIONS, mode: "server", session } as Options);
+    expect(signedIn.wrapper.text()).toBe("in:grace@example.com:org_9");
+    mounted.splice(0).forEach((w) => w.unmount());
+
+    const signedOut = probe({ ...OPTIONS, mode: "server", session: null } as Options);
+    expect(signedOut.wrapper.text()).toBe("out");
+
+    // The element, still resolving as it upgrades, does not undo it.
+    fire<AuthState>(el("pont-provider"), "pont-auth-changed", { isAuthenticated: false, resolved: false });
+    await nextTick();
+    expect(signedOut.wrapper.text()).toBe("out");
+    expect(signedOut.api().isLoaded.value).toBe(true);
   });
 
   it("says what is missing outside the plugin", () => {
