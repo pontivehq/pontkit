@@ -1,0 +1,58 @@
+{
+  "name": "@pontive/react-router",
+  "version": "1.33.33",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/pontkit.git",
+    "directory": "packages/react-router"
+  },
+  "homepage": "https://github.com/pontivehq/pontkit/tree/main/packages/react-router#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/pontkit/issues"
+  },
+  "description": "Pontive for React Router 8 framework mode: server-side sessions, the sign-in routes, a route middleware and the React components.",
+  "keywords": [
+    "react-router",
+    "remix",
+    "react",
+    "authentication",
+    "pontive"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "vite build && node ../../scripts/declarations.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19",
+    "react-router": "^8.0.0"
+  },
+  "dependencies": {
+    "@pontive/react": "^1.33.33",
+    "@pontive/server": "^1.33.33"
+  },
+  "devDependencies": {
+    "react-router": "^8.5.5"
+  }
+}

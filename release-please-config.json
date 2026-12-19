@@ -16,7 +16,8 @@
     "packages/nuxt": {},
     "packages/server": {},
     "packages/cli": {},
-    "packages/tanstack-start": {}
+    "packages/tanstack-start": {},
+    "packages/react-router": {}
   },
   "plugins": [
     {
@@ -30,7 +31,8 @@
         "nuxt",
         "server",
         "pontive",
-        "tanstack-start"
+        "tanstack-start",
+        "react-router"
       ],
       "merge": false
     },

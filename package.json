@@ -11,6 +11,7 @@
     "packages/vue",
     "packages/nuxt",
     "packages/tanstack-start",
+    "packages/react-router",
     "packages/cli",
     "tools/*"
   ],
