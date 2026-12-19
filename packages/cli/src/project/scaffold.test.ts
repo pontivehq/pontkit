@@ -94,7 +94,7 @@ describe("scaffolding from @pontive/quickstarts", () => {
     expect(plan.steps.map((s) => s.path)).toEqual(["vite.config.ts", "src/main.ts", "src/App.vue", "src/router/index.ts", "src/views/HomeView.vue"]);
   });
 
-  it("plans Nuxt's and TanStack Start's: their package, a web app on /api/auth/callback, and their files", () => {
+  it("plans Nuxt's, TanStack Start's and React Router's: their package, a web app on /api/auth/callback, and their files", () => {
     const nuxt = scaffoldPlan(detectProject(tempProject({ "package.json": { dependencies: { nuxt: "4", vue: "3" } } })), { api: false });
     expect(nuxt.packages).toEqual(["@pontive/nuxt"]);
     expect(nuxt.app).toMatchObject({ type: "web", redirectUris: ["http://localhost/api/auth/callback", "http://127.0.0.1/api/auth/callback"] });
@@ -104,6 +104,11 @@ describe("scaffolding from @pontive/quickstarts", () => {
     expect(start.packages).toEqual(["@pontive/tanstack-start"]);
     expect(start.app).toMatchObject({ type: "web", redirectUris: ["http://localhost/api/auth/callback", "http://127.0.0.1/api/auth/callback"] });
     expect(start.steps.map((s) => s.path)).toEqual(["src/start.ts", "src/routes/__root.tsx", "src/routes/index.tsx"]);
+
+    const router = scaffoldPlan(detectProject(tempProject({ "package.json": { dependencies: { "react-router": "8", react: "19" }, devDependencies: { "@react-router/dev": "8", vite: "8" } } })), { api: false });
+    expect(router.packages).toEqual(["@pontive/react-router"]);
+    expect(router.app).toMatchObject({ type: "web", redirectUris: ["http://localhost/api/auth/callback", "http://127.0.0.1/api/auth/callback"] });
+    expect(router.steps.map((s) => s.path)).toEqual(["app/root.tsx", "app/routes.ts", "app/routes/auth.ts", "app/routes/home.tsx"]);
   });
 
   it("takes a Python guide's packages off its pip line, and says how to install without a virtual environment", () => {

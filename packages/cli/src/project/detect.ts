@@ -129,9 +129,12 @@ export function detectPackageManager(cwd: string, pkg: PackageJson): PackageMana
  */
 export function detectFramework(pkg: PackageJson): string | undefined {
   if (hasDependency(pkg, "next")) return "nextjs";
-  // Before React and Vue: a Nuxt app depends on vue, a TanStack Start app on react and vite.
+  // Before React and Vue: a Nuxt app depends on vue, a TanStack Start app and a
+  // React Router app in framework mode on react and vite. React Router as an
+  // SPA's router alone (no @react-router/dev) is the React guide's.
   if (hasDependency(pkg, "nuxt")) return "nuxt";
   if (hasDependency(pkg, "@tanstack/react-start")) return "tanstack-start";
+  if (hasDependency(pkg, "@react-router/dev")) return "react-router";
   if (hasDependency(pkg, "vite") && hasDependency(pkg, "react")) return "react";
   if (hasDependency(pkg, "vite") && hasDependency(pkg, "vue")) return "vue";
   if (hasDependency(pkg, "express")) return "express";

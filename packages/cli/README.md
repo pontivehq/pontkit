@@ -36,6 +36,7 @@ language:
 | Vue on Vite | `vite` and `vue` | `vue` | |
 | Nuxt | `nuxt` | `nuxt` | |
 | TanStack Start | `@tanstack/react-start` | `tanstack-start` | |
+| React Router (framework mode) | `@react-router/dev` | `react-router` | |
 | Express | `express`, or a `package.json` with no dependencies | `express` | `express-api` |
 | FastAPI | `fastapi` in `requirements.txt`, `pyproject.toml`, `Pipfile` or `setup.*`, or installed in `.venv` | `fastapi` | `fastapi-api` |
 | Flask | `flask`, the same way | `flask` | `flask-api` |
@@ -83,7 +84,8 @@ Then the instance. Signed out (`pontive login` is not available yet, so always
 for now), `init` calls `POST https://api.pontive.com/v1/unclaimed-instances`
 and writes:
 
-- **`.env.local`** (in a Nuxt app `.env`, the only env file Nuxt loads):
+- **`.env.local`** (`.env` in a Nuxt app, the only env file Nuxt loads, and in
+  a React Router app, whose template ignores it):
   `PONTIVE_ISSUER`, `PONTIVE_CLIENT_ID`, `PONTIVE_CLIENT_SECRET` (web apps),
   `PONTIVE_SESSION_SECRET` (generated on your machine), `PONTIVE_SECRET_KEY`,
   `PONTIVE_INSTANCE_ID`, and `PONTIVE_API_IDENTIFIER` and `API_URL` (Nuxt's
@@ -92,7 +94,7 @@ and writes:
 - **`.pontive/keyless.json`**: the instance, its issuer and app, its region,
   its expiry and the **claim token**, which is the instance's ownership. Keep
   it private.
-- **`.gitignore`**: `.env.local` (Nuxt's `.env`) and `.pontive/`.
+- **`.gitignore`**: `.env.local` (`.env` for Nuxt and React Router) and `.pontive/`.
 
 The secrets come back encrypted to a P-256 key the CLI generates for the call
 and keeps only in memory, so they never travel in a response body anything in
@@ -104,7 +106,7 @@ configured in `.env.local`, is used rather than replaced.
 | Option | |
 | --- | --- |
 | `--region <us\|eu\|au>` | Where the instance lives, for good. Default `PONTIVE_REGION`, else the region nearest you. |
-| `--framework <name>` | The guide: `nextjs`, `react`, `vue`, `nuxt`, `tanstack-start`, `express`, `fastapi`, `flask`, `django` or `go`, or an API's (`fastapi-api`), which is `--api`. Default: detected. |
+| `--framework <name>` | The guide: `nextjs`, `react`, `vue`, `nuxt`, `tanstack-start`, `react-router`, `express`, `fastapi`, `flask`, `django` or `go`, or an API's (`fastapi-api`), which is `--api`. Default: detected. |
 | `--api` | The framework's API guide: an API that accepts your app's access tokens. |
 | `--calls-api <name>` | The app calls an API of yours, made with `express`, `fastapi`, `flask`, `django` or `go`. |
 | `--instance <folder>` | Use the instance of the app or API in that folder. |

@@ -4,7 +4,7 @@ import { API_FRAMEWORKS, FRAMEWORKS, detectProject, djangoPackageOf, envFileIn, 
 
 describe("project detection", () => {
   it("knows every guide of @pontive/quickstarts, sign-in and API", () => {
-    expect(FRAMEWORKS).toEqual(["nextjs", "react", "vue", "nuxt", "tanstack-start", "express", "fastapi", "flask", "django", "go"]);
+    expect(FRAMEWORKS).toEqual(["nextjs", "react", "vue", "nuxt", "tanstack-start", "react-router", "express", "fastapi", "flask", "django", "go"]);
     expect(API_FRAMEWORKS).toEqual(["express", "fastapi", "flask", "django", "go"]);
   });
 
@@ -26,14 +26,20 @@ describe("project detection", () => {
     expect(detectProject(tempProject({ "package.json": { dependencies: { hono: "4" } } })).framework).toBeUndefined();
   });
 
-  it("detects Nuxt before Vue, and TanStack Start before React on Vite", () => {
+  it("detects Nuxt before Vue, and TanStack Start and React Router's framework mode before React on Vite", () => {
     expect(detectProject(tempProject({ "package.json": { dependencies: { nuxt: "^4.4.2", vue: "^3.5.30", "vue-router": "^5.0.4" } } })).framework).toBe("nuxt");
     const start = { dependencies: { "@tanstack/react-start": "latest", "@tanstack/react-router": "latest", react: "^19.2.0" }, devDependencies: { vite: "^8.0.0" } };
     expect(detectProject(tempProject({ "package.json": start })).framework).toBe("tanstack-start");
+    const framework = { dependencies: { "@react-router/node": "^8.5.5", "react-router": "^8.5.5", react: "^19.3.1" }, devDependencies: { "@react-router/dev": "^8.5.5", vite: "^8.0.3" } };
+    expect(detectProject(tempProject({ "package.json": framework })).framework).toBe("react-router");
+    // React Router as an SPA's router is the React guide's.
+    const spa = { dependencies: { "react-router": "^8.5.5", react: "^19.3.1" }, devDependencies: { vite: "^8.0.3" } };
+    expect(detectProject(tempProject({ "package.json": spa })).framework).toBe("react");
   });
 
-  it("puts the keys in the env file the framework loads: Nuxt's .env, else .env.local", () => {
+  it("puts the keys in the env file the guide names: .env for Nuxt and React Router, else .env.local", () => {
     expect(envFileOf("nuxt")).toBe(".env");
+    expect(envFileOf("react-router")).toBe(".env");
     expect(envFileOf("vue")).toBe(".env.local");
     expect(envFileOf("django")).toBe(".env.local");
     expect(envFileOf(undefined)).toBe(".env.local");

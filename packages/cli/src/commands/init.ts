@@ -550,14 +550,15 @@ export const command: Command = {
   name: "init",
   summary: "Add Pontive to this app or API, creating an unclaimed development instance when you have no account",
   help: `Detects the framework and writes its quick-start guide, the files the dashboard
-shows: Next.js, React (Vite), Vue (Vite), Nuxt, TanStack Start, Express, FastAPI,
-Flask, Django or Go. It installs
+shows: Next.js, React (Vite), Vue (Vite), Nuxt, TanStack Start, React Router,
+Express, FastAPI, Flask, Django or Go. It installs
 what the guide installs (npm, pnpm, yarn or bun; uv, poetry, or pip in the
 project's virtual environment; go get), creates the guide's new files, edits
 the framework's starter files where the guide's changes still fit, and replaces
 a file of yours only when you agree (or --yes). Signed out, it then creates an
-unclaimed development instance: its settings go to ${ENV_FILE} (Nuxt's .env,
-the only one it loads), its claim token to ${KEYLESS_FILE}, both gitignored.
+unclaimed development instance: its settings go to ${ENV_FILE} (.env for Nuxt,
+the only one it loads, and React Router), its claim token to ${KEYLESS_FILE},
+both gitignored.
 It lasts 7 days unless claimed (pontive claim). Lines already in the env file
 are never overwritten.
 
