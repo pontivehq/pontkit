@@ -1,7 +1,6 @@
 {
   "name": "@pontive/nuxt",
   "version": "1.33.30",
-  "private": true,
   "license": "MIT",
   "repository": {
     "type": "git",
