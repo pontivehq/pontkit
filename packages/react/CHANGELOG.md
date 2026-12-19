@@ -1,19 +1,5 @@
 # Changelog
 
-## [1.33.0](https://github.com/pontivehq/pontkit/compare/react-v1.33.29...react-v1.33.0) (2026-12-19)
-
-
-### Miscellaneous Chores
-
-* **react:** Synchronize pontkit versions
-
-
-### Dependencies
-
-* The following workspace dependencies were updated
-  * dependencies
-    * @pontive/pontkit-loader bumped from ^1.33.29 to ^1.33.0
-
 ## [1.33.29](https://github.com/pontivehq/pontkit/compare/react-v1.33.28...react-v1.33.29) (2026-12-19)
 
 
