@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.28](https://github.com/pontivehq/pontkit/compare/vue-v1.33.27...vue-v1.33.28) (2026-12-19)
+
+
+### Features
+
+* **vue:** server mode knows the session from the first render, and a path the router has no page for is a page load ([3521e1c](https://github.com/pontivehq/pontkit/commit/3521e1cd18c8cb60f29d1dbe491159a71bef03d5))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.27 to ^1.33.28
+
 ## [1.33.27](https://github.com/pontivehq/pontkit/compare/vue-v1.33.26...vue-v1.33.27) (2026-12-19)
 
 
