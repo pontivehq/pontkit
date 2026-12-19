@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.14](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.33.13...pontkit-loader-v1.33.14) (2026-12-19)
+
+
+### Bug Fixes
+
+* **react:** PontiveProvider, and the sign-in and sign-up pages default to /login and /signup ([d7bfd5f](https://github.com/revotech-group/pontkit/commit/d7bfd5fe2bfc22a1e2280624267e503db3e61664))
+
 ## [1.33.13](https://github.com/revotech-group/pontkit/compare/pontkit-loader-v1.33.12...pontkit-loader-v1.33.13) (2026-12-18)
 
 
