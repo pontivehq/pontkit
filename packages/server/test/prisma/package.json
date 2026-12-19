@@ -12,5 +12,8 @@
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "prisma": "7.10.1"
+  },
+  "overrides": {
+    "effect": "^3.22.6"
   }
 }
