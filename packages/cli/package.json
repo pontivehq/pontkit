@@ -1,6 +1,6 @@
 {
   "name": "pontive",
-  "version": "1.33.21",
+  "version": "1.33.22",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@pontive/quickstarts": "~0.0.3",
-    "@pontive/server": "^1.33.21",
+    "@pontive/server": "^1.33.22",
     "jose": "^6.2.3"
   }
 }

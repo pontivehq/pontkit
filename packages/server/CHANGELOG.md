@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.22](https://github.com/pontivehq/pontkit/compare/server-v1.33.21...server-v1.33.22) (2026-12-19)
+
+
+### Features
+
+* **server:** toPrisma, toDrizzle and toTypeOrm apply a resource filter in the ORM's own query ([0a455b1](https://github.com/pontivehq/pontkit/commit/0a455b199acc897781df1327999f337bcf28b298))
+
 ## [1.33.21](https://github.com/pontivehq/pontkit/compare/server-v1.33.20...server-v1.33.21) (2026-12-19)
 
 
