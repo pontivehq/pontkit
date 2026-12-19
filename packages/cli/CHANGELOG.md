@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.33.34](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.33...pontive-v1.33.34) (2026-12-19)
+
+
+### Features
+
+* **react-router:** @pontive/react-router, Pontive for React Router 8 framework mode ([35dad32](https://github.com/pontivehq/pontkit/commit/35dad32f57a94b8b25706f4f38730f0a8d768fe3))
+
+
+### Bug Fixes
+
+* **cli:** pontive init puts a Django guide's steps in the project's own settings package ([0e7202a](https://github.com/pontivehq/pontkit/commit/0e7202aeea23b011811ad7c24390b9f6f9227bf0))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.33 to ^1.33.34
+
 ## [1.33.33](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.32...pontive-v1.33.33) (2026-12-19)
 
 

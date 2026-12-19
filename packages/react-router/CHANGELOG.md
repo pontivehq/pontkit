@@ -1,0 +1,16 @@
+# Changelog
+
+## [1.33.34](https://github.com/pontivehq/pontkit/compare/react-router-v1.33.33...react-router-v1.33.34) (2026-12-19)
+
+
+### Features
+
+* **react-router:** @pontive/react-router, Pontive for React Router 8 framework mode ([35dad32](https://github.com/pontivehq/pontkit/commit/35dad32f57a94b8b25706f4f38730f0a8d768fe3))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/react bumped from ^1.33.33 to ^1.33.34
+    * @pontive/server bumped from ^1.33.33 to ^1.33.34

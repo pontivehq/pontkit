@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.33.34](https://github.com/pontivehq/pontkit/compare/server-v1.33.33...server-v1.33.34) (2026-12-19)
+
+
+### Features
+
+* **react-router:** @pontive/react-router, Pontive for React Router 8 framework mode ([35dad32](https://github.com/pontivehq/pontkit/commit/35dad32f57a94b8b25706f4f38730f0a8d768fe3))
+* **server:** providerTokens releases a user's provider token to an agent or an API's backend ([edc1e1d](https://github.com/pontivehq/pontkit/commit/edc1e1dfd806655c8be437f2d06944ac248b4ab8))
+
 ## [1.33.33](https://github.com/pontivehq/pontkit/compare/server-v1.33.32...server-v1.33.33) (2026-12-19)
 
 
