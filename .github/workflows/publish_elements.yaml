@@ -10,7 +10,6 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  id-token: write
 
 jobs:
   build:
@@ -154,6 +153,11 @@ jobs:
     # workflow and this environment.
     environment:
       name: npm
+    # Only this job may ask GitHub for the OIDC token npm's trusted publisher
+    # takes.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
