@@ -232,6 +232,53 @@ export function useAccessToken(): () => Promise<string> {
   }, [sdk]);
 }
 
+/** `useSignInWithRedirect()`'s options: `@pontive/oidc-client`'s `RedirectSignInOptions`. */
+export interface SignInWithRedirectOptions {
+  /** Where the app goes once signed in: a path on this origin. Defaults to the page that started the sign-in. */
+  returnTo?: string;
+  /** The user's email address or login ID, filled in on the hosted page. */
+  loginHint?: string;
+  /** The organization to sign in to. */
+  organizationId?: string;
+  /** `login` asks for the user's credentials again; `create` opens sign-up. */
+  prompt?: "login" | "create";
+  /** The scope to ask for. Defaults to the provider's, with the API's scopes. */
+  scope?: string | string[];
+}
+
+/**
+ * A function that sends the user to the instance's hosted sign-in page and
+ * back, for a public app (pontive-spec 06 W6): the authorization code flow
+ * with PKCE, finished by the provider when the hosted page sends the browser
+ * back to the app's root (or the provider's `redirectUri`), then on to
+ * `returnTo`:
+ *
+ * ```tsx
+ * const signInWithRedirect = useSignInWithRedirect();
+ * <button onClick={() => signInWithRedirect({ returnTo: "/account" })}>Sign in</button>
+ * ```
+ *
+ * Browser mode only: in server mode, link to the app server's login route.
+ */
+export function useSignInWithRedirect(): (options?: SignInWithRedirectOptions) => Promise<void> {
+  const { sdk } = usePontContext("useSignInWithRedirect");
+
+  return useCallback(
+    (options?: SignInWithRedirectOptions) => {
+      const own = (sdk as { signInWithRedirect?: (o?: SignInWithRedirectOptions) => Promise<void> }).signInWithRedirect;
+      if (typeof own !== "function") {
+        return Promise.reject(
+          new Error(
+            "@pontive/react: useSignInWithRedirect() needs an auth SDK with signInWithRedirect() (@pontive/oidc-client 1.17.5 or later)",
+          ),
+        );
+      }
+      return own.call(sdk, options);
+    },
+    [sdk],
+  );
+}
+
 /**
  * The account client the widgets use (the provider's `accountClient`, else the
  * default one it builds from the SDK and `apiBaseUrl`), for the calls an app

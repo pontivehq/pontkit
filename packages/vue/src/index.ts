@@ -29,7 +29,15 @@ export {
   useAccountClient,
   PONTIVE_KEY,
 } from "./pontive";
-export type { PontiveOptions, PontiveAuthState, PontiveContext, UseAuthReturn, User, Organization } from "./pontive";
+export type {
+  PontiveOptions,
+  PontiveAuthState,
+  PontiveContext,
+  UseAuthReturn,
+  SignInWithRedirectOptions,
+  User,
+  Organization,
+} from "./pontive";
 
 export { PontiveProvider } from "./provider";
 export { SignedIn, SignedOut, AuthResolved } from "./control";

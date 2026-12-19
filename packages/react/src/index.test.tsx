@@ -18,6 +18,7 @@ import {
   useAuthState,
   useSdk,
   useAccessToken,
+  useSignInWithRedirect,
   useSession,
 } from "./index";
 import type { AccountClient, AuthState, ProviderSdk, SessionChange } from "./types";
@@ -163,6 +164,31 @@ describe("PontiveProvider", () => {
     render(<PontiveProvider appId="a" domain="d" sdk={{} as unknown as ProviderSdk}><Old /></PontiveProvider>);
     await flush();
     expect(String(await refused)).toMatch(/oidc-client 1\.17\.1/);
+  });
+
+  it("signs in by redirect through the SDK, and says which SDK it needs when there is none", async () => {
+    const signInWithRedirect = vi.fn(async () => undefined);
+    const own = { signInWithRedirect } as unknown as ProviderSdk;
+    let started: Promise<void> | undefined;
+    function Probe() {
+      const signIn = useSignInWithRedirect();
+      started ??= signIn({ returnTo: "/account", prompt: "login" });
+      return null;
+    }
+    render(<PontiveProvider appId="a" domain="d" sdk={own}><Probe /></PontiveProvider>);
+    await flush();
+    await expect(started).resolves.toBeUndefined();
+    expect(signInWithRedirect).toHaveBeenCalledWith({ returnTo: "/account", prompt: "login" });
+
+    let refused: Promise<unknown> | undefined;
+    function Old() {
+      const signIn = useSignInWithRedirect();
+      refused ??= signIn().then(() => null, (err: unknown) => err);
+      return null;
+    }
+    render(<PontiveProvider appId="a" domain="d" sdk={{} as unknown as ProviderSdk}><Old /></PontiveProvider>);
+    await flush();
+    expect(String(await refused)).toMatch(/oidc-client 1\.17\.5/);
   });
 
   it("follows pont-auth-changed, and shows neither branch before it resolves", async () => {

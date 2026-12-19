@@ -29,6 +29,7 @@ const { defaultSdk } = vi.hoisted(() => ({
     getOrganization: () => ({ id: "org_1", roles: ["admin"], permissions: [] as string[] }),
     getAccessToken: () => Promise.resolve("token-1"),
     signOut: (_options?: { returnTo?: string }) => Promise.resolve(),
+    signInWithRedirect: (_options?: { returnTo?: string }) => Promise.resolve(),
   },
 }));
 vi.mock("@pontive/oidc-client", () => ({ Auth: defaultSdk, DEFAULT_SIGNIN_URL: "/login", DEFAULT_SIGNUP_URL: "/signup" }));
@@ -299,6 +300,15 @@ describe("useAuth", () => {
     await expect(api().getToken()).resolves.toBe("token-1");
     await api().signOut({ returnTo: "/" });
     expect(signOut).toHaveBeenCalledWith({ returnTo: "/" });
+  });
+
+  it("signs in by redirect through the SDK", async () => {
+    const { api } = probe();
+    await flushPromises();
+    const signInWithRedirect = vi.spyOn(defaultSdk, "signInWithRedirect");
+
+    await api().signInWithRedirect({ returnTo: "/account" });
+    expect(signInWithRedirect).toHaveBeenCalledWith({ returnTo: "/account" });
   });
 
   it("takes the user and organization from the server's session in server mode", async () => {

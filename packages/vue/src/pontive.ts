@@ -209,6 +209,34 @@ export interface UseAuthReturn {
   getToken(): Promise<string>;
   /** Signs out here and at Pontive, then goes to `returnTo` (default: the app's sign-out page). */
   signOut(options?: { returnTo?: string }): Promise<void>;
+  /**
+   * Sends the user to the instance's hosted sign-in page and back, for a
+   * public app (pontive-spec 06 W6): the authorization code flow with PKCE,
+   * finished when the hosted page sends the browser back to the app's root
+   * (or `redirectUri`), then on to `returnTo` through the router.
+   *
+   * ```ts
+   * const { signInWithRedirect } = useAuth();
+   * await signInWithRedirect({ returnTo: "/account" });
+   * ```
+   *
+   * Browser mode only: in server mode, link to the app server's login route.
+   */
+  signInWithRedirect(options?: SignInWithRedirectOptions): Promise<void>;
+}
+
+/** `signInWithRedirect()`'s options: `@pontive/oidc-client`'s `RedirectSignInOptions`. */
+export interface SignInWithRedirectOptions {
+  /** Where the app goes once signed in: a path on this origin. Defaults to the page that started the sign-in. */
+  returnTo?: string;
+  /** The user's email address or login ID, filled in on the hosted page. */
+  loginHint?: string;
+  /** The organization to sign in to. */
+  organizationId?: string;
+  /** `login` asks for the user's credentials again; `create` opens sign-up. */
+  prompt?: "login" | "create";
+  /** The scope to ask for. Defaults to the configured one, with the API's scopes. */
+  scope?: string | string[];
 }
 
 /**
@@ -225,6 +253,7 @@ export function useAuth(): UseAuthReturn {
   const calls = sdk as ProviderSdk & {
     getAccessToken?: () => Promise<string>;
     signOut?: (options?: { returnTo?: string }) => Promise<void>;
+    signInWithRedirect?: (options?: SignInWithRedirectOptions) => Promise<void>;
   };
 
   return {
@@ -245,6 +274,16 @@ export function useAuth(): UseAuthReturn {
         return Promise.reject(new Error("@pontive/vue: signOut() needs an auth SDK with signOut()"));
       }
       return calls.signOut(options);
+    },
+    signInWithRedirect(options) {
+      if (typeof calls.signInWithRedirect !== "function") {
+        return Promise.reject(
+          new Error(
+            "@pontive/vue: signInWithRedirect() needs an auth SDK with signInWithRedirect() (@pontive/oidc-client 1.17.5 or later)",
+          ),
+        );
+      }
+      return calls.signInWithRedirect(options);
     },
   };
 }

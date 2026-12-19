@@ -64,6 +64,7 @@ export {
   useSession,
   useSdk,
   useAccessToken,
+  useSignInWithRedirect,
   useAccountClient,
   SignedIn,
   SignedOut,
@@ -74,6 +75,7 @@ export type {
   PontiveProviderProps,
   ControlProps,
   AuthenticatedProps,
+  SignInWithRedirectOptions,
 } from "./provider";
 
 export type {
