@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.20](https://github.com/revotech-group/pontkit/compare/pontive-v1.33.19...pontive-v1.33.20) (2026-12-19)
+
+
+### Bug Fixes
+
+* **cli:** pontive migrate's help no longer names Pontive's development API ([a531d12](https://github.com/revotech-group/pontkit/commit/a531d12830a7041a7a9f95b790daa268e8499736))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.19 to ^1.33.20
+
 ## [1.33.19](https://github.com/revotech-group/pontkit/compare/pontive-v1.33.18...pontive-v1.33.19) (2026-12-19)
 
 
