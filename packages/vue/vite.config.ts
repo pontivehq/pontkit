@@ -10,7 +10,7 @@ export default defineConfig({
       fileName: (format, name) => `${name}.${format === "es" ? "js" : "cjs"}`,
     },
     rollupOptions: {
-      external: [/^next/, /^@pontive\//, "node:crypto", "node:http", "node:https"],
+      external: ["vue", "vue-router", /^@pontive\//],
     },
     sourcemap: true,
   },

@@ -1,14 +1,78 @@
 # @pontive/vue
 
-Pontive for Vue 3: the plugin that loads Pontive's web components (`pont-*`) and their element types. Vue mounts the elements directly; the app sets the provider's `sdk` to `Auth` from `@pontive/oidc-client`.
+Pontive for Vue 3: the `createPontive()` plugin, `<PontiveProvider>`, `useAuth()`, `requireAuth()` for Vue Router, `<SignedIn>` / `<SignedOut>`, and a component for each of Pontive's web components (`<Signin>`, `<Signup>`, `<AccountMenu>`, `<OrganizationSwitcher>`, `<MemberManagement>` and more).
 
 ```sh
-npm install @pontive/vue @pontive/oidc-client
+npm install @pontive/vue @pontive/pontkit-loader
 ```
+
+```ts
+// vite.config.ts: the dev proxy to your instance, from PONTIVE_ISSUER and PONTIVE_CLIENT_ID in .env.local
+import { pontive } from "@pontive/pontkit-loader/vite";
+export default defineConfig({ plugins: [vue(), pontive()] });
+```
+
+```ts
+// main.ts
+import { createPontive } from "@pontive/vue";
+
+const app = createApp(App);
+app.use(createPontive({ domain: "/__pontive", appId: import.meta.env.PONTIVE_CLIENT_ID }));
+app.use(router);
+app.mount("#app");
+```
+
+```vue
+<!-- App.vue: once, around the router's view -->
+<script setup lang="ts">
+import { PontiveProvider } from "@pontive/vue";
+</script>
+
+<template>
+  <PontiveProvider>
+    <RouterView />
+  </PontiveProvider>
+</template>
+```
+
+```ts
+// router: the sign-in page, and a page only a signed-in user sees
+import { requireAuth } from "@pontive/vue";
+
+routes: [
+  { path: "/login", component: () => import("./views/SignInView.vue") }, // <Signin />
+  { path: "/signup", component: () => import("./views/SignUpView.vue") }, // <Signup />
+  { path: "/", component: HomeView, beforeEnter: requireAuth() },
+];
+```
+
+```vue
+<!-- any component -->
+<script setup lang="ts">
+import { AccountMenu, useAuth } from "@pontive/vue";
+
+const { user, getToken } = useAuth();
+
+async function loadOrders() {
+  const res = await fetch("/api/orders", {
+    headers: { Authorization: `Bearer ${await getToken()}` },
+  });
+  return res.json();
+}
+</script>
+
+<template>
+  <p>Signed in as {{ user?.email }}</p>
+  <AccountMenu />
+</template>
+```
+
+The widgets load from Pontive's CDN at the release the platform decides; nothing in your bundle pins them. Inputs reach the elements as properties, so objects and arrays work as props, and their events are listeners (`@organization-changed`).
 
 ## Docs
 
-- The Vue binding: https://www.pontive.com/docs/sdk/bindings#vue
+- Quickstart: https://www.pontive.com/docs/quickstart/vue
+- Components, props and events: https://www.pontive.com/docs/sdk/bindings
 - The auth proxy: https://www.pontive.com/docs/sdk/auth-proxy
 
 ## Using Pontive with a coding agent

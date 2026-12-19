@@ -55,7 +55,14 @@ import {
   type ProviderInputProps,
   type ProviderSdk,
 } from "@pontive/react";
-import PontKit, { isPontElement } from "@pontive/vue";
+import {
+  createPontive,
+  isPontElement,
+  PontiveProvider as VuePontiveProvider,
+  requireAuth,
+  Signin as VueSignin,
+  useAuth,
+} from "@pontive/vue";
 import type { GlobalComponents } from "vue";
 import { loadWebComponents } from "@pontive/pontkit-loader";
 import { viteAuthProxy } from "@pontive/pontkit-loader/proxy";
@@ -112,7 +119,11 @@ export const typed: [
   NotAny<PontiveAuth>,
   NotAny<typeof PontiveProvider>,
   NotAny<typeof useSession>,
-  NotAny<typeof PontKit>,
+  NotAny<typeof createPontive>,
+  NotAny<ReturnType<typeof useAuth>["user"]>,
+  NotAny<typeof requireAuth>,
+  NotAny<typeof VuePontiveProvider>,
+  NotAny<typeof VueSignin>,
   NotAny<typeof isPontElement>,
   NotAny<typeof loadWebComponents>,
   NotAny<typeof viteAuthProxy>,
@@ -163,6 +174,7 @@ export const typed: [
   true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
   true, true, true, true, true, true, true, true, true, true, true,
   true, true, true, true, true, true, true, true, true,
+  true, true, true, true,
 ];
 
 export const elements: [

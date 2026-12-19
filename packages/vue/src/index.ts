@@ -1,45 +1,98 @@
 /**
- * Vue bindings for PontKit.
+ * `@pontive/vue`: Pontive for Vue 3.
  *
- * There are no wrapper components here, and that is the point: `pont-*` are
- * custom elements, so a Vue template mounts them directly once the compiler is
- * told not to resolve them as Vue components. What this package supplies is
- * the plugin that starts the CDN load, and the generated types that make
- * `<pont-signin>` resolve in a .vue file. The one thing a Vue app does that the
- * React binding does for it is inject the SDK into the provider:
- * `providerEl.sdk = Auth`, from `@pontive/oidc-client` (pontkit-core
- * docs/kit/provider.md).
+ * ```ts
+ * // main.ts
+ * app.use(createPontive({ domain: "/__pontive", appId: import.meta.env.PONTIVE_CLIENT_ID }));
+ * app.use(router);
+ * ```
  *
- * The React package needs wrappers because React's DOM handling does not: it
- * passes non-primitive props as attributes and does not listen for custom
- * events. Vue does both natively.
+ * ```vue
+ * <!-- App.vue -->
+ * <PontiveProvider>
+ *   <RouterView />
+ * </PontiveProvider>
+ * ```
+ *
+ * Then `useAuth()` in any component, `requireAuth()` on the routes that need
+ * a signed-in user, `<SignedIn>` / `<SignedOut>`, and a component for each
+ * widget (`<Signin />`, `<AccountMenu />` …), which loads from Pontive's CDN
+ * at the release the platform decides.
  */
-import type { App, Plugin } from "vue";
-import { loadWebComponents } from "@pontive/pontkit-loader";
 import { PONT_PREFIX } from "./elements.generated";
 
-export { PONT_ELEMENTS, PONT_PREFIX } from "./elements.generated";
+export {
+  createPontive,
+  useAuth,
+  useSession,
+  useSdk,
+  useAccountClient,
+  PONTIVE_KEY,
+} from "./pontive";
+export type { PontiveOptions, PontiveAuthState, PontiveContext, UseAuthReturn, User, Organization } from "./pontive";
+
+export { PontiveProvider } from "./provider";
+export { SignedIn, SignedOut, AuthResolved } from "./control";
+export { requireAuth } from "./router";
+export type { RequireAuthOptions, SigninRedirect } from "./router";
+
+export {
+  Signin,
+  Signup,
+  Invitation,
+  Consent,
+  AccountMenu,
+  OrganizationSwitcher,
+  AccountSettings,
+  MemberManagement,
+  Approvals,
+  Approval,
+  Checkout,
+  BillingPortal,
+  PricingTable,
+  PONT_ELEMENTS,
+  PONT_PREFIX,
+} from "./elements.generated";
+export type {
+  ProviderElementEvents as ProviderEvents,
+  SigninEvents,
+  SignupEvents,
+  InvitationEvents,
+  ConsentEvents,
+  AccountMenuEvents,
+  OrganizationSwitcherEvents,
+  AccountSettingsEvents,
+  MemberManagementEvents,
+  ApprovalsEvents,
+  ApprovalEvents,
+  CheckoutEvents,
+  BillingPortalEvents,
+  PricingTableEvents,
+  PontProviderElement,
+  PontSigninElement,
+  PontSignupElement,
+  PontInvitationElement,
+  PontConsentElement,
+  PontAccountMenuElement,
+  PontOrganizationSwitcherElement,
+  PontAccountSettingsElement,
+  PontMemberManagementElement,
+  PontApprovalsElement,
+  PontApprovalElement,
+  PontCheckoutElement,
+  PontBillingPortalElement,
+  PontPricingTableElement,
+} from "./elements.generated";
+
+export type { PontComponent, PontSlots } from "./wrap";
+export type * from "./types";
 
 /**
- * True for every PontKit tag (`pont-*`): the app-facing ones in PONT_ELEMENTS,
- * and the primitives and render-spec elements they contain.
+ * True for every PontKit tag (`pont-*`), for an app that writes the elements
+ * in its templates itself rather than using the components:
  *
- * A prefix rather than a list, because a template may hold any of them (a
- * render spec, `pont-signed-in`) and a tag Vue tries to resolve as a component
- * only warns at runtime.
- *
- *     app.config.compilerOptions.isCustomElement = isPontElement;
+ *     vue({ template: { compilerOptions: { isCustomElement: isPontElement } } })
  */
 export function isPontElement(tag: string): boolean {
   return tag.startsWith(PONT_PREFIX);
 }
-
-export const PontKit: Plugin = {
-  install(_app: App) {
-    // Fire-and-forget, like the React entry. A server render has no CDN to
-    // reach and loadWebComponents() returns null there rather than rejecting.
-    void loadWebComponents();
-  },
-};
-
-export default PontKit;

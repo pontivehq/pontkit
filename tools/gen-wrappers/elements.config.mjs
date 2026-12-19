@@ -14,10 +14,13 @@
  *   screen and then removes it (the flow widgets). The composites render their
  *   own children and have no such contract, so their wrappers offer no
  *   `fallback` prop.
- * - `react: false`: Vue types only. `pont-signed-in` / `pont-signed-out`
- *   detach their children, which React must keep owning; the React package has
+ * - `react: false`, and no `name`: typed for a Vue template, wrapped by
+ *   neither binding. `pont-signed-in` / `pont-signed-out` detach their
+ *   children, which a framework must keep owning; both packages have
  *   `SignedIn` / `SignedOut` components over the provider's
  *   `pont-auth-changed` instead (pontkit-core docs/kit/provider.md).
+ * - The provider's raw wrapper (`ProviderElement`) is composed by each
+ *   package's `PontiveProvider`, which adds the SDK and the auth state.
  *
  * Every `pont-*` event the manifest lists for an element becomes a callback
  * prop (`pont-organization-changed` -> `onOrganizationChanged`), called with
