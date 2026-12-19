@@ -4,7 +4,7 @@ import { API_FRAMEWORKS, FRAMEWORKS, detectProject, installCommand, projectName 
 
 describe("project detection", () => {
   it("knows every guide of @pontive/quickstarts, sign-in and API", () => {
-    expect(FRAMEWORKS).toEqual(["nextjs", "react", "express", "fastapi", "flask", "django", "go"]);
+    expect(FRAMEWORKS).toEqual(["nextjs", "react", "vue", "express", "fastapi", "flask", "django", "go"]);
     expect(API_FRAMEWORKS).toEqual(["express", "fastapi", "flask", "django", "go"]);
   });
 
@@ -18,8 +18,9 @@ describe("project detection", () => {
     expect(detectProject(dir)).toMatchObject({ language: "javascript", framework: "nextjs", packageManager: "pnpm", srcDir: true, nextMajor: 16 });
   });
 
-  it("detects React on Vite and Express; a package.json with no dependencies is the Express guide's start", () => {
+  it("detects React and Vue on Vite, and Express; a package.json with no dependencies is the Express guide's start", () => {
     expect(detectProject(tempProject({ "package.json": { devDependencies: { vite: "7" }, dependencies: { react: "19" } } })).framework).toBe("react");
+    expect(detectProject(tempProject({ "package.json": { devDependencies: { vite: "8" }, dependencies: { vue: "3", "vue-router": "5" } } })).framework).toBe("vue");
     expect(detectProject(tempProject({ "package.json": { dependencies: { express: "5" } } })).framework).toBe("express");
     expect(detectProject(tempProject({ "package.json": { name: "x" } })).framework).toBe("express");
     expect(detectProject(tempProject({ "package.json": { dependencies: { hono: "4" } } })).framework).toBeUndefined();

@@ -87,6 +87,13 @@ describe("scaffolding from @pontive/quickstarts", () => {
     expect(plan.app).toMatchObject({ type: "spa", redirectUris: ["http://localhost/", "http://127.0.0.1/"] });
   });
 
+  it("plans Vue's: its packages, a spa app, and its files", () => {
+    const plan = scaffoldPlan(detectProject(tempProject({ "package.json": { dependencies: { vue: "3" }, devDependencies: { vite: "8" } } })), { api: false });
+    expect(plan.packages).toEqual(["@pontive/vue", "@pontive/pontkit-loader"]);
+    expect(plan.app).toMatchObject({ type: "spa", redirectUris: ["http://localhost/", "http://127.0.0.1/"] });
+    expect(plan.steps.map((s) => s.path)).toEqual(["vite.config.ts", "src/main.ts", "src/App.vue", "src/router/index.ts", "src/views/HomeView.vue"]);
+  });
+
   it("takes a Python guide's packages off its pip line, and says how to install without a virtual environment", () => {
     expect(guidePackages(guide("fastapi")!)).toEqual(["fastapi[standard]", "pontive[fastapi]", "python-dotenv"]);
     expect(guidePackages(guide("go-api")!)).toEqual(["github.com/pontivehq/pontive-go/resourceserver"]);

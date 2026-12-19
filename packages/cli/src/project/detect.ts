@@ -110,6 +110,7 @@ export function detectPackageManager(cwd: string, pkg: PackageJson): PackageMana
 export function detectFramework(pkg: PackageJson): string | undefined {
   if (hasDependency(pkg, "next")) return "nextjs";
   if (hasDependency(pkg, "vite") && hasDependency(pkg, "react")) return "react";
+  if (hasDependency(pkg, "vite") && hasDependency(pkg, "vue")) return "vue";
   if (hasDependency(pkg, "express")) return "express";
   if (Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).length === 0) return "express";
 

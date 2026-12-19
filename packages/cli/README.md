@@ -33,6 +33,7 @@ language:
 | --- | --- | --- | --- |
 | Next.js | `next` | `nextjs` | |
 | React on Vite | `vite` and `react` | `react` | |
+| Vue on Vite | `vite` and `vue` | `vue` | |
 | Express | `express`, or a `package.json` with no dependencies | `express` | `express-api` |
 | FastAPI | `fastapi` in `requirements.txt`, `pyproject.toml`, `Pipfile` or `setup.*`, or installed in `.venv` | `fastapi` | `fastapi-api` |
 | Flask | `flask`, the same way | `flask` | `flask-api` |
@@ -99,7 +100,7 @@ configured in `.env.local`, is used rather than replaced.
 | Option | |
 | --- | --- |
 | `--region <us\|eu\|au>` | Where the instance lives, for good. Default `PONTIVE_REGION`, else the region nearest you. |
-| `--framework <name>` | The guide: `nextjs`, `react`, `express`, `fastapi`, `flask`, `django` or `go`, or an API's (`fastapi-api`), which is `--api`. Default: detected. |
+| `--framework <name>` | The guide: `nextjs`, `react`, `vue`, `express`, `fastapi`, `flask`, `django` or `go`, or an API's (`fastapi-api`), which is `--api`. Default: detected. |
 | `--api` | The framework's API guide: an API that accepts your app's access tokens. |
 | `--calls-api <name>` | The app calls an API of yours, made with `express`, `fastapi`, `flask`, `django` or `go`. |
 | `--instance <folder>` | Use the instance of the app or API in that folder. |
