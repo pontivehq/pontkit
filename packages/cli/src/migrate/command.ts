@@ -108,7 +108,7 @@ Source options:
 
 Environment:
   PONTIVE_SECRET_KEY            The instance's secret key (required; never a flag)
-  PONTIVE_MGMT_URL              Another management API (development), e.g. https://api.us.pontive-dev.com
+  PONTIVE_MGMT_URL              Another management API than the key's region's (api.{region}.pontive.com)
   Each provider's own credentials, as listed above.`;
 
 function api(ctx: Context): PontiveApi {
