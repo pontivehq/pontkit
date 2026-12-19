@@ -3911,6 +3911,64 @@
         "parent": "fin-2026"
       },
       "action": "doc:share"
+    },
+    {
+      "name": "explain with ancestors as text",
+      "error": "invalid_option",
+      "answer": {
+        "kind": "conditional",
+        "conditions": {
+          "organizations": [],
+          "subtrees": [
+            {
+              "type": "folder",
+              "external_id": "fin",
+              "include_self": false,
+              "roles": [
+                "editor"
+              ]
+            }
+          ],
+          "resources": [
+            {
+              "type": "doc",
+              "external_id": "doc-4",
+              "roles": [
+                "viewer"
+              ]
+            }
+          ],
+          "any_organization": false
+        },
+        "suspended_organizations": [],
+        "via_descendant": [],
+        "missing_external_id": 0,
+        "more_actions": {
+          "doc:update": {
+            "kind": "conditional",
+            "conditions": {
+              "subtrees": [
+                {
+                  "type": "folder",
+                  "external_id": "fin",
+                  "include_self": false,
+                  "roles": [
+                    "editor"
+                  ]
+                }
+              ]
+            }
+          },
+          "doc:delete": {
+            "kind": "none"
+          }
+        }
+      },
+      "explain_row": {
+        "id": "doc-1",
+        "organization": "acct-7",
+        "ancestors": "[\"org:acct-7\",\"folder:fin\"]"
+      }
     }
   ]
 }

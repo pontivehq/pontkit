@@ -125,6 +125,10 @@ export class ActionFilter {
     const need = (key: keyof ExplainRow) => {
       if (row[key] === undefined) throw new ResourceFilterError("missing_column", key, `explain needs the row's ${key}`);
     };
+    if (typeof (row.ancestors as unknown) === "string") {
+      // A JSON array read back as text would be matched character by character.
+      throw new ResourceFilterError("invalid_option", "ancestors", "the row's ancestors is a list of ids, not a string");
+    }
     const c = this.conditions;
     const suspended = new Set(this.suspended_organizations.map(plainValue));
 

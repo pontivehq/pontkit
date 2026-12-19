@@ -11,7 +11,7 @@ import { ResourceFilterError } from "./errors";
 import { ResourceFilter, type ExplainRow } from "./filter";
 import type { ToSqlOptions } from "./sql";
 
-const PIN = "daaf1f85943641283e61be1893ba03abc89b7f05539c21067196503004a53163";
+const PIN = "f3ca8c573b1bb0eda37f2f15405450496756019d4b430a0c3744747e928647bc";
 
 const raw = readFileSync(new URL("./testdata/resource-filter-vectors.json", import.meta.url));
 

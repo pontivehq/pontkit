@@ -176,7 +176,7 @@ const filter = await pontive.authz.filter({
   action: "doc:read",
   resource: { type: "doc" },
   context: {
-    identify_by: "external_id",                 // name rows by your own ids
+    identify_by: { organizations: "external_id", resources: "external_id" }, // name rows by your own ids
     more_actions: ["doc:update"],               // up to 5, each a column in `select`
   },
 });
@@ -211,7 +211,8 @@ resources, and the helper renders each:
   `context.exclude_suspended: false` and exclude them in your own query.
 - **Why a row is shown.** `filter.explain({ id, organization, ancestors })`
   names the entry that admits it, with its roles, or `null`; with an action,
-  that action's filter. Why a row is not shown is `POST /v1/authz/explain`.
+  that action's filter. `ancestors` is an array: a JSON column read back as
+  text is parsed first. Why a row is not shown is `POST /v1/authz/explain`.
 - **Keeping it.** An answer may be kept for its `max-age` (10 s). Pass it
   back as `previous` and Pontive answers `304` when nothing changed, which
   gives you the same filter: `await pontive.authz.filter(request, { previous })`.
