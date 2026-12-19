@@ -34,7 +34,7 @@ describe("catalog templates", () => {
       template: { key: "ai_credits_starter", version: "2026-12", parameters: { key_prefix: "acme", currency: "EUR", markup: "0.3" } },
     };
     const { pontive, seen } = client((url) => {
-      if (url.pathname.endsWith("/render")) return json(200, { document });
+      if (url.pathname.endsWith("/preview")) return json(200, { document });
       if (url.pathname.endsWith("/import")) return json(200, { object: "catalog_import_plan", conflicts: [] });
       const page = Number(url.searchParams.get("page") ?? 1);
       return json(200, { object: "list", data: page === 1 ? [template] : [], pagination: { page, limit: 1, total: 1, has_more: false } });
@@ -44,13 +44,13 @@ describe("catalog templates", () => {
     for await (const t of pontive.billing.catalog.templates.list({ limit: 1 })) keys.push(t.key);
     expect(keys).toEqual(["ai_credits_starter"]);
 
-    const rendered = await pontive.billing.catalog.templates.render("ai_credits_starter", { parameters: { key_prefix: "acme", currency: "EUR" } });
+    const rendered = await pontive.billing.catalog.templates.preview("ai_credits_starter", { parameters: { key_prefix: "acme", currency: "EUR" } });
     expect(rendered.document).toEqual(document);
     await pontive.billing.catalog.import({ document: rendered.document, mode: "create_only", dry_run: true });
 
     expect(seen.map((s) => [s.method, s.url.pathname, s.body])).toEqual([
       ["GET", "/v1/billing/catalog/templates", undefined],
-      ["POST", "/v1/billing/catalog/templates/ai_credits_starter/render", { parameters: { key_prefix: "acme", currency: "EUR" } }],
+      ["POST", "/v1/billing/catalog/templates/ai_credits_starter/preview", { parameters: { key_prefix: "acme", currency: "EUR" } }],
       ["POST", "/v1/billing/catalog/import", { document, mode: "create_only", dry_run: true }],
     ]);
   });

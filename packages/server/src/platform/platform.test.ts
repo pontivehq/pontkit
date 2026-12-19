@@ -89,7 +89,9 @@ describe("PontivePlatform", () => {
       token: "1765790400.abc",
       expires_at: "2026-12-15T09:45:00Z",
     };
-    const f = fakeFetch((req) => (req.method === "GET" ? json(200, preview) : json(200, { object: "project", id: "proj_1", tenancy_mode: "b2b" })));
+    const f = fakeFetch((req) =>
+      req.url.pathname.endsWith("/upgrade/preview") ? json(200, preview) : json(200, { object: "project", id: "proj_1", tenancy_mode: "b2b" }),
+    );
     const platform = new PontivePlatform({ workspaceKey: "pontive_wsk_abc", fetch: f.fn, env: {} });
 
     const got = await platform.projects.previewUpgrade("proj_1");
@@ -97,6 +99,8 @@ describe("PontivePlatform", () => {
     expect(got.charges?.b2b_project_recurring).toBe("90.00");
     const project = await platform.projects.upgrade("proj_1", { token: got.token });
     expect(project.tenancy_mode).toBe("b2b");
+    expect(f.calls[0].method).toBe("POST");
+    expect(f.calls[0].url.pathname).toBe("/v1/projects/proj_1/upgrade/preview");
     expect(f.calls[1].method).toBe("POST");
     expect(f.calls[1].url.pathname).toBe("/v1/projects/proj_1/upgrade");
     expect(JSON.parse(f.calls[1].body ?? "{}")).toEqual({ token: "1765790400.abc" });

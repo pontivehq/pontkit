@@ -395,7 +395,7 @@ of its version's month on a rate card priced earlier, is refused as
 too. A future `effective_at` schedules the change: until then, a model new in
 the version is priced at the rate card's default rate.
 
-`templates.render(key, body?)` still answers the document, headed by
+`templates.preview(key, body?)` still answers the document, headed by
 `"template": { key, version, parameters }`, to read or edit before importing
 it as `document`. An unknown template or version is `NotFoundError`
 (`template_not_found`), and an invalid parameter `UnprocessableEntityError`
