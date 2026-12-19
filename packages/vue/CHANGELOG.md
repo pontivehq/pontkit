@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.32](https://github.com/pontivehq/pontkit/compare/vue-v1.33.31...vue-v1.33.32) (2026-12-19)
+
+
+### Features
+
+* **cli:** pontive init knows Nuxt and TanStack Start, from @pontive/quickstarts 0.0.5 ([e25c2dc](https://github.com/pontivehq/pontkit/commit/e25c2dc93790d2989ad84012a4fe4e2abf0c014c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.31 to ^1.33.32
+
 ## [1.33.31](https://github.com/pontivehq/pontkit/compare/vue-v1.33.30...vue-v1.33.31) (2026-12-19)
 
 
