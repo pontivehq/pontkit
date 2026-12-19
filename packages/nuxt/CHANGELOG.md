@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.30](https://github.com/pontivehq/pontkit/compare/nuxt-v1.33.29...nuxt-v1.33.30) (2026-12-19)
+
+
+### Reverts
+
+* release [#221](https://github.com/pontivehq/pontkit/issues/221), which set every package to 1.33.0 ([70b54c0](https://github.com/pontivehq/pontkit/commit/70b54c0d1e47de041eb42271653a9a24c76a4c8f))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.29 to ^1.33.30
+    * @pontive/vue bumped from ^1.33.29 to ^1.33.30
+
 ## [1.33.29](https://github.com/pontivehq/pontkit/compare/nuxt-v1.33.28...nuxt-v1.33.29) (2026-12-19)
 
 

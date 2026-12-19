@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.30](https://github.com/pontivehq/pontkit/compare/pontkit-loader-v1.33.29...pontkit-loader-v1.33.30) (2026-12-19)
+
+
+### Reverts
+
+* release [#221](https://github.com/pontivehq/pontkit/issues/221), which set every package to 1.33.0 ([70b54c0](https://github.com/pontivehq/pontkit/commit/70b54c0d1e47de041eb42271653a9a24c76a4c8f))
+
 ## [1.33.29](https://github.com/pontivehq/pontkit/compare/pontkit-loader-v1.33.28...pontkit-loader-v1.33.29) (2026-12-19)
 
 
