@@ -5,7 +5,7 @@
  * the base path rather than the auth hostname:
  *
  * ```ts
- * <Provider domain="/__pontive" appId={appId} ... />
+ * <PontiveProvider domain="/__pontive" appId={appId} ... />
  * ```
  *
  * - `authProxyRewrites` — Next.js, through `next.config.js` rewrites.

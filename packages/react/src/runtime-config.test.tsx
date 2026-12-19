@@ -9,9 +9,9 @@ vi.mock("@pontive/pontkit-loader", async (original) => ({
   ...(await original<typeof import("@pontive/pontkit-loader")>()),
   loadWebComponents,
 }));
-vi.mock("@pontive/oidc-client", () => ({ Auth: { name: "oidc-client" } }));
+vi.mock("@pontive/oidc-client", () => ({ Auth: { name: "oidc-client" }, DEFAULT_SIGNIN_URL: "/login", DEFAULT_SIGNUP_URL: "/signup" }));
 
-const { Provider } = await import("./index");
+const { PontiveProvider } = await import("./index");
 
 class FakeProvider extends HTMLElement {
   sdk: unknown;
@@ -38,9 +38,9 @@ const runtimeConfig = {
 
 describe("the provider's runtime config", () => {
   it("is handed to the loader with the domain, once", async () => {
-    const { rerender } = render(createElement(Provider, { appId: "app", domain: "/api/auth", runtimeConfig }));
+    const { rerender } = render(createElement(PontiveProvider, { appId: "app", domain: "/api/auth", runtimeConfig }));
     await act(async () => {});
-    rerender(createElement(Provider, { appId: "app", domain: "/api/auth", runtimeConfig }));
+    rerender(createElement(PontiveProvider, { appId: "app", domain: "/api/auth", runtimeConfig }));
     await act(async () => {});
 
     expect(loadWebComponents).toHaveBeenCalledTimes(1);
@@ -48,7 +48,7 @@ describe("the provider's runtime config", () => {
   });
 
   it("is never set on the element", async () => {
-    const { container } = render(createElement(Provider, { appId: "app", domain: "/api/auth", runtimeConfig }));
+    const { container } = render(createElement(PontiveProvider, { appId: "app", domain: "/api/auth", runtimeConfig }));
     await act(async () => {});
     const el = container.querySelector("pont-provider") as unknown as FakeProvider;
 
@@ -59,7 +59,7 @@ describe("the provider's runtime config", () => {
   });
 
   it("without one, the loader reads it itself", async () => {
-    render(createElement(Provider, { appId: "app", domain: "/api/auth" }));
+    render(createElement(PontiveProvider, { appId: "app", domain: "/api/auth" }));
     await act(async () => {});
 
     expect(loadWebComponents).toHaveBeenCalledWith({ domain: "/api/auth", runtimeConfig: undefined });
@@ -68,13 +68,13 @@ describe("the provider's runtime config", () => {
 
 describe("a provider whose props are still on their way (propsPending)", () => {
   it("holds the kit, then loads it once, with the props that came", async () => {
-    const { rerender } = render(createElement(Provider, { propsPending: true } as never));
+    const { rerender } = render(createElement(PontiveProvider, { propsPending: true } as never));
     await act(async () => {});
     expect(loadWebComponents).not.toHaveBeenCalled();
 
-    rerender(createElement(Provider, { appId: "app", domain: "/api/auth", runtimeConfig, propsPending: false }));
+    rerender(createElement(PontiveProvider, { appId: "app", domain: "/api/auth", runtimeConfig, propsPending: false }));
     await act(async () => {});
-    rerender(createElement(Provider, { appId: "app", domain: "/api/auth", runtimeConfig, propsPending: false }));
+    rerender(createElement(PontiveProvider, { appId: "app", domain: "/api/auth", runtimeConfig, propsPending: false }));
     await act(async () => {});
 
     expect(loadWebComponents).toHaveBeenCalledTimes(1);
@@ -82,7 +82,7 @@ describe("a provider whose props are still on their way (propsPending)", () => {
   });
 
   it("is never told to the element", async () => {
-    const { container } = render(createElement(Provider, { appId: "app", domain: "/api/auth", propsPending: true }));
+    const { container } = render(createElement(PontiveProvider, { appId: "app", domain: "/api/auth", propsPending: true }));
     await act(async () => {});
     const el = container.querySelector("pont-provider") as unknown as FakeProvider;
 

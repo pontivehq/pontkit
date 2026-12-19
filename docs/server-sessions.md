@@ -345,7 +345,7 @@ route answers instead: `{ organization }`, or the refusal's code
 
 ## The provider's props
 
-`pontive.providerProps()` gives the `<Provider>` what the server knows: `appId`, `domain` (the
+`pontive.providerProps()` gives the `<PontiveProvider>` what the server knows: `appId`, `domain` (the
 SDK's own route for a confidential app, the auth proxy's path for a browser-SDK app) and, in
 keyless mode, `claimUrl`. A confidential app also gets `mode: "server"`, and its sign-in and
 sign-up pages as `signinUrl` and `signupUrl`

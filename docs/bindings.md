@@ -5,12 +5,12 @@ CDN at the release the platform decides.
 
 | Package | What |
 |---|---|
-| `@pontive/react` | `Provider`, the hooks and control components, the widget wrappers |
+| `@pontive/react` | `PontiveProvider`, the hooks and control components, the widget wrappers |
 | `@pontive/nextjs` | `.` re-exports `@pontive/react`; `./server` is the auth proxy and server sessions |
 | `@pontive/vue` | the loader plugin, `isPontElement`, `PONT_ELEMENTS` and the element types |
 | `@pontive/pontkit-loader` | resolves the release (`/v1/frontend/runtime-config`), loads its module and stylesheet with SRI |
 
-Core never imports the auth SDK: `<pont-provider>` is given one (`sdk`). The React `Provider`
+Core never imports the auth SDK: `<pont-provider>` is given one (`sdk`). The React `PontiveProvider`
 injects `Auth` from `@pontive/oidc-client` (a dependency of `@pontive/react`); Vue and
 plain pages set it themselves.
 
@@ -18,13 +18,13 @@ plain pages set it themselves.
 
 ```tsx
 import {
-  Provider, SignedIn, SignedOut, Signin, AccountMenu,
+  PontiveProvider, SignedIn, SignedOut, Signin, AccountMenu,
   OrganizationSwitcher, useAuthState,
 } from "@pontive/react";
 
 export function App() {
   return (
-    <Provider
+    <PontiveProvider
       appId="app_123"
       domain="/__pontive"                       // the auth proxy, or the auth hostname
       apiBaseUrl="https://api.us.pontive.com"   // the account widgets' gateway
@@ -37,19 +37,21 @@ export function App() {
         <OrganizationSwitcher onOrganizationChanged={(e) => reload(e.detail.organizationId)} />
         <AccountMenu accountSettingsUrl="/account" />
       </SignedIn>
-    </Provider>
+    </PontiveProvider>
   );
 }
 ```
 
-### `Provider`
+### `PontiveProvider`
 
 Renders `<pont-provider>` and does the one thing the element can't: it **injects the SDK**.
 By default that is `Auth` from `@pontive/oidc-client`, installed with this package, so an app
 that imports the same package shares one instance. Pass `sdk` to use another client.
 
 Its props are the element's inputs, as properties: `appId`, `domain` (required), `locales`,
-`signinUrl`, `signupUrl`, `invitationUrl`, `signinRedirectUrl`, `continueHereUrl`, `scope`,
+`signinUrl` and `signupUrl` (default `/login` and `/signup`, the server SDKs' paths: the sign-in
+widget goes on the first, the sign-up widget on the second, and `<Authenticated>` sends a
+signed-out visitor to the first), `invitationUrl`, `signinRedirectUrl`, `continueHereUrl`, `scope`,
 `organizationId`, `apiBaseUrl`, `loginHint`, `autoRedirect`, `theme`, `claimUrl` (the development
 banner's claim link, which the server sets in keyless mode), `headers`,
 `accountClient`, `config` (your own SDK callbacks, chained after the provider's; never call
@@ -79,8 +81,8 @@ recent sign-in. The two billing widgets are
 beta: they need the instance's `billing` capability, the `pontive:billing:read` and
 `pontive:billing:pay` scopes and refresh tokens (pontkit-core `docs/kit/checkout.md` and
 `docs/kit/billing-portal.md`). `PricingTable` is beta too and needs the capability, but no
-sign-in, no scope and no `Provider`: it reads the instance's public plans with `instanceId` and
-`region` or `apiBaseUrl`, and inside a `Provider` takes its `apiBaseUrl`
+sign-in, no scope and no `PontiveProvider`: it reads the instance's public plans with `instanceId` and
+`region` or `apiBaseUrl`, and inside a `PontiveProvider` takes its `apiBaseUrl`
 (pontkit-core `docs/kit/pricing-table.md`; billing-svc P130). `Checkout` and `BillingPortal` take
 `layout="page"` to lay the widget out as a whole page, as the hosted checkout and portal on the
 billing host do (`BillingLayout`, default `embedded`; billing-svc P142). Props are assigned as element properties once the
@@ -144,14 +146,14 @@ the detail; the binding listens for the events instead and never sets those prop
 components, with no wrapper file. They server-render safely: the tags go out empty and upgrade
 when the bundle loads.
 
-Its `Provider` also passes the App Router to the SDK (`config.navigate`, `@pontive/oidc-client`
+Its `PontiveProvider` also passes the App Router to the SDK (`config.navigate`, `@pontive/oidc-client`
 1.13.0), so "Sign up" on the sign-in page and "Sign in" on the sign-up page are a route change, not
 a page load, and so are Back and Forward between them. Nothing to set up; an app's own
 `config.navigate` wins, and outside the App Router the switch loads the page. A React app with a
 router of its own passes it the same way: `config={{ navigate: (path) => navigate(path) }}`.
 
 In the root layout, wrap the page in `pontive.Provider` (`@pontive/nextjs/server`'s
-`pontiveAuth()`), which gives the `Provider` its `appId`, `domain` and `claimUrl` from the
+`pontiveAuth()`), which gives the `PontiveProvider` its `appId`, `domain` and `claimUrl` from the
 server ([the environment variables](keyless.md#the-variables)): the client id then never needs
 a `NEXT_PUBLIC_` copy, and in keyless mode the development banner's **Claim it** goes to the
 app's claim route. The layout does not wait for them
@@ -192,6 +194,6 @@ elements are wrapped, and under what names, is `WRAPPED` in `tools/gen-wrappers/
 the app-facing ones only, not the `pont-prim-*` primitives nor the render-spec elements.
 Generated: `packages/react/src/elements.generated.ts` (the wrappers and their `…Events` props,
 from the manifest's events) and `packages/vue/src/elements.generated.ts`. Hand-written: the props
-(`packages/react/src/types.ts`), `Provider`, the hooks and the control components
+(`packages/react/src/types.ts`), `PontiveProvider`, the hooks and the control components
 (`packages/react/src/provider.ts`). `npm run gen:check` fails CI when the output drifts from the
 installed core.

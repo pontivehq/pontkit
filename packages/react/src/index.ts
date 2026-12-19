@@ -5,7 +5,7 @@
  *
  * Generated: the element wrappers and their `on…` event props
  * (./elements.generated.ts, from core's custom-elements.json).
- * Hand-written: the props (./types.ts), `Provider`, the hooks and the control
+ * Hand-written: the props (./types.ts), `PontiveProvider`, the hooks and the control
  * components (./provider.ts).
  */
 export {
@@ -59,7 +59,7 @@ export type {
 export { preloadKit } from "./wrap";
 
 export {
-  Provider,
+  PontiveProvider,
   useAuthState,
   useSession,
   useSdk,
@@ -71,7 +71,7 @@ export {
   Authenticated,
 } from "./provider";
 export type {
-  ProviderProps,
+  PontiveProviderProps,
   ControlProps,
   AuthenticatedProps,
 } from "./provider";

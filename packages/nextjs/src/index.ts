@@ -1,5 +1,5 @@
 /**
- * The React bindings, re-exported, with a `Provider` that passes the App
+ * The React bindings, re-exported, with a `PontiveProvider` that passes the App
  * Router to the SDK (./provider.ts): the switch between the app's sign-in and
  * sign-up pages is then a route change, not a page load.
  *
@@ -14,7 +14,7 @@
  */
 export * from "@pontive/react";
 // Named here, so it is this one and not the React entry's.
-export { Provider } from "./provider";
+export { PontiveProvider } from "./provider";
 // pontive.Provider's client half (@pontive/nextjs/server renders it).
 export { ServerPropsProvider } from "./server-props";
 export type { ServerPropsProviderProps, StreamedProviderProps } from "./server-props";

@@ -36,7 +36,7 @@ https://app.acme.com/__pontive/oauth2/token  →  https://<auth-host>/oauth2/tok
 **Point the SDK at the base path** instead of the auth hostname:
 
 ```tsx
-<Provider domain="/__pontive" appId={appId} signinUrl="/signin" signupUrl="/signup" />
+<PontiveProvider domain="/__pontive" appId={appId} signinUrl="/signin" signupUrl="/signup" />
 ```
 
 Those two have to agree. The helpers below derive both from one setting where

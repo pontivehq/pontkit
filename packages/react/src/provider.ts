@@ -9,7 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Auth } from "@pontive/oidc-client";
+import { Auth, DEFAULT_SIGNIN_URL, DEFAULT_SIGNUP_URL } from "@pontive/oidc-client";
 import { ProviderElement } from "./elements.generated";
 import type {
   PontProviderElement,
@@ -24,7 +24,7 @@ import type {
 } from "./types";
 
 /**
- * `<Provider>`: `<pont-provider>` for React.
+ * `<PontiveProvider>`: `<pont-provider>` for React.
  *
  * What the element can't do for itself is get the SDK: core never imports the
  * auth client, it is injected (`provider.sdk = Auth`, pontkit-core
@@ -38,7 +38,7 @@ import type {
  * server is safe; the element only calls it in the browser.
  */
 
-export interface ProviderProps
+export interface PontiveProviderProps
   extends ProviderInputProps,
     ProviderElementEvents {
   children?: React.ReactNode;
@@ -54,8 +54,8 @@ interface PontContextValue {
   session: SessionChange | null;
   /** The SDK the provider injected. */
   sdk: ProviderSdk;
-  /** `<Authenticated>`'s default redirect target. */
-  signinUrl: string | null;
+  /** `<Authenticated>`'s default redirect target: the provider's `signinUrl`, else `/login`. */
+  signinUrl: string;
   /** The `<pont-provider>` element, once mounted. */
   element: PontProviderElement | null;
 }
@@ -68,21 +68,22 @@ function usePontContext(caller: string): PontContextValue {
 
   if (value === undefined) {
     throw new Error(
-      `${caller} was called outside <Provider>. Wrap your app in the ` +
-        "Provider from @pontive/react (or @pontive/nextjs).",
+      `${caller} was called outside <PontiveProvider>. Wrap your app in the ` +
+        "PontiveProvider from @pontive/react (or @pontive/nextjs).",
     );
   }
 
   return value;
 }
 
-export const Provider = forwardRef<PontProviderElement, ProviderProps>(
+export const PontiveProvider = forwardRef<PontProviderElement, PontiveProviderProps>(
   ({ children, sdk: ownSdk, ...props }, forwardedRef) => {
     const [element, setElement] = useState<PontProviderElement | null>(null);
     const sdk = ownSdk ?? (Auth as unknown as ProviderSdk);
     const auth = useProviderAuthState(element);
     const session = useSessionChange(element);
-    const signinUrl = props.signinUrl ?? null;
+    // The SDK's default sign-in page when the app names none (oidc-client).
+    const signinUrl = props.signinUrl || DEFAULT_SIGNIN_URL;
 
     const contextValue = useMemo<PontContextValue>(
       () => ({ auth, session, sdk, signinUrl, element }),
@@ -97,22 +98,24 @@ export const Provider = forwardRef<PontProviderElement, ProviderProps>(
       else if (forwardedRef) forwardedRef.current = el;
     }
 
+    // Both pages named, so the element knows them too: it sends a user signed
+    // in on either on to the app, and gives the SDK the same two.
     return createElement(
       ProviderElement,
-      { ...props, sdk, ref: captureRef },
+      { ...props, signinUrl, signupUrl: props.signupUrl || DEFAULT_SIGNUP_URL, sdk, ref: captureRef },
       createElement(PontContext.Provider, { value: contextValue }, children),
     );
   },
 );
 
-Provider.displayName = "Provider";
+PontiveProvider.displayName = "PontiveProvider";
 
 /**
  * Tracks the session by listening to the provider element.
  *
  * Subscribing is not enough on its own: the provider resolves after a network
  * round trip, but nothing guarantees that happens after this listener is
- * attached (a Provider mounted into a running app has missed the event). So
+ * attached (a PontiveProvider mounted into a running app has missed the event). So
  * the element's own `auth` is read as a seed, both immediately and once the
  * definition has arrived, since before the upgrade there is nothing to read.
  */
@@ -176,7 +179,7 @@ function useSessionChange(element: HTMLElement | null): SessionChange | null {
 }
 
 /**
- * The session as the nearest `<Provider>` knows it. `resolved` is false until
+ * The session as the nearest `<PontiveProvider>` knows it. `resolved` is false until
  * `restoreSession()` has come back; act on nothing before it.
  */
 export function useAuthState(): AuthState {
@@ -297,7 +300,7 @@ export interface AuthenticatedProps {
   children?: React.ReactNode;
   /** Rendered while the session is being resolved. */
   loading?: React.ReactNode;
-  /** Where to send a signed-out visitor. Default: the provider's `signinUrl`. */
+  /** Where to send a signed-out visitor. Default: the provider's `signinUrl`, else `/login`. */
   redirectUrl?: string;
   /** Navigate with the app's router (`router.push`) instead of a page load. */
   onRedirect?: (url: string) => void;
@@ -323,7 +326,7 @@ export function Authenticated({
     if (!target) {
       console.error(
         "[pontive] <Authenticated> has nobody to redirect to: pass " +
-          "`redirectUrl`, or give the Provider a `signinUrl`.",
+          "`redirectUrl`, or give the PontiveProvider a `signinUrl`.",
       );
       return;
     }

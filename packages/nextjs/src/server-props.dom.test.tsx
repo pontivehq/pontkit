@@ -12,7 +12,7 @@ vi.mock("@pontive/pontkit-loader", async (original) => ({
   ...(await original<typeof import("@pontive/pontkit-loader")>()),
   loadWebComponents,
 }));
-vi.mock("@pontive/oidc-client", () => ({ Auth: { name: "oidc-client" } }));
+vi.mock("@pontive/oidc-client", () => ({ Auth: { name: "oidc-client" }, DEFAULT_SIGNIN_URL: "/login", DEFAULT_SIGNUP_URL: "/signup" }));
 
 const { ServerPropsProvider } = await import("./index");
 

@@ -1,8 +1,8 @@
 import * as React from "react";
 import { createElement, Suspense, useEffect, useState, type ReactNode } from "react";
-import { preloadKit, type ProviderProps as ReactProviderProps } from "@pontive/react";
+import { preloadKit, type PontiveProviderProps as ReactProviderProps } from "@pontive/react";
 import type { ProviderProps as ServerProviderProps } from "@pontive/server";
-import { Provider } from "./provider";
+import { PontiveProvider } from "./provider";
 
 /**
  * The provider's props as the server reads them for a request: the app id and
@@ -41,7 +41,7 @@ export function ServerPropsProvider({ serverProps, children, ...own }: ServerPro
   const [props, setProps] = useState<StreamedProviderProps | null>(null);
 
   return createElement(
-    Provider,
+    PontiveProvider,
     // The app's own props win; until the server's come, only they are known.
     { ...(props ?? {}), ...own, propsPending: props === null } as ReactProviderProps,
     children,

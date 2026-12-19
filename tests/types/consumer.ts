@@ -28,10 +28,10 @@ import {
   type EntitlementConsumption,
 } from "@pontive/server";
 import { ActorLimitNotAllowedError, Pontive, type ActorLimit, type User } from "@pontive/server/management";
-import { Provider as NextProvider, ServerPropsProvider } from "@pontive/nextjs";
+import { PontiveProvider as NextProvider, ServerPropsProvider } from "@pontive/nextjs";
 import { pontiveAuth, type PontiveAuth } from "@pontive/nextjs/server";
 import {
-  Provider,
+  PontiveProvider,
   Signin,
   useSession,
   type AccountClient,
@@ -99,7 +99,7 @@ export const typed: [
   NotAny<typeof NextProvider>,
   NotAny<typeof pontiveAuth>,
   NotAny<PontiveAuth>,
-  NotAny<typeof Provider>,
+  NotAny<typeof PontiveProvider>,
   NotAny<typeof useSession>,
   NotAny<typeof PontKit>,
   NotAny<typeof isPontElement>,

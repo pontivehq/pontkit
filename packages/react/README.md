@@ -1,6 +1,6 @@
 # @pontive/react
 
-Pontive for React single-page apps: `Provider`, the hooks (`useAuthState`, `useSession`) and the components (`Signin`, `Signup`, `SignedIn`, `SignedOut`, `Authenticated`, `AccountMenu`, `OrganizationSwitcher`, `MemberManagement` and more) over Pontive's web components.
+Pontive for React single-page apps: `PontiveProvider`, the hooks (`useAuthState`, `useSession`) and the components (`Signin`, `Signup`, `SignedIn`, `SignedOut`, `Authenticated`, `AccountMenu`, `OrganizationSwitcher`, `MemberManagement` and more) over Pontive's web components.
 
 ```sh
 npm install @pontive/react

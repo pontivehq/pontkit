@@ -36,7 +36,7 @@ describe("importing on a server", () => {
   it("does not throw for the React entry", async () => {
     const react = await import("./index");
 
-    expect(react.Provider).toBeTypeOf("object");
+    expect(react.PontiveProvider).toBeTypeOf("object");
     expect(react.Signin).toBeTypeOf("object");
     expect(react.AccountMenu).toBeTypeOf("object");
   });
@@ -46,11 +46,11 @@ describe("rendering on a server", () => {
   it("renders the provider and a widget as plain tags", async () => {
     const { renderToString } = await import("react-dom/server");
     const { createElement } = await import("react");
-    const { Provider, Signin, SignedIn } = await import("./index");
+    const { PontiveProvider, Signin, SignedIn } = await import("./index");
 
     const html = renderToString(
       createElement(
-        Provider,
+        PontiveProvider,
         { appId: "app", domain: "/__pontive" },
         createElement(Signin, { fallback: "loading" }),
         createElement(SignedIn, null, "member"),
@@ -75,8 +75,8 @@ describe("the runtime config the server read for the page (pontive-spec 52 §14.
   async function render(props: Record<string, unknown>) {
     const { renderToString } = await import("react-dom/server");
     const { createElement } = await import("react");
-    const { Provider, Signin } = await import("./index");
-    return renderToString(createElement(Provider, { appId: "app", domain: "/api/auth", ...props } as never, createElement(Signin)));
+    const { PontiveProvider, Signin } = await import("./index");
+    return renderToString(createElement(PontiveProvider, { appId: "app", domain: "/api/auth", ...props } as never, createElement(Signin)));
   }
 
   /** The `<link>` tags in `html`, each as a set of its attributes, so the order React writes them in doesn't matter. */

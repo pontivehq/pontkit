@@ -192,9 +192,9 @@ export interface FlowWidgetProps {
    * Shown until the first screen renders, then removed by the widget.
    */
   fallback?: ReactNode | null;
-  /** The widget's own client. Inside a `Provider` it uses the provider's. */
+  /** The widget's own client. Inside a `PontiveProvider` it uses the provider's. */
   client?: WidgetClient;
-  /** Its own branding entitlements. Inside a `Provider` it uses the provider's. */
+  /** Its own branding entitlements. Inside a `PontiveProvider` it uses the provider's. */
   branding?: BrandingEntitlements;
   /** Default `sys_signin-flow-passkey` / `sys_signup-flow`; none for the invitation. */
   flowId?: string;
@@ -212,7 +212,7 @@ export interface ConsentProps {
 
 /** What every account widget takes. */
 interface AccountWidgetProps {
-  /** Its own account client. Inside a `Provider` it uses the provider's. */
+  /** Its own account client. Inside a `PontiveProvider` it uses the provider's. */
   client?: AccountClient;
 }
 
@@ -278,7 +278,7 @@ export interface ApprovalProps extends AccountWidgetProps {
   /** Where auth-api is, for `source="frontend"` (default: this origin, which the session cookie needs). */
   baseUrl?: string;
   locales?: string;
-  /** Its own branding entitlements. Inside a `Provider` it uses the provider's. */
+  /** Its own branding entitlements. Inside a `PontiveProvider` it uses the provider's. */
   branding?: BrandingEntitlements;
 }
 
@@ -333,7 +333,7 @@ export interface BillingPortalProps extends AccountWidgetProps {
 /**
  * `pont-pricing-table` (beta: needs the instance's `billing` capability;
  * pontkit-core docs/kit/pricing-table.md). Public: it reads the instance's
- * plans with no sign-in, so it needs no `Provider`; inside one it takes the
+ * plans with no sign-in, so it needs no `PontiveProvider`; inside one it takes the
  * provider's `apiBaseUrl`.
  */
 export interface PricingTableProps {

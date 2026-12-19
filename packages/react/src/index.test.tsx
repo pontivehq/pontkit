@@ -10,7 +10,7 @@ import {
   Checkout,
   PricingTable,
   OrganizationSwitcher,
-  Provider,
+  PontiveProvider,
   Signin,
   SignedIn,
   SignedOut,
@@ -25,7 +25,7 @@ import type { AccountClient, AuthState, ProviderSdk, SessionChange } from "./typ
 // The default SDK is @pontive/oidc-client's `Auth`; a stand-in keeps it
 // recognisable and off the network.
 const { defaultSdk } = vi.hoisted(() => ({ defaultSdk: { name: "oidc-client" } }));
-vi.mock("@pontive/oidc-client", () => ({ Auth: defaultSdk }));
+vi.mock("@pontive/oidc-client", () => ({ Auth: defaultSdk, DEFAULT_SIGNIN_URL: "/login", DEFAULT_SIGNUP_URL: "/signup" }));
 
 // The bindings against stand-in elements. Core's real ones need a
 // bundle; what is under test here is the binding's half of the contract:
@@ -90,9 +90,9 @@ function fire<T>(target: Element, type: string, detail: T, cancelable = false) {
   return result;
 }
 
-describe("Provider", () => {
+describe("PontiveProvider", () => {
   it("injects @pontive/oidc-client's Auth and assigns its inputs as properties", async () => {
-    render(<Provider appId="app_1" domain="/__pontive" apiBaseUrl="https://api.us.pontive.com" />);
+    render(<PontiveProvider appId="app_1" domain="/__pontive" apiBaseUrl="https://api.us.pontive.com" />);
     await flush();
 
     const provider = el<FakeProvider>("pont-provider");
@@ -103,9 +103,20 @@ describe("Provider", () => {
     expect(provider.hasAttribute("appId")).toBe(false);
   });
 
+  it("names the SDK's sign-in and sign-up pages, /login and /signup, unless the app names its own", async () => {
+    const { rerender } = render(<PontiveProvider appId="a" domain="d" />);
+    await flush();
+    const provider = el<FakeProvider>("pont-provider") as FakeProvider & { signinUrl: string; signupUrl: string };
+    expect([provider.signinUrl, provider.signupUrl]).toEqual(["/login", "/signup"]);
+
+    rerender(<PontiveProvider appId="a" domain="d" signinUrl="/sign-in" signupUrl="/join" />);
+    await flush();
+    expect([provider.signinUrl, provider.signupUrl]).toEqual(["/sign-in", "/join"]);
+  });
+
   it("injects the app's own sdk instead, when given one", async () => {
     const own = { name: "own" } as unknown as ProviderSdk;
-    render(<Provider appId="a" domain="d" sdk={own} />);
+    render(<PontiveProvider appId="a" domain="d" sdk={own} />);
     await flush();
 
     expect(el<FakeProvider>("pont-provider").sdk).toBe(own);
@@ -115,14 +126,14 @@ describe("Provider", () => {
     function Probe() {
       return <span>{useSdk() === (defaultSdk as unknown) ? "default" : "none"}</span>;
     }
-    render(<Provider appId="a" domain="d"><Probe /></Provider>);
+    render(<PontiveProvider appId="a" domain="d"><Probe /></PontiveProvider>);
     await flush();
 
     expect(screen.getByText("default")).toBeTruthy();
   });
 
   it("passes the app's API to the provider as a property", async () => {
-    render(<Provider appId="a" domain="d" api={{ resource: "api://acme", scopes: ["read"] }} />);
+    render(<PontiveProvider appId="a" domain="d" api={{ resource: "api://acme", scopes: ["read"] }} />);
     await flush();
 
     expect((el<FakeProvider>("pont-provider") as unknown as { api: unknown }).api).toEqual({
@@ -139,7 +150,7 @@ describe("Provider", () => {
       got ??= getAccessToken();
       return null;
     }
-    render(<Provider appId="a" domain="d" sdk={own}><Probe /></Provider>);
+    render(<PontiveProvider appId="a" domain="d" sdk={own}><Probe /></PontiveProvider>);
     await flush();
     await expect(got).resolves.toBe("at_api");
 
@@ -149,7 +160,7 @@ describe("Provider", () => {
       refused ??= getAccessToken().then(() => null, (err: unknown) => err);
       return null;
     }
-    render(<Provider appId="a" domain="d" sdk={{} as unknown as ProviderSdk}><Old /></Provider>);
+    render(<PontiveProvider appId="a" domain="d" sdk={{} as unknown as ProviderSdk}><Old /></PontiveProvider>);
     await flush();
     expect(String(await refused)).toMatch(/oidc-client 1\.17\.1/);
   });
@@ -160,11 +171,11 @@ describe("Provider", () => {
       return <i>{`${resolved}/${isAuthenticated}`}</i>;
     }
     render(
-      <Provider appId="a" domain="d">
+      <PontiveProvider appId="a" domain="d">
         <Probe />
         <SignedIn>member</SignedIn>
         <SignedOut>stranger</SignedOut>
-      </Provider>,
+      </PontiveProvider>,
     );
     await flush();
 
@@ -182,7 +193,7 @@ describe("Provider", () => {
   it("seeds from the element's auth, for a session resolved before it mounted", async () => {
     FakeProvider.seed = { isAuthenticated: false, resolved: true };
     try {
-      render(<Provider appId="a" domain="d"><SignedOut>stranger</SignedOut></Provider>);
+      render(<PontiveProvider appId="a" domain="d"><SignedOut>stranger</SignedOut></PontiveProvider>);
       await flush();
 
       expect(screen.getByText("stranger")).toBeTruthy();
@@ -196,7 +207,7 @@ describe("Provider", () => {
       const session = useSession();
       return <b>{session ? `${session.reason}:${session.organizationId}` : "none"}</b>;
     }
-    render(<Provider appId="a" domain="d"><Probe /></Provider>);
+    render(<PontiveProvider appId="a" domain="d"><Probe /></PontiveProvider>);
     await flush();
     expect(screen.getByText("none")).toBeTruthy();
 
@@ -214,7 +225,7 @@ describe("Provider", () => {
   it("hands its own events to callback props, cancelable ones included", async () => {
     const onRedirect = vi.fn((event: Event) => event.preventDefault());
     const onAuthChanged = vi.fn();
-    render(<Provider appId="a" domain="d" onRedirect={onRedirect} onAuthChanged={onAuthChanged} />);
+    render(<PontiveProvider appId="a" domain="d" onRedirect={onRedirect} onAuthChanged={onAuthChanged} />);
     await flush();
 
     const notCancelled = fire(el("pont-provider"), "pont-redirect", { url: "/app" }, true);
@@ -230,9 +241,9 @@ describe("Provider", () => {
   it("redirects a signed-out visitor from <Authenticated> to signinUrl, once resolved", async () => {
     const onRedirect = vi.fn();
     render(
-      <Provider appId="a" domain="d" signinUrl="/sign-in">
+      <PontiveProvider appId="a" domain="d" signinUrl="/sign-in">
         <Authenticated onRedirect={onRedirect}>secret</Authenticated>
-      </Provider>,
+      </PontiveProvider>,
     );
     await flush();
     expect(onRedirect).not.toHaveBeenCalled();
@@ -243,13 +254,27 @@ describe("Provider", () => {
     expect(screen.queryByText("secret")).toBeNull();
   });
 
+  it("redirects to /login, the SDK's sign-in page, when the provider names none", async () => {
+    const onRedirect = vi.fn();
+    render(
+      <PontiveProvider appId="a" domain="d">
+        <Authenticated onRedirect={onRedirect}>secret</Authenticated>
+      </PontiveProvider>,
+    );
+    await flush();
+
+    fire(el("pont-provider"), "pont-auth-changed", { isAuthenticated: false, resolved: true });
+
+    expect(onRedirect).toHaveBeenCalledWith("/login");
+  });
+
   it("exposes the element's account client, read again when the session resolves", async () => {
     FakeProvider.accountClient = undefined;
     const client = { getUser: () => null } as unknown as AccountClient;
     function Probe() {
       return <b>{useAccountClient() === client ? "client" : "no client"}</b>;
     }
-    render(<Provider appId="a" domain="d"><Probe /></Provider>);
+    render(<PontiveProvider appId="a" domain="d"><Probe /></PontiveProvider>);
     await flush();
     expect(screen.getByText("no client")).toBeTruthy();
 
@@ -268,7 +293,7 @@ describe("Provider", () => {
     }
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    expect(() => render(<Probe />)).toThrow(/outside <Provider>/);
+    expect(() => render(<Probe />)).toThrow(/outside <PontiveProvider>/);
   });
 });
 

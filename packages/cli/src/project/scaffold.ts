@@ -97,16 +97,16 @@ function viteReact(project: Project): ScaffoldPlan {
   const ts = project.typescript;
   const base = project.srcDir ? "src/" : "";
 
-  const provider = `${ts ? 'import type { ReactNode } from "react";\n' : ""}import { Provider } from "@pontive/react";
+  const provider = `${ts ? 'import type { ReactNode } from "react";\n' : ""}import { PontiveProvider } from "@pontive/react";
 
 // ${HEADER}
 // The browser reaches the auth server through the dev server's /__pontive
 // proxy (pontive() in vite.config). Wrap the app: <PontiveProvider><App /></PontiveProvider>
 export function PontiveProvider({ children }${ts ? ": { children: ReactNode }" : ""}) {
   return (
-    <Provider domain="/__pontive" appId={import.meta.env.PONTIVE_CLIENT_ID}>
+    <PontiveProvider domain="/__pontive" appId={import.meta.env.PONTIVE_CLIENT_ID}>
       {children}
-    </Provider>
+    </PontiveProvider>
   );
 }
 `;

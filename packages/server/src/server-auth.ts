@@ -218,7 +218,7 @@ export interface ServerAuth {
    */
   prepareFlow(request: Request): Promise<string[]>;
   /**
-   * What the app's `<Provider>` needs, from the server: the app's id (so no
+   * What the app's `<PontiveProvider>` needs, from the server: the app's id (so no
    * `NEXT_PUBLIC_` copy of it is needed), the auth domain, and, while the
    * instance is an unclaimed one this project created (keyless mode), the
    * claim route for the development banner's *Claim it*. Render the provider
@@ -246,7 +246,7 @@ export interface ProviderSession {
   organization: Organization | null;
 }
 
-/** `<Provider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`, and in confidential mode `mode`). */
+/** `<PontiveProvider>`'s inputs the server knows (`appId`, `domain`, `claimUrl`, and in confidential mode `mode`). */
 export interface ProviderProps {
   appId: string;
   /**

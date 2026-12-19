@@ -5,13 +5,13 @@ import { createElement, forwardRef, useMemo } from "react";
 // to the same file.
 import { useRouter } from "next/navigation.js";
 import {
-  Provider as ReactProvider,
+  PontiveProvider as ReactProvider,
   type PontProviderElement,
-  type ProviderProps,
+  type PontiveProviderProps,
 } from "@pontive/react";
 
 /**
- * `<Provider>` for Next.js: `@pontive/react`'s, with the App Router as the
+ * `<PontiveProvider>` for Next.js: `@pontive/react`'s, with the App Router as the
  * SDK's router (`config.navigate`, `@pontive/oidc-client` 1.13.0). "Sign up"
  * on the sign-in page and "Sign in" on the sign-up page are then a route
  * change, not a page load, and so are Back and Forward between them. Nothing
@@ -20,7 +20,7 @@ import {
  * Outside the App Router (the Pages Router) there is no router to pass, and
  * the switch loads the page, as before.
  */
-export const Provider = forwardRef<PontProviderElement, ProviderProps>(
+export const PontiveProvider = forwardRef<PontProviderElement, PontiveProviderProps>(
   ({ config, ...props }, ref) => {
     const push = useAppRouterPush();
     const withRouter = useMemo(
@@ -32,7 +32,7 @@ export const Provider = forwardRef<PontProviderElement, ProviderProps>(
   },
 );
 
-Provider.displayName = "Provider";
+PontiveProvider.displayName = "PontiveProvider";
 
 /**
  * The App Router's `push`, or undefined outside it.

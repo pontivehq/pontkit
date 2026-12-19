@@ -2,7 +2,7 @@ import { createElement, forwardRef } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// The client entry is the React one, re-exported, but for the Provider, which
+// The client entry is the React one, re-exported, but for the PontiveProvider, which
 // passes the App Router to the SDK. It must import on a server (Next renders
 // client components there too) without touching the DOM.
 
@@ -18,14 +18,14 @@ vi.mock("next/navigation.js", () => ({
   },
 }));
 
-/** The props the React Provider was rendered with. */
+/** The props the React PontiveProvider was rendered with. */
 const rendered = vi.hoisted(() => ({ props: [] as Array<Record<string, unknown>> }));
 
 vi.mock("@pontive/react", async (original) => {
   const react = await original<typeof import("@pontive/react")>();
   return {
     ...react,
-    Provider: forwardRef<unknown, Record<string, unknown>>((props) => {
+    PontiveProvider: forwardRef<unknown, Record<string, unknown>>((props) => {
       rendered.props.push(props);
       return null;
     }),
@@ -38,8 +38,8 @@ beforeEach(() => {
 });
 
 async function render(props: Record<string, unknown> = {}) {
-  const { Provider } = await import("./index");
-  renderToString(createElement(Provider, { appId: "app_1", domain: "/api/auth", ...props }));
+  const { PontiveProvider } = await import("./index");
+  renderToString(createElement(PontiveProvider, { appId: "app_1", domain: "/api/auth", ...props }));
 
   return rendered.props.at(-1)!;
 }
@@ -50,14 +50,14 @@ describe("@pontive/nextjs", () => {
     const react = await import("@pontive/react");
 
     expect(typeof window).toBe("undefined");
-    expect(next.Provider).not.toBe(react.Provider);
+    expect(next.PontiveProvider).not.toBe(react.PontiveProvider);
     expect(next.useAuthState).toBe(react.useAuthState);
     expect(next.AccountMenu).toBe(react.AccountMenu);
     expect(next.Signin).toBe(react.Signin);
   });
 });
 
-describe("the Provider", () => {
+describe("the PontiveProvider", () => {
   it("passes the App Router's push as the SDK's navigate, with the rest as given", async () => {
     const props = await render({ signupUrl: "/signup" });
 

@@ -22,7 +22,7 @@ import { viteAuthProxy } from "./proxy/vite";
  *   auth server's cookies are first-party on the dev origin;
  * - gives the browser the client id as `import.meta.env.PONTIVE_CLIENT_ID`,
  *   and, when it is set, the identifier of the app's API as
- *   `import.meta.env.PONTIVE_API_IDENTIFIER` (the Provider's `api`), and
+ *   `import.meta.env.PONTIVE_API_IDENTIFIER` (the PontiveProvider's `api`), and
  *   nothing else: not the issuer, and never a secret. The `PONTIVE_` prefix
  *   is not exposed as Vite's `VITE_` one is.
  *

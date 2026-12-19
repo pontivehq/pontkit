@@ -267,7 +267,7 @@ async function loadFromCdn(domain: string | undefined, page: PageRuntimeConfig |
       // window so a second copy of this package on the page (two bindings,
       // two bundles) answers from it instead of loading the bundle again.
       // There is no SDK in it: the provider element is given one by its host
-      // (the React `Provider` injects @pontive/oidc-client's `Auth`).
+      // (the React `PontiveProvider` injects @pontive/oidc-client's `Auth`).
       window.__pontCore = module;
       core = module;
 

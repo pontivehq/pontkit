@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { createServerAuth, type ProviderProps, type ServerAuthConfig, type Session } from "@pontive/server";
-import type { ProviderProps as ReactProviderProps } from "@pontive/react";
+import type { PontiveProviderProps as ReactProviderProps } from "@pontive/react";
 // The client entry by its package name, a client boundary ("use client"), so
 // its half of the provider renders in the browser and is not bundled here.
 import { ServerPropsProvider } from "@pontive/nextjs";
@@ -76,7 +76,7 @@ export interface PontiveAuth {
   /** Refreshes the session ahead of the request. Call it from `proxy.ts` / `middleware.ts`. */
   middleware(request: Request, decide?: MiddlewareDecision): Promise<Response>;
   /**
-   * The `<Provider>` props the server knows: `appId` (no `NEXT_PUBLIC_` copy
+   * The `<PontiveProvider>` props the server knows: `appId` (no `NEXT_PUBLIC_` copy
    * of the client id), `domain`, and in keyless mode `claimUrl`, the claim
    * route the development banner links to. With a client secret also
    * `mode: "server"`, and `domain` is
@@ -84,7 +84,7 @@ export interface PontiveAuth {
    * route, so `<Signin>` and `<Signup>` sign users in on your pages with the
    * session kept on the server (pontive-spec 52), and the signed-in widgets
    * get who is signed in (`session`) and draw their tokens through the same
-   * route (§15.3). `Provider` passes them on; call it yourself only to render
+   * route (§15.3). `pontive.Provider` passes them on; call it yourself only to render
    * a provider of your own. In server mode it reads the request's cookies, as
    * `auth()` does, so under Cache Components call it inside `<Suspense>`.
    */
