@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.31](https://github.com/pontivehq/pontkit/compare/nuxt-v1.33.30...nuxt-v1.33.31) (2026-12-19)
+
+
+### Bug Fixes
+
+* publish @pontive/nuxt and @pontive/tanstack-start from the release workflow ([909a908](https://github.com/pontivehq/pontkit/commit/909a908aa54f9f1f7966ee6a818a00ea0e9a4865))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.30 to ^1.33.31
+    * @pontive/vue bumped from ^1.33.30 to ^1.33.31
+
 ## [1.33.30](https://github.com/pontivehq/pontkit/compare/nuxt-v1.33.29...nuxt-v1.33.30) (2026-12-19)
 
 
