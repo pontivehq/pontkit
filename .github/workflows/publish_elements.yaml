@@ -212,11 +212,10 @@ jobs:
       # `.private != true` filter is what leaves them out. Inter-package
       # dependency ranges were rewritten to the released version by the
       # node-workspace plugin in the release PR this run is building from.
-      # Through npm's trusted publisher (OIDC) where one names this repository;
-      # npm falls back to NPM_TOKEN where none does.
+      # Only through npm's trusted publisher (OIDC): each package's names this
+      # repository, this workflow and the npm environment. There is no npm
+      # token.
       - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           npm query '.workspace' > /tmp/workspaces.json
