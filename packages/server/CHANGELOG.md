@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.19](https://github.com/revotech-group/pontkit/compare/server-v1.33.18...server-v1.33.19) (2026-12-19)
+
+
+### Bug Fixes
+
+* **server:** ResourceFilter.explain refuses ancestors given as a string, and the README's identify_by is the object the API takes ([45d3dbb](https://github.com/revotech-group/pontkit/commit/45d3dbb0adbcecb70b4a65183b0347c269d0b83b))
+
 ## [1.33.18](https://github.com/revotech-group/pontkit/compare/server-v1.33.17...server-v1.33.18) (2026-12-19)
 
 
