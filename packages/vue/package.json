@@ -1,6 +1,6 @@
 {
   "name": "@pontive/vue",
-  "version": "1.33.23",
+  "version": "1.33.24",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -41,7 +41,7 @@
     "vue": "^3.4"
   },
   "dependencies": {
-    "@pontive/pontkit-loader": "^1.33.23"
+    "@pontive/pontkit-loader": "^1.33.24"
   },
   "devDependencies": {
     "@pontive/pontkit-core": "1.122.0",
