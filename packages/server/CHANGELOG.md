@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.35](https://github.com/pontivehq/pontkit/compare/server-v1.33.34...server-v1.33.35) (2026-12-19)
+
+
+### Bug Fixes
+
+* **management:** regenerate from management-api v1.180.25, a connection's clients, a grant's connections and the connection approval action ([54c38c1](https://github.com/pontivehq/pontkit/commit/54c38c11fb141566394de8267adad84c9c5479e7))
+
 ## [1.33.34](https://github.com/pontivehq/pontkit/compare/server-v1.33.33...server-v1.33.34) (2026-12-19)
 
 
