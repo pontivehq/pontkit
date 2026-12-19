@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.25](https://github.com/pontivehq/pontkit/compare/server-v1.33.24...server-v1.33.25) (2026-12-19)
+
+
+### Miscellaneous Chores
+
+* **server:** Synchronize pontkit versions
+
 ## [1.33.24](https://github.com/pontivehq/pontkit/compare/server-v1.33.23...server-v1.33.24) (2026-12-19)
 
 

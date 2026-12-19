@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.25](https://github.com/pontivehq/pontkit/compare/vue-v1.33.24...vue-v1.33.25) (2026-12-19)
+
+
+### Features
+
+* **vue:** createPontive, PontiveProvider, useAuth, requireAuth and the widget components ([fec636b](https://github.com/pontivehq/pontkit/commit/fec636bb0ab2ba3e0aaecd2de2323675b7962244))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.24 to ^1.33.25
+
 ## [1.33.24](https://github.com/pontivehq/pontkit/compare/vue-v1.33.23...vue-v1.33.24) (2026-12-19)
 
 
