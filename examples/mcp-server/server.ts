@@ -3,7 +3,7 @@
 // gets a 401 naming this server's protected resource metadata, signs the user
 // in at the Pontive instance, and calls the tools with the token it got.
 //
-//   PONTIVE_ISSUER=https://<instance>.auth.us.pontive-dev.com npm start
+//   PONTIVE_ISSUER=https://<project>.auth.us.pontive.app npm start
 //
 // See README.md for the dashboard setup.
 import express from "express";
@@ -16,7 +16,7 @@ import { principalOf } from "@pontive/server/resource-server/mcp";
 const port = Number(process.env.PORT ?? 3333);
 const issuer = process.env.PONTIVE_ISSUER;
 if (!issuer) {
-  console.error("PONTIVE_ISSUER is required: the instance's auth domain, e.g. https://acme.auth.us.pontive-dev.com");
+  console.error("PONTIVE_ISSUER is required: the instance's auth domain, e.g. https://acme.auth.us.pontive.app");
   process.exit(1);
 }
 

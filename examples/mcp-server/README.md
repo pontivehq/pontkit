@@ -20,7 +20,7 @@ the user in, asks for a token for this API with `resource`, and calls the tool.
      clients that only register dynamically (MCP Inspector).
    - Profile → APIs: add the API above, all scopes.
 3. Note the instance's auth domain (**Domains**), e.g.
-   `https://acme.auth.us.pontive-dev.com`.
+   `https://acme.auth.us.pontive.app`.
 
 A Free-plan instance allows one active connected app per month.
 
@@ -28,7 +28,7 @@ A Free-plan instance allows one active connected app per month.
 
 ```sh
 npm install
-PONTIVE_ISSUER=https://acme.auth.us.pontive-dev.com npm start
+PONTIVE_ISSUER=https://acme.auth.us.pontive.app npm start
 ```
 
 | Variable | |
