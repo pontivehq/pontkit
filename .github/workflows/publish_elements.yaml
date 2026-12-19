@@ -82,29 +82,47 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     needs: build
+    env:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+      RELEASE_PLEASE: release-please@17.11.2
     outputs:
-      # Manifest mode sets `releases_created` (plural) — one release per
-      # package in release-please-config.json. The singular `release_created`
-      # is only set in the old single-package mode and is always empty here.
+      # Whether this commit cut a release: the "Was this commit released?"
+      # step below.
       releases_created: ${{ steps.release.outputs.releases_created }}
     steps:
       # A PAT, not GITHUB_TOKEN — same as the Go services. GitHub suppresses
       # workflow runs for pushes made with GITHUB_TOKEN, so a release PR merged
       # by the token below would land on main and nothing would ever tag it or
       # publish. The PAT makes that merge start a fresh run, and that run is
-      # where release-please cuts the tag and the publish job fires. pontivehq
-      # names it RELEASE_PLEASE_TOKEN, revotech-group GH_PAT.
-      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+      # where release-please cuts the tag and the publish job fires
+      # (RELEASE_PLEASE_TOKEN, pontivehq's).
+      # pontivehq allows GitHub-owned actions only, so release-please runs
+      # from npm, pinned, as in pontivehq/quickstarts. Manifest mode: the
+      # published workspace packages, their versions and their lockstep
+      # grouping all live in release-please-config.json and
+      # .release-please-manifest.json. The root package.json is private and
+      # is never released on its own.
+      - name: Create the GitHub releases for a merged release PR
+        run: npx --yes "$RELEASE_PLEASE" github-release --token="$RELEASE_TOKEN" --repo-url="$GITHUB_REPOSITORY" --config-file=release-please-config.json --manifest-file=.release-please-manifest.json
+
+      - name: Open or update the release PR
+        run: npx --yes "$RELEASE_PLEASE" release-pr --token="$RELEASE_TOKEN" --repo-url="$GITHUB_REPOSITORY" --config-file=release-please-config.json --manifest-file=.release-please-manifest.json
+
+      # A release is a tag on this very commit: github-release tags the merge
+      # commit of a release PR, one tag per package.
+      - name: Was this commit released?
         id: release
-        with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GH_PAT }}
-          # Manifest mode: the four published workspace packages, their
-          # versions and their lockstep grouping all live in
-          # release-please-config.json and
-          # .release-please-manifest.json. No release-type here — the root
-          # package.json is private and is never released on its own.
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" --paginate \
+                   --jq ".[] | select(.object.sha == \"$GITHUB_SHA\") | .ref")
+          if [ -n "$tags" ]; then
+            echo "Released: $tags"
+            echo "releases_created=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "releases_created=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # release-please gates every release behind a "chore(main): release X.Y.Z"
       # PR carrying the version bump and changelog, and merging that PR is what
@@ -119,7 +137,7 @@ jobs:
       - name: Merge the release PR
         if: steps.release.outputs.releases_created != 'true'
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GH_PAT }}
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           # This job never checks out the repo — release-please talks to the API
           # — so gh has no git remote to infer the repo from. Name it directly.
           GH_REPO: ${{ github.repository }}
@@ -133,10 +151,10 @@ jobs:
           echo "Merging release PR #$pr"
           # --admin because the protect-main ruleset requires an approving
           # review, and that review is the approval step being removed here.
-          # It cannot be satisfied any other way: GH_PAT opens the PR, and
+          # It cannot be satisfied any other way: the release token opens the PR, and
           # GitHub forbids approving your own PR, so the token can never
           # approve what it authored. The ruleset grants OrganizationAdmin an
-          # always-bypass and the PAT's owner is one, so admin merge goes
+          # always-bypass and the token's owner is one, so admin merge goes
           # through. --auto is not an alternative — it waits for requirements
           # a bot can never meet. Everything this bypasses has already run:
           # `needs: build` gated this job on the tests and the build.
