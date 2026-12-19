@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { OnUnavailableMemory } from "../decisions/availability";
-import { BackgroundQueue } from "../decisions/background";
+import { OnUnavailableMemory } from "../transactions/availability";
+import { BackgroundQueue } from "../transactions/background";
 import { ConsumeBusyError, CustomerUnresolvedError, Pontive, PontiveAPIError, PontiveConnectionError } from "../management";
 import type {
   ConsumeEntitlementRequest,

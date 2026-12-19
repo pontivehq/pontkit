@@ -1,7 +1,7 @@
 import { approvalDigest, approvalErrorOf, ApprovalError, clampSummary } from "../approval";
 import { backoff, type Core, type RequestOptions } from "../management/core";
 import { ConsumeBusyError, EntitlementUnavailableError, type ErrorDetail } from "../management/errors";
-import { Decisions as GeneratedDecisions } from "../management/generated/namespaces";
+import { Transactions as GeneratedTransactions } from "../management/generated/namespaces";
 import type {
   ConsumeEntitlementRequest,
   CreateHoldResponse,
@@ -28,7 +28,7 @@ import { HoldSettler, type HoldsApi } from "./holds";
 
 /**
  * One decision for a paid call (pontive-spec 56 §5, §6.1): may this call
- * proceed, and is it paid for. `requireAndConsume` asks `POST /v1/decisions`
+ * proceed, and is it paid for. `requireAndConsume` asks `POST /v1/transactions/authorize`
  * for the authorization half and the consume together; `requireAndHold` does
  * the same in `hold` mode, for a call priced after it runs, and returns a
  * handle that settles the actual usage or releases the hold.
@@ -69,7 +69,7 @@ import { HoldSettler, type HoldsApi } from "./holds";
  * `pontive.usage.fromToken` and `pontive.entitlements.fromToken` use.
  *
  * ```ts
- * const d = await pontive.decisions.requireAndConsume(principal, {
+ * const d = await pontive.transactions.requireAndConsume(principal, {
  *   permission: "invoice_pay",
  *   resource: { type: "invoice", id: invoiceId },
  *   feature: "ai_credits", quantity: 12,
@@ -265,8 +265,8 @@ const OWED_RETRY_MS = 24 * 60 * 60_000;
 const DEFAULT_HOLD_TTL_S = 600;
 const DEFAULT_DEADLINE_MS = 10_000;
 
-/** What `pontive.decisions` shares with the rest of the client. @internal */
-export interface DecisionsDeps {
+/** What `pontive.transactions` shares with the rest of the client. @internal */
+export interface TransactionsDeps {
   entitlements: EntitlementsApi & { holds: HoldsApi };
   memory: OnUnavailableMemory;
   queue: BackgroundQueue;
@@ -276,18 +276,18 @@ export interface DecisionsDeps {
 }
 
 /**
- * `pontive.decisions`: the generated `decide`, and `requireAndConsume` and
+ * `pontive.transactions`: the generated `authorize`, and `requireAndConsume` and
  * `requireAndHold` over it (pontive-spec 56 §6.1).
  */
-export class Decisions extends GeneratedDecisions {
-  private readonly deps: DecisionsDeps;
+export class Transactions extends GeneratedTransactions {
+  private readonly deps: TransactionsDeps;
   private readonly holds: HoldSettler;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly warn: (message: string) => void;
 
   /** @internal */
-  constructor(core: Core, deps: DecisionsDeps) {
+  constructor(core: Core, deps: TransactionsDeps) {
     super(core);
     this.deps = deps;
     this.holds = new HoldSettler(deps.entitlements.holds, deps.queue, deps.memory, (body, opts) =>
@@ -301,7 +301,7 @@ export class Decisions extends GeneratedDecisions {
   /**
    * Decides a call whose quantity is known before it runs, and consumes it
    * when allowed. Resolves with the allowed decision; throws on a refusal
-   * (see {@link Decisions}).
+   * (see {@link Transactions}).
    */
   async requireAndConsume(
     principal: DecisionPrincipal,
@@ -487,7 +487,7 @@ export class Decisions extends GeneratedDecisions {
     for (let attempt = 0; ; attempt++) {
       try {
         // The SDK does its own retrying: only consume_busy is asked again, and only until the deadline.
-        return await this.decide(body, { ...requestOptions, maxRetries: 0 });
+        return await this.authorize(body, { ...requestOptions, maxRetries: 0 });
       } catch (err) {
         if (!(err instanceof ConsumeBusyError)) throw err;
         const wait = backoff(attempt, err.headers);

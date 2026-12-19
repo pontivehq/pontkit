@@ -105,7 +105,7 @@ const refusedByLimit = {
   entitlement: { ...consumed.entitlement, allowed: false, reason: "actor_limit_reached", event_id: null, limit: actorLimit },
 };
 const ok = (s: Seen) =>
-  s.path === "/v1/decisions"
+  s.path === "/v1/transactions/authorize"
     ? Response.json(s.body?.mode === "hold" ? heldDecision : consumed)
     : Response.json({ object: "hold", id: "hold_1", status: "released" });
 
@@ -158,7 +158,7 @@ beforeEach(() => resetOidcCaches());
 
 describe("express: requireAndConsume", () => {
   const options = (rs: ResourceServer, pontive: Pontive) => ({
-    decisions: pontive.decisions,
+    transactions: pontive.transactions,
     scopes: ["invoices:pay"],
     permission: "invoice_pay",
     resource: (req: Req) => ({ type: "invoice", id: req.params.id }),
@@ -286,7 +286,7 @@ describe("express: requireAndConsume", () => {
 describe("express: requireAndHold", () => {
   const holdRoute = (rs: ResourceServer, pontive: Pontive) =>
     requireAndHold(rs, {
-      decisions: pontive.decisions,
+      transactions: pontive.transactions,
       permission: "document_summarize",
       resource: (req: Req) => ({ type: "document", id: req.params.id }),
       transactionId: (req: Req) => req.headers["idempotency-key"] as string | undefined,
@@ -298,7 +298,7 @@ describe("express: requireAndHold", () => {
     const req = routed({ authorization: `Bearer ${await token()}`, "idempotency-key": "idem_1" }, "res_doc7", "/documents/:id/summarize");
     const { res, next } = await run(holdRoute(rs, pontive), req);
     expect(next).toBe(true);
-    const after = () => seen.filter((s) => s.path !== "/v1/decisions");
+    const after = () => seen.filter((s) => s.path !== "/v1/transactions/authorize");
     return { res, pontive, after };
   }
 
@@ -308,7 +308,7 @@ describe("express: requireAndHold", () => {
     res.locals.usage = [{ feature: "llm_output_tokens", quantity: 301 }];
     res.emit("finish");
     res.emit("close");
-    await pontive.decisions.flush();
+    await pontive.transactions.flush();
     expect(after()).toEqual([
       { method: "POST", path: "/v1/entitlements/holds/hold_1/settle", body: { lines: [{ feature: "llm_output_tokens", quantity: "301" }] } },
     ]);
@@ -317,7 +317,7 @@ describe("express: requireAndHold", () => {
   it("settles the held lines when a handler that succeeded reports none", async () => {
     const { res, pontive, after } = await held();
     res.emit("finish");
-    await pontive.decisions.flush();
+    await pontive.transactions.flush();
     expect(after()[0]!.body).toEqual({ lines: [{ feature: "llm_output_tokens", quantity: "1024" }] });
   });
 
@@ -325,14 +325,14 @@ describe("express: requireAndHold", () => {
     const { res, pontive, after } = await held();
     res.statusCode = 500;
     res.emit("finish");
-    await pontive.decisions.flush();
+    await pontive.transactions.flush();
     expect(after().map((s) => s.path)).toEqual(["/v1/entitlements/holds/hold_1/release"]);
   });
 
   it("leaves the hold to expire when the connection closed before the response", async () => {
     const { res, pontive, after } = await held();
     res.emit("close");
-    await pontive.decisions.flush();
+    await pontive.transactions.flush();
     expect(after()).toEqual([]);
   });
 });
@@ -341,7 +341,7 @@ describe("mcp: withToolScopes' per-tool decisions", () => {
   async function connected(answer: (s: Seen) => Response, register: (server: McpServer) => void, session = "mcp_s81Hq2") {
     const { rs, pontive, seen } = network(answer);
     const server = withToolScopes(new McpServer({ name: "t", version: "1.0.0" }), rs, {
-      decisions: pontive.decisions,
+      transactions: pontive.transactions,
       tools: {
         pay_invoice: {
           permission: "invoice_pay",
@@ -429,7 +429,7 @@ describe("mcp: withToolScopes' per-tool decisions", () => {
     const server = new McpServer({ name: "t", version: "1.0.0" });
     server.registerTool("read_file", { description: "Read" }, async () => done);
     const tools = { pay_invoice: { permission: "p", resource: { type: "t", id: "i" } } };
-    expect(() => withToolScopes(server, rs, { decisions: pontive.decisions, tools })).toThrow("before registering any tool");
+    expect(() => withToolScopes(server, rs, { transactions: pontive.transactions, tools })).toThrow("before registering any tool");
     expect(() => withToolScopes(server, rs)).not.toThrow();
   });
 
@@ -473,21 +473,21 @@ describe("mcp: withToolScopes' per-tool decisions", () => {
     await call("summarize", { id: "res_doc7" });
     fail = true;
     await call("summarize", { id: "res_doc7" });
-    await pontive.decisions.flush();
-    expect(seen.filter((s) => s.path !== "/v1/decisions")).toEqual([
+    await pontive.transactions.flush();
+    expect(seen.filter((s) => s.path !== "/v1/transactions/authorize")).toEqual([
       { method: "POST", path: "/v1/entitlements/holds/hold_1/settle", body: { lines: [{ feature: "llm_output_tokens", quantity: "301" }] } },
       { method: "POST", path: "/v1/entitlements/holds/hold_1/release" },
     ]);
-    expect(seen.filter((s) => s.path === "/v1/decisions").map((s) => s.body!.transaction_id)).toEqual([`${sessionHash}:17`, `${sessionHash}:18`]);
+    expect(seen.filter((s) => s.path === "/v1/transactions/authorize").map((s) => s.body!.transaction_id)).toEqual([`${sessionHash}:17`, `${sessionHash}:18`]);
   });
 
-  it("leaves a tool outside the map undecided, and needs decisions for a map", async () => {
+  it("leaves a tool outside the map undecided, and needs transactions for a map", async () => {
     const { call, seen } = await connected(ok, (s) => s.registerTool("read_file", { description: "Read" }, async () => done));
     expect((await call("read_file", {})).isError).toBeFalsy();
     expect(seen).toEqual([]);
     const { rs } = network(ok);
     expect(() => withToolScopes(new McpServer({ name: "t", version: "1.0.0" }), rs, { tools: { x: { permission: "p", resource: { type: "t", id: "i" } } } })).toThrow(
-      "need decisions",
+      "need transactions",
     );
   });
 });

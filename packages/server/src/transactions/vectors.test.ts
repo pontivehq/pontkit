@@ -28,7 +28,7 @@ import {
 import { createResourceServer, type Principal } from "../resource-server";
 import { withToolScopes } from "../resource-server-mcp";
 import type { Payer } from "./availability";
-import type { DecisionsDeps } from "./decisions";
+import type { TransactionsDeps } from "./transactions";
 import { authorizationRefusalText } from "./errors";
 
 /**
@@ -200,7 +200,7 @@ async function callTool(v: Vector, pontive: Pontive): Promise<{ result: ToolResu
   });
   const approval = o.approval as { summary?: string; details?: unknown } | undefined;
   const server = withToolScopes(new McpServer({ name: "vectors", version: "1.0.0" }), rs, {
-    decisions: pontive.decisions,
+    transactions: pontive.transactions,
     tools: {
       [v.tool!.name]: {
         permission: o.permission as string,
@@ -287,13 +287,13 @@ describe("decisions: 56 §6.1 and §6.2's shared vectors", () => {
       const exchanges = [...v.exchanges, ...v.background];
       const { fn, seen } = scripted(exchanges);
       const pontive = new Pontive({ secretKey: KEY, fetch: fn, env: {} });
-      const { memory } = (pontive.decisions as unknown as { deps: DecisionsDeps }).deps;
+      const { memory } = (pontive.transactions as unknown as { deps: TransactionsDeps }).deps;
       for (const r of v.remembered ?? []) memory.rememberAll(payerOf(r.payer), r.on_unavailable);
 
       if (v.call === "mcp_tool_call") {
         expect(v.options.call, "an mcp_tool_call's call is its tool's").toBeUndefined();
         const { result, ran } = await callTool(v, pontive);
-        await pontive.decisions.flush();
+        await pontive.transactions.flush();
         expect(seen.map(({ method, path }) => ({ method, path }))).toEqual(exchanges.map((e) => ({ method: e.request.method, path: e.request.path })));
         seen.forEach((s, i) => expect(s.body, `request ${i + 1}'s body`).toEqual(exchanges[i]!.request.body));
         if (v.error) {
@@ -316,8 +316,8 @@ describe("decisions: 56 §6.1 and §6.2's shared vectors", () => {
       try {
         result =
           v.call === "require_and_consume"
-            ? await pontive.decisions.requireAndConsume(principal, options as never)
-            : await pontive.decisions.requireAndHold(principal, options);
+            ? await pontive.transactions.requireAndConsume(principal, options as never)
+            : await pontive.transactions.requireAndHold(principal, options);
       } catch (err) {
         error = err;
       }
@@ -325,7 +325,7 @@ describe("decisions: 56 §6.1 and §6.2's shared vectors", () => {
         if (v.then?.settle) await result.settle(v.then.settle as never);
         if (v.then?.release) await result.release();
       }
-      await pontive.decisions.flush();
+      await pontive.transactions.flush();
 
       // Every request, in order, and no other.
       expect(seen.map(({ method, path }) => ({ method, path }))).toEqual(exchanges.map((e) => ({ method: e.request.method, path: e.request.path })));

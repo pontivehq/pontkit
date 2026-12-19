@@ -72,7 +72,7 @@ export class ApprovalError extends Error {
 
   readonly #retryAfter: number | undefined;
 
-  /** The decision that refused, when `pontive.decisions` threw it (pontive-spec 56 §6.1). */
+  /** The decision that refused, when `pontive.transactions` threw it (pontive-spec 56 §6.1). */
   decision?: Decision;
 
   /** The request's id (`apr_…`), when there is one. */

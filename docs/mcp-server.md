@@ -309,14 +309,14 @@ with neither is refused as `approval_unavailable`.
 A tool that costs money, or spends the customer's allowance, is decided
 before it runs: may this caller do it, and is it paid for, in one request to
 Pontive (pontive-spec 56). Map each paid tool beside its scopes, with
-`pontive.decisions` from a `Pontive` client holding a `decision` key:
+`pontive.transactions` from a `Pontive` client holding a `decision` key:
 
 ```ts
 import { Pontive } from "@pontive/server";
 
 const pontive = new Pontive(); // PONTIVE_SECRET_KEY: a key with the decision role
 const server = withToolScopes(new McpServer({ name: "acme-pay", version: "1.0.0" }), rs, {
-  decisions: pontive.decisions,
+  transactions: pontive.transactions,
   tools: {
     // Priced before it runs: consumed when allowed.
     pay_invoice: {

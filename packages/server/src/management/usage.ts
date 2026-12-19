@@ -1,4 +1,4 @@
-import { type OnUnavailableMemory, payerOf, wirePayer, type Payer } from "../decisions/availability";
+import { type OnUnavailableMemory, payerOf, wirePayer, type Payer } from "../transactions/availability";
 import type { APIPromise, RequestOptions } from "./core";
 import { PontiveAPIError } from "./errors";
 import type {
@@ -751,7 +751,7 @@ export class Entitlements {
    * Checks and consumes attributed from the principal the resource-server
    * middleware verified, paid by the `customerId` passed, else by the
    * token's organization's Customer, which billing finds inside the call.
-   * Each answer's `on_unavailable` is remembered for `pontive.decisions`.
+   * Each answer's `on_unavailable` is remembered for `pontive.transactions`.
    * Its key needs the `decision` role.
    */
   fromToken(principal: TokenPrincipal, options: FromTokenOptions = {}): EntitlementsFromToken {

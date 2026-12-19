@@ -494,7 +494,7 @@ pontive.usage.fromToken(principal, { customerId: "cus_…" }); // pays whatever 
 ## Paid calls: one decision
 
 A paid call needs two answers: may this caller do it, and is it paid for.
-`pontive.decisions` asks both in one request (`POST /v1/decisions`), with the
+`pontive.transactions` asks both in one request (`POST /v1/transactions/authorize`), with the
 same `decision` key: authorization by the verified token, then the consume,
 or for a call priced after it runs, a hold.
 
@@ -503,7 +503,7 @@ import { AuthorizationRefusedError, EntitlementRefusedError, Pontive } from "@po
 
 const pontive = new Pontive(); // a secret key with the decision role
 
-const d = await pontive.decisions.requireAndConsume(principal, {
+const d = await pontive.transactions.requireAndConsume(principal, {
   permission: "invoice_pay",
   resource: { type: "invoice", id: invoiceId },
   feature: "ai_credits", quantity: 12,
@@ -514,7 +514,7 @@ const d = await pontive.decisions.requireAndConsume(principal, {
 // d.allowed is true here; a refusal throws
 
 // A call priced after it runs: hold the worst case, then settle what it used.
-const call = await pontive.decisions.requireAndHold(principal, {
+const call = await pontive.transactions.requireAndHold(principal, {
   permission: "document_summarize",
   resource: { type: "document", id: docId },
   transactionId: req.get("Idempotency-Key")!,
@@ -560,7 +560,7 @@ try {
   and an unsettled hold expires at its held amounts. Both are sent in the
   background and retried until billing answers. When authorization refuses
   a hold, any hold a lost first attempt left for the same `transactionId` is
-  released too. `await pontive.decisions.flush()` before a serverless handler
+  released too. `await pontive.transactions.flush()` before a serverless handler
   returns, `close()` on `SIGTERM`; `onBackgroundError` hears what was given up.
 - **When billing does not answer** after authorization allowed, each
   feature's `on_unavailable`, the last one a check, consume or hold answered
@@ -581,7 +581,7 @@ decision, as `requirePermission` holds it to a permission:
 
 ```ts
 app.post("/invoices/:id/pay", express.json(), requireAndConsume(rs, {
-  decisions: pontive.decisions,
+  transactions: pontive.transactions,
   permission: "invoice_pay",
   resource: (req) => ({ type: "invoice", id: req.params.id }),
   feature: "ai_credits", quantity: 12,
@@ -618,7 +618,7 @@ An MCP server maps each paid tool beside its scopes (`@pontive/server/resource-s
 
 ```ts
 const server = withToolScopes(new McpServer({ name: "acme", version: "1.0.0" }), rs, {
-  decisions: pontive.decisions,
+  transactions: pontive.transactions,
   tools: {
     pay_invoice: { permission: "invoice_pay", resource: (args) => ({ type: "invoice", id: String(args.id) }), feature: "ai_credits", quantity: 12 },
     summarize: {
@@ -732,7 +732,7 @@ const gpt = createOpenAI({ fetch: ai.fetch({ preset: "ai_credits_starter" }) })(
   whose answer was lost is released, so it is never charged at its estimate;
   otherwise the billing error is thrown.
 - **Shutdown.** `await pontive.ai.flush()` before a serverless handler
-  returns, `close()` on `SIGTERM`; it shares `pontive.decisions`' queue.
+  returns, `close()` on `SIGTERM`; it shares `pontive.transactions`' queue.
   `onSettleError` hears what was given up: an unsettled hold expires at its
   held amounts.
 

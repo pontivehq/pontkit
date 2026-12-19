@@ -1,7 +1,7 @@
 import { AI } from "../ai/client";
-import { OnUnavailableMemory } from "../decisions/availability";
-import { BackgroundQueue } from "../decisions/background";
-import { Decisions } from "../decisions/decisions";
+import { OnUnavailableMemory } from "../transactions/availability";
+import { BackgroundQueue } from "../transactions/background";
+import { Transactions } from "../transactions/transactions";
 import { managementAudience, managementBase, secretKeyRegion } from "../management-credential";
 import { processEnv, type Env } from "../env";
 import { Core, tokenSource, type Host } from "./core";
@@ -120,17 +120,18 @@ export class Pontive extends PontiveNamespaces {
   /** Checks and consumes attributed from a verified token: `fromToken` (pontive-spec 53 §8). */
   readonly entitlements: Entitlements;
   /**
-   * One decision for a paid call (pontive-spec 56 §6.1): the generated
-   * `decide`, and `requireAndConsume` and `requireAndHold` over it, which
-   * throw on a refusal and settle or release holds off the response path.
-   * `close()` it as the process shuts down.
+   * A transaction's authorization, one decision for a paid call
+   * (pontive-spec 56 §6.1): the generated `authorize`, and
+   * `requireAndConsume` and `requireAndHold` over it, which throw on a
+   * refusal and settle or release holds off the response path. `close()` it
+   * as the process shuts down.
    */
-  declare readonly decisions: Decisions;
+  declare readonly transactions: Transactions;
   /**
    * The metered LLM client (pontive-spec 57 §7.3): a `fetch` for the OpenAI
    * and Anthropic SDKs that holds each call's worst case, refuses what the
    * Customer cannot pay, and settles the usage off the response path. Its
-   * types and errors are in `@pontive/server/ai`. Shares `decisions`'
+   * types and errors are in `@pontive/server/ai`. Shares `transactions`'
    * background queue: `close()` either as the process shuts down.
    */
   readonly ai: AI;
@@ -211,7 +212,7 @@ export class Pontive extends PontiveNamespaces {
     } satisfies ConstructorParameters<typeof AI>[0]["holds"];
     // One queue for every settle and release, so a shutdown that closes either client sends them all.
     const queue = new BackgroundQueue();
-    this.decisions = new Decisions(this.core, { entitlements: { ...entitlements, holds: holdsApi }, memory, queue });
+    this.transactions = new Transactions(this.core, { entitlements: { ...entitlements, holds: holdsApi }, memory, queue });
     this.ai = new AI({ holds: holdsApi, consume: entitlements.consume, memory, queue });
   }
 }

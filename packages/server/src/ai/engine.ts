@@ -1,6 +1,6 @@
-import { wirePayer, type OnUnavailableMemory, type Payer } from "../decisions/availability";
-import type { BackgroundQueue } from "../decisions/background";
-import { HoldSettler, type ConsumeApi, type HoldsApi } from "../decisions/holds";
+import { wirePayer, type OnUnavailableMemory, type Payer } from "../transactions/availability";
+import type { BackgroundQueue } from "../transactions/background";
+import { HoldSettler, type ConsumeApi, type HoldsApi } from "../transactions/holds";
 import { backoff } from "../management/core";
 import { ConsumeBusyError, PontiveAPIError, PontiveConnectionError } from "../management/errors";
 import type { CreateHoldRequest, CreateHoldResponse, HoldLineInput, SettleLineInput } from "../management/generated/types";
@@ -620,7 +620,7 @@ class MeteredCalls {
 
   /**
    * A hold whose answer was lost may have been made: it is released by its
-   * transaction id in the background, as `pontive.decisions` does
+   * transaction id in the background, as `pontive.transactions` does
    * (pontive-spec 56 §5.5), so it never expires at its worst case for a call
    * that was not sent. The SDK's retry keeps the id once that lands.
    */

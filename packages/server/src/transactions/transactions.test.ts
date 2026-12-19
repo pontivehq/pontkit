@@ -4,7 +4,7 @@ import { ConsumeBusyError, EntitlementUnavailableError, Pontive, PontiveAPIError
 import { OnUnavailableMemory } from "./availability";
 import { BackgroundQueue, FinalError } from "./background";
 import { callDigest } from "./call";
-import type { DecisionPrincipal, DecisionsDeps } from "./decisions";
+import type { DecisionPrincipal, TransactionsDeps } from "./transactions";
 
 const KEY = "pontive_sk_sandbox_us_abcdefghijklmnopqrstuvwxyz012345";
 
@@ -35,7 +35,7 @@ function client(answer: (seen: Seen, n: number) => Response | Promise<Response>)
     return answer(s, seen.length);
   }) as typeof fetch;
   const pontive = new Pontive({ secretKey: KEY, fetch: fetchFn, env: {} });
-  const deps = (pontive.decisions as unknown as { deps: DecisionsDeps }).deps;
+  const deps = (pontive.transactions as unknown as { deps: TransactionsDeps }).deps;
   return { pontive, seen, memory: deps.memory };
 }
 
@@ -83,7 +83,7 @@ describe("requireAndConsume", () => {
   it("always asks, even for a permission the token's claims list (pontive-spec 56 D8)", async () => {
     const { pontive, seen } = client(() => json(200, allowed(consumption)));
     const withClaims = { ...principal, permissions: ["invoice_pay"] } as DecisionPrincipal;
-    await pontive.decisions.requireAndConsume(withClaims, {
+    await pontive.transactions.requireAndConsume(withClaims, {
       permission: "invoice_pay",
       resource: { type: "invoice", id: "res_inv42" },
       feature: "ai_credits",
@@ -91,15 +91,15 @@ describe("requireAndConsume", () => {
       transactionId: "tx_1",
       call: { name: "pay_invoice" },
     });
-    expect(seen.map((s) => s.path)).toEqual(["/v1/decisions"]);
+    expect(seen.map((s) => s.path)).toEqual(["/v1/transactions/authorize"]);
     expect(seen[0]!.body).toMatchObject({ token: "delegated-token", mode: "consume", quantity: "12" });
   });
 
   it("names the API the token was verified for as audience, and none without one (58 §12 finding 2)", async () => {
     const { pontive, seen } = client(() => json(200, allowed(consumption)));
     const options = { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1", call: { name: "pay_invoice" } };
-    await pontive.decisions.requireAndConsume({ ...principal, audience: "https://api.acme.com/mcp" }, options);
-    await pontive.decisions.requireAndConsume(principal, options);
+    await pontive.transactions.requireAndConsume({ ...principal, audience: "https://api.acme.com/mcp" }, options);
+    await pontive.transactions.requireAndConsume(principal, options);
     expect(seen[0]!.body!.audience).toBe("https://api.acme.com/mcp");
     expect(seen[1]!.body).not.toHaveProperty("audience");
   });
@@ -108,11 +108,11 @@ describe("requireAndConsume", () => {
     const { pontive, seen } = client((s) => json(200, allowed(s.body?.mode === "hold" ? held("hold_1") : consumption)));
     const call = { name: "pay_invoice", arguments: { invoice_id: "INV-0042", idempotency_key: "k1" } };
     const options = { permission: "p", resource: { type: "t", id: "i" }, transactionId: "tx_1" };
-    await pontive.decisions.requireAndConsume(principal, { ...options, feature: "f", call });
-    await pontive.decisions.requireAndHold(principal, { ...options, call: { name: "summarize" }, lines: [{ feature: "f", quantity: 1 }] });
+    await pontive.transactions.requireAndConsume(principal, { ...options, feature: "f", call });
+    await pontive.transactions.requireAndHold(principal, { ...options, call: { name: "summarize" }, lines: [{ feature: "f", quantity: 1 }] });
     expect(seen.map((s) => s.body!.call_digest)).toEqual([await callDigest(call), await callDigest({ name: "summarize", arguments: {} })]);
-    await expect(pontive.decisions.requireAndConsume(principal, { ...options, feature: "f" } as never)).rejects.toThrow("call.name is required");
-    await expect(pontive.decisions.requireAndConsume(principal, { ...options, feature: "f", call: { name: "" } })).rejects.toThrow(
+    await expect(pontive.transactions.requireAndConsume(principal, { ...options, feature: "f" } as never)).rejects.toThrow("call.name is required");
+    await expect(pontive.transactions.requireAndConsume(principal, { ...options, feature: "f", call: { name: "" } })).rejects.toThrow(
       "call.name is required",
     );
     expect(seen).toHaveLength(2);
@@ -120,7 +120,7 @@ describe("requireAndConsume", () => {
 
   it("does not retry a consume_busy itself past the deadline, and passes other 429s through untried", async () => {
     const { pontive, seen } = client(() => json(429, { error: { code: "rate_limited", message: "slow down" } }, { "retry-after": "0" }));
-    const err = await pontive.decisions
+    const err = await pontive.transactions
       .requireAndConsume(principal, { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1", call: { name: "pay_invoice" } })
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(PontiveAPIError);
@@ -132,9 +132,9 @@ describe("requireAndConsume", () => {
     const { pontive, memory, seen } = client(() => unavailable(false));
     memory.remember({ organizationId: "org_acme" }, "f", "allow");
     await expect(
-      pontive.decisions.requireAndConsume(principal, { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1", call: { name: "pay_invoice" } }),
+      pontive.transactions.requireAndConsume(principal, { permission: "p", resource: { type: "t", id: "i" }, feature: "f", transactionId: "tx_1", call: { name: "pay_invoice" } }),
     ).rejects.toBeInstanceOf(EntitlementUnavailableError);
-    await pontive.decisions.flush();
+    await pontive.transactions.flush();
     expect(seen).toHaveLength(1);
   });
 
@@ -142,7 +142,7 @@ describe("requireAndConsume", () => {
     let billingUp = true;
     const { pontive, seen } = client((s) => {
       if (s.path === "/v1/entitlements/check") return json(200, { allowed: true, value: "500", warnings: [], on_unavailable: "allow" });
-      if (s.path === "/v1/decisions") return unavailable();
+      if (s.path === "/v1/transactions/authorize") return unavailable();
       billingUp = !billingUp;
       // A record-only consume decides nothing: only validation refuses it.
       return billingUp
@@ -152,7 +152,7 @@ describe("requireAndConsume", () => {
     // A check through fromToken feeds the memory the decision reads.
     await pontive.entitlements.fromToken(principal).check({ feature: "ai_credits" });
     const errors: unknown[] = [];
-    const d = await pontive.decisions.requireAndConsume(principal, {
+    const d = await pontive.transactions.requireAndConsume(principal, {
       permission: "p",
       resource: { type: "t", id: "i" },
       feature: "ai_credits",
@@ -161,7 +161,7 @@ describe("requireAndConsume", () => {
       onBackgroundError: (err, call) => errors.push([err, call]),
     });
     expect(d).toMatchObject({ allowed: true, entitlement: null, entitlement_unavailable: true });
-    await pontive.decisions.flush();
+    await pontive.transactions.flush();
     // Retried after the 503, with the same transaction id, then refused: reported, not thrown.
     const consumes = seen.filter((s) => s.path === "/v1/entitlements/consume");
     expect(consumes).toHaveLength(2);
@@ -184,11 +184,11 @@ describe("requireAndHold's handle", () => {
   it("settles once, off the response path, retrying the settle until billing answers", async () => {
     let settles = 0;
     const { pontive, seen } = client((s) => {
-      if (s.path === "/v1/decisions") return json(200, allowed(held("hold_1")));
+      if (s.path === "/v1/transactions/authorize") return json(200, allowed(held("hold_1")));
       settles++;
       return settles === 1 ? json(503, { error: { code: "service_unavailable" } }) : json(200, { object: "hold_settlement", event_ids: ["usage_1"] });
     });
-    const handle = await pontive.decisions.requireAndHold(principal, hold);
+    const handle = await pontive.transactions.requireAndHold(principal, hold);
     expect(handle.holdId).toBe("hold_1");
     expect(handle.closed).toBe(false);
     const first = handle.settle([{ feature: "llm_output_tokens", quantity: 301 }]);
@@ -207,9 +207,9 @@ describe("requireAndHold's handle", () => {
   it("warns when a settle is given up, and never rejects", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { pontive } = client((s) =>
-      s.path === "/v1/decisions" ? json(200, allowed(held("hold_1"))) : json(409, { error: { code: "hold_closed", message: "the hold expired" } }),
+      s.path === "/v1/transactions/authorize" ? json(200, allowed(held("hold_1"))) : json(409, { error: { code: "hold_closed", message: "the hold expired" } }),
     );
-    const handle = await pontive.decisions.requireAndHold(principal, hold);
+    const handle = await pontive.transactions.requireAndHold(principal, hold);
     await expect(handle.settle([{ feature: "llm_output_tokens", quantity: 1 }])).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]![0]).toContain("hold hold_1");
@@ -218,21 +218,21 @@ describe("requireAndHold's handle", () => {
 
   it("makes a replay that named no hold again with the call's digest, then settles it", async () => {
     const { pontive, seen } = client((s) => {
-      if (s.path === "/v1/decisions") return json(200, allowed({ ...held("hold_1"), hold: null, replayed: true }));
+      if (s.path === "/v1/transactions/authorize") return json(200, allowed({ ...held("hold_1"), hold: null, replayed: true }));
       if (s.path === "/v1/entitlements/holds") return json(200, held("hold_1"));
       return json(200, { object: "hold_settlement", event_ids: ["usage_1"] });
     });
-    const handle = await pontive.decisions.requireAndHold(principal, hold);
+    const handle = await pontive.transactions.requireAndHold(principal, hold);
     expect(handle.holdId).toBeNull();
     await handle.settle([{ feature: "llm_output_tokens", quantity: 301 }]);
-    expect(seen.map((s) => s.path)).toEqual(["/v1/decisions", "/v1/entitlements/holds", "/v1/entitlements/holds/hold_1/settle"]);
+    expect(seen.map((s) => s.path)).toEqual(["/v1/transactions/authorize", "/v1/entitlements/holds", "/v1/entitlements/holds/hold_1/settle"]);
     expect(seen[1]!.body).toMatchObject({ transaction_id: "tx_1", call_digest: await callDigest({ name: "summarize" }) });
     expect(seen[1]!.body!.call_digest).toBe(seen[0]!.body!.call_digest);
   });
 
   it("is refused before asking when lines are missing", async () => {
     const { pontive, seen } = client(() => json(500, {}));
-    await expect(pontive.decisions.requireAndHold(principal, { ...hold, lines: [] })).rejects.toThrow("lines are required");
+    await expect(pontive.transactions.requireAndHold(principal, { ...hold, lines: [] })).rejects.toThrow("lines are required");
     expect(seen).toEqual([]);
   });
 });

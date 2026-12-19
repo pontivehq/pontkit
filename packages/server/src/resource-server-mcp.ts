@@ -7,15 +7,15 @@ import { ApprovalError, ApprovalRequiredError, approvalToolError } from "./appro
 import type {
   BackgroundCall,
   DecisionHoldLine,
-  Decisions,
+  Transactions,
   HeldCall,
   RequireAndConsumeOptions,
   RequireAndHoldOptions,
   SettleLine,
-} from "./decisions/decisions";
-import { toolTransactionId, type DecisionCall } from "./decisions/call";
-import { TransactionIdRequiredError } from "./decisions/errors";
-import { decisionToolError } from "./decisions/respond";
+} from "./transactions/transactions";
+import { toolTransactionId, type DecisionCall } from "./transactions/call";
+import { TransactionIdRequiredError } from "./transactions/errors";
+import { decisionToolError } from "./transactions/respond";
 import type { UsagePropertyValue } from "./management/usage";
 import { PRINCIPAL_KEY, toMcpAuthInfo } from "./mcp-auth-info";
 import { BearerError, type BearerOptions, type Principal, type ResourceRef, type ResourceServer } from "./resource-server";
@@ -160,8 +160,8 @@ export interface ToolCallExtra {
 
 /** `withToolScopes`' options. */
 export interface ToolScopesOptions {
-  /** `pontive.decisions`, from a `Pontive` client with a `decision` key; needed for `tools`. */
-  decisions?: Pick<Decisions, "requireAndConsume" | "requireAndHold">;
+  /** `pontive.transactions`, from a `Pontive` client with a `decision` key; needed for `tools`. */
+  transactions?: Pick<Transactions, "requireAndConsume" | "requireAndHold">;
   /** Per tool name, the decision each call is held to. A tool not in the map makes none. */
   tools?: Record<string, ToolDecision>;
   /** Told when a held tool's settle or release is given up. Default: a warning. */
@@ -212,7 +212,7 @@ function isToolCallSchema(schema: unknown): boolean {
  * **Paid tools** (pontive-spec 56 §6.2): `options.tools` maps a tool to the
  * decision each call is held to, after its scope and approval gates and
  * before it runs: the permission on an object, and its consume or its hold
- * (`pontive.decisions`, always asked, D8). A refusal is a tool error naming
+ * (`pontive.transactions`, always asked, D8). A refusal is a tool error naming
  * the reason, and for an entitlement the limit ("limit reached for this
  * agent (496 of 500 ai_credits)"), never the explanation; an approval the
  * decision needs is asked by URL-mode elicitation, as above. A held tool is
@@ -236,7 +236,7 @@ function isToolCallSchema(schema: unknown): boolean {
  * server.registerTool("read_file", { description: "Read a file" }, handler); // needs a scope listing read_file
  *
  * const billed = withToolScopes(new McpServer({ name: "acme-pay", version: "1.0.0" }), rs, {
- *   decisions: pontive.decisions,
+ *   transactions: pontive.transactions,
  *   tools: {
  *     pay_invoice: { permission: "invoice_pay", resource: (args) => ({ type: "invoice", id: String(args.id) }), feature: "ai_credits", quantity: 12 },
  *     summarize: {
@@ -251,8 +251,8 @@ function isToolCallSchema(schema: unknown): boolean {
 export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServer, options: ToolScopesOptions = {}): S {
   type Callback = (...args: unknown[]) => unknown;
   type Extra = ToolCallExtra;
-  if (options.tools && Object.keys(options.tools).length && !options.decisions) {
-    throw new Error("pontive: withToolScopes' tools need decisions: pass pontive.decisions");
+  if (options.tools && Object.keys(options.tools).length && !options.transactions) {
+    throw new Error("pontive: withToolScopes' tools need transactions: pass pontive.transactions");
   }
 
   // Each tools/call's arguments as sent, by the request's extra, which the
@@ -363,7 +363,7 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
     extra: Extra | undefined,
     run: () => unknown,
   ): Promise<unknown> => {
-    const decisions = options.decisions!;
+    const transactions = options.transactions!;
     // The map's, else the idempotency_key argument as sent, else the session id's hash and the request id (56 §6.2).
     let transactionId: string;
     try {
@@ -421,7 +421,7 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
         ...(paid.eventType ? { eventType: paid.eventType } : {}),
         ...(properties ? { properties } : {}),
       };
-      const decided = await withApproval(() => decisions.requireAndConsume(principal, consume));
+      const decided = await withApproval(() => transactions.requireAndConsume(principal, consume));
       if ("result" in decided) return decided.result;
       return run();
     }
@@ -433,7 +433,7 @@ export function withToolScopes<S extends McpServer>(server: S, rs: ResourceServe
       ...(paid.holdTtl !== undefined ? { holdTtl: paid.holdTtl } : {}),
       ...(paid.estimateMargin !== undefined ? { estimateMargin: paid.estimateMargin } : {}),
     };
-    const decided = await withApproval<HeldCall>(() => decisions.requireAndHold(principal, hold));
+    const decided = await withApproval<HeldCall>(() => transactions.requireAndHold(principal, hold));
     if ("result" in decided) return decided.result;
     const held = decided.value;
     let result: unknown;
@@ -488,5 +488,5 @@ function settledAsHeld(line: DecisionHoldLine): SettleLine {
 }
 
 export { approvalToolError } from "./approval";
-export { decisionToolError } from "./decisions/respond";
-export { IDEMPOTENCY_KEY_ARGUMENT, sessionTransactionId, toolTransactionId } from "./decisions/call";
+export { decisionToolError } from "./transactions/respond";
+export { IDEMPOTENCY_KEY_ARGUMENT, sessionTransactionId, toolTransactionId } from "./transactions/call";

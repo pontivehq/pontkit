@@ -6,7 +6,7 @@
  */
 export { Pontive, secretKeyRegion, type PontiveOptions } from "./client";
 export {
-  Decisions,
+  Transactions,
   HeldCall,
   type AllowedDecision,
   type BackgroundCall,
@@ -16,7 +16,7 @@ export {
   type RequireAndConsumeOptions,
   type RequireAndHoldOptions,
   type SettleLine,
-} from "../decisions/decisions";
+} from "../transactions/transactions";
 export {
   AuthorizationRefusedError,
   EntitlementRefusedError,
@@ -24,8 +24,8 @@ export {
   TransactionIdRequiredError,
   type AuthorizationRefusalReason,
   type EntitlementRefusalReason,
-} from "../decisions/errors";
-export { decisionErrorResponse, decisionToolError, type DecisionToolResult } from "../decisions/respond";
+} from "../transactions/errors";
+export { decisionErrorResponse, decisionToolError, type DecisionToolResult } from "../transactions/respond";
 export {
   callDigest,
   canonicalCall,
@@ -37,7 +37,7 @@ export {
   sessionTransactionId,
   toolTransactionId,
   type DecisionCall,
-} from "../decisions/call";
+} from "../transactions/call";
 export { APIPromise, Page, PagePromise, type RequestOptions } from "./core";
 export {
   ActorLimitConflictError,

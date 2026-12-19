@@ -1,4 +1,4 @@
-import { payerOf, type Payer } from "../decisions/availability";
+import { payerOf, type Payer } from "../transactions/availability";
 import {
   attributionFromToken,
   CustomerUnresolvedError,
@@ -37,7 +37,7 @@ import type { MeteredFetchOptions } from "./options";
  * await pontive.ai.close(); // as the process shuts down
  * ```
  *
- * Settles and releases go through the background queue `pontive.decisions`
+ * Settles and releases go through the background queue `pontive.transactions`
  * uses: `flush()` or `close()` on either waits for both.
  */
 export class AI {

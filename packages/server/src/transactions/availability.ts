@@ -39,7 +39,7 @@ const MAX_ENTRIES = 10_000;
  * entries the oldest is forgotten, and a forgotten feature is denied again
  * until billing answers for it.
  *
- * @internal Shared by `pontive.entitlements.fromToken`, `pontive.decisions`
+ * @internal Shared by `pontive.entitlements.fromToken`, `pontive.transactions`
  * and the metered client.
  */
 export class OnUnavailableMemory {

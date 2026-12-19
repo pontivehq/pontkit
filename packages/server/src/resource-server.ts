@@ -94,7 +94,7 @@ interface PrincipalBase {
   /**
    * The API's identifier the token was verified for: the resource server's
    * `resource`, which the token's `aud` holds. A check by token
-   * (`@pontive/server/authorization`) and a decision (`pontive.decisions`)
+   * (`@pontive/server/authorization`) and a decision (`pontive.transactions`)
    * send it as `audience`, so Pontive refuses a token minted for another API
    * of the instance too, `invalid_token` (pontive-spec 58 §12 finding 2).
    */

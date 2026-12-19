@@ -3,12 +3,12 @@ import type {
   AllowedDecision,
   BackgroundCall,
   DecisionHoldLine,
-  Decisions,
+  Transactions,
   HeldCall,
   SettleLine,
-} from "./decisions/decisions";
-import { NoRouteTemplateError, queryArguments, routeTemplate, type DecisionCall } from "./decisions/call";
-import { decisionErrorResponse } from "./decisions/respond";
+} from "./transactions/transactions";
+import { NoRouteTemplateError, queryArguments, routeTemplate, type DecisionCall } from "./transactions/call";
+import { decisionErrorResponse } from "./transactions/respond";
 import type { UsagePropertyValue } from "./management/usage";
 import { PRINCIPAL_KEY, toMcpAuthInfo, type McpAuthInfo } from "./mcp-auth-info";
 import {
@@ -192,18 +192,18 @@ export function requireToolScopes(rs: ResourceServer, options?: ToolCallsOptions
   };
 }
 
-// --- decisions (pontive-spec 56 §6.1) ---------------------------------------------------------------
+// --- transactions (pontive-spec 56 §6.1) ------------------------------------------------------------
 
-/** `pontive.decisions`, or anything with its two calls. */
-export type DecisionsClient = Pick<Decisions, "requireAndConsume" | "requireAndHold">;
+/** `pontive.transactions`, or anything with its two calls. */
+export type TransactionsClient = Pick<Transactions, "requireAndConsume" | "requireAndHold">;
 
 /** A value read from the request and the verified principal. */
 export type FromRequest<R, T> = (request: R, principal: Principal) => T | Promise<T>;
 
 /** What both decision middlewares take: the bearer options, and the decision's. */
 export interface DecisionRouteOptions<R> extends BearerOptions {
-  /** `pontive.decisions`, from a `Pontive` client with a `decision` key. */
-  decisions: DecisionsClient;
+  /** `pontive.transactions`, from a `Pontive` client with a `decision` key. */
+  transactions: TransactionsClient;
   /** The customer's permission key. */
   permission: string;
   /** The object the permission is checked on. */
@@ -352,7 +352,7 @@ function decided<R extends NodeRequestLike, S extends NodeResponseLike>(
 /**
  * Holds a paid route to one decision (pontive-spec 56 §6.1): a valid bearer
  * token with `scopes` (as `requireBearer`, whose `req.principal` and
- * `req.auth` it sets), then `pontive.decisions.requireAndConsume`, which
+ * `req.auth` it sets), then `pontive.transactions.requireAndConsume`, which
  * decides the permission and consumes `quantity` of `feature` together. The
  * allowed decision is `res.locals.decision`. A refusal is answered here:
  * `403 insufficient_permission`, the `403` approval answer, `402` with the
@@ -368,7 +368,7 @@ function decided<R extends NodeRequestLike, S extends NodeResponseLike>(
  *
  * ```ts
  * app.post("/invoices/:id/pay", express.json(), requireAndConsume(rs, {
- *   decisions: pontive.decisions,
+ *   transactions: pontive.transactions,
  *   permission: "invoice_pay",
  *   resource: (req) => ({ type: "invoice", id: req.params.id }),
  *   feature: "ai_credits", quantity: 12,
@@ -387,7 +387,7 @@ export function requireAndConsume<R extends NodeRequestLike, S extends DecisionR
       typeof options.quantity === "function" ? options.quantity(req, principal) : options.quantity,
       options.properties?.(req, principal),
     ]);
-    const decision: AllowedDecision = await options.decisions.requireAndConsume(principal, {
+    const decision: AllowedDecision = await options.transactions.requireAndConsume(principal, {
       ...common,
       feature: options.feature,
       ...(quantity !== undefined ? { quantity } : {}),
@@ -425,7 +425,7 @@ export function requireAndHold<R extends NodeRequestLike, S extends HeldResponse
       decisionOptions(req, principal, options),
       typeof options.lines === "function" ? options.lines(req, principal) : options.lines,
     ]);
-    const held: HeldCall = await options.decisions.requireAndHold(principal, {
+    const held: HeldCall = await options.transactions.requireAndHold(principal, {
       ...common,
       lines,
       ...(options.holdTtl !== undefined ? { holdTtl: options.holdTtl } : {}),

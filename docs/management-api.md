@@ -319,15 +319,15 @@ before the request; otherwise the metered feature's limit, or null.
 any decision, `pontive.billing.entitlements`' and the end user's
 `pontive.me.billing.checkEntitlement` included.
 
-## Decisions
+## Transactions
 
-`pontive.decisions` decides a paid call in one request (`POST /v1/decisions`,
+`pontive.transactions` authorizes a paid call in one request (`POST /v1/transactions/authorize`,
 pontive-spec 56): authorization by the verified token, then the consume, or a
-hold for a call priced after it runs. `decide` is the route as it is;
+hold for a call priced after it runs. The answer is the call's decision. `authorize` is the route as it is;
 `requireAndConsume` and `requireAndHold` throw on a refusal and do the rest.
 
 ```ts
-const d = await pontive.decisions.requireAndConsume(principal, {
+const d = await pontive.transactions.requireAndConsume(principal, {
   permission: "invoice_pay",
   resource: { type: "invoice", id: invoiceId },
   feature: "ai_credits", quantity: 12,
@@ -335,7 +335,7 @@ const d = await pontive.decisions.requireAndConsume(principal, {
   call: { name: "POST /invoices/{id}/pay", arguments: { id: invoiceId } }, // sent as call_digest
 });
 
-const call = await pontive.decisions.requireAndHold(principal, {
+const call = await pontive.transactions.requireAndHold(principal, {
   permission: "document_summarize",
   resource: { type: "document", id: docId },
   transactionId: req.get("Idempotency-Key")!,
@@ -345,7 +345,7 @@ const call = await pontive.decisions.requireAndHold(principal, {
 });
 call.settle([{ feature: "llm_output_tokens", quantity: 812 }]); // or call.release()
 
-await pontive.decisions.close(); // on SIGTERM: sends the settles and releases queued
+await pontive.transactions.close(); // on SIGTERM: sends the settles and releases queued
 ```
 
 | Thrown | When |

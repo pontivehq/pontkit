@@ -15,7 +15,7 @@ import { PontiveAPIError, PontiveConnectionError } from "../management/errors";
  * return. A job given up is reported to its `onError`, and a hold left
  * unsettled expires at its held amounts.
  *
- * @internal Shared by `pontive.decisions` and the metered client.
+ * @internal Shared by `pontive.transactions` and the metered client.
  */
 export interface BackgroundJob {
   /** The dedupe key, e.g. `settle:hold_…`. */

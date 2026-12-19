@@ -22,7 +22,7 @@ import { FinalError, retryable, type BackgroundQueue } from "./background";
  * billing did not answer. Each is sent through the background queue, off the
  * response path, and retried until billing answers or its time is up.
  *
- * @internal Shared by `pontive.decisions` and the metered client.
+ * @internal Shared by `pontive.transactions` and the metered client.
  */
 
 /** `pontive.billing.entitlements.holds`, as the core calls it. @internal */

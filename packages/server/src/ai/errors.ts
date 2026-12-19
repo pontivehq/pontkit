@@ -1,4 +1,4 @@
-import { entitlementRefusalText, type EntitlementRefusalReason } from "../decisions/errors";
+import { entitlementRefusalText, type EntitlementRefusalReason } from "../transactions/errors";
 import type { ActorLimitReached, CreateHoldResponse, MeteredEntitlement, SchemaIssue } from "../management/generated/types";
 
 /** The errors the metered client throws from its `fetch` (pontive-spec 57 §7.3, §8). */
