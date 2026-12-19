@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.24](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.23...pontive-v1.33.24) (2026-12-19)
+
+
+### Bug Fixes
+
+* **cli:** create apps without a mode ([0d6127f](https://github.com/pontivehq/pontkit/commit/0d6127fa7cdaadc161471850d1b8167d6152a2c5))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.23 to ^1.33.24
+
 ## [1.33.23](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.22...pontive-v1.33.23) (2026-12-19)
 
 

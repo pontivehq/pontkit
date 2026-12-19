@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.24](https://github.com/pontivehq/pontkit/compare/server-v1.33.23...server-v1.33.24) (2026-12-19)
+
+
+### Bug Fixes
+
+* **server:** the login route forwards invite_token to /authorize ([316a7be](https://github.com/pontivehq/pontkit/commit/316a7bead53cedb0bd479dfdb1d2e4d3a72e7a07))
+
 ## [1.33.23](https://github.com/pontivehq/pontkit/compare/server-v1.33.22...server-v1.33.23) (2026-12-19)
 
 
