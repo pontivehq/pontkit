@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.17](https://github.com/revotech-group/pontkit/compare/pontive-v1.33.16...pontive-v1.33.17) (2026-12-19)
+
+
+### Bug Fixes
+
+* **cli:** pontive init writes every language's quick-start guide from @pontive/quickstarts ([427cce1](https://github.com/revotech-group/pontkit/commit/427cce113488d0a43c29761dcc7a3f3854e82cc2))
+* **cli:** the CLI's tests read @pontive/server/management from source, as CI runs them before anything is built ([bac8490](https://github.com/revotech-group/pontkit/commit/bac8490d0ac5c4f91c36626f24997b39c357a2dd))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.16 to ^1.33.17
+
 ## [1.33.16](https://github.com/revotech-group/pontkit/compare/pontive-v1.33.15...pontive-v1.33.16) (2026-12-19)
 
 
