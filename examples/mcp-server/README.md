@@ -13,15 +13,16 @@ the user in, asks for a token for this API with `resource`, and calls the tool.
    - Identifier: `http://localhost:3333/mcp` (exactly what the server is
      reached at; for Claude, the public https URL, see below).
    - Scope: `demo:read`.
-   - Turn **third-party clients** on.
-2. **Applications → Third-party clients**
-   - CIMD: **Open** (or allow-list the client's URL); DCR: **On** for clients
-     that only register dynamically (MCP Inspector).
+   - Allow connected apps on it, its `third_party` setting: MCP clients such
+     as Claude are connected apps, which a user brings and which act as them.
+2. **Agents → Settings**
+   - Admission: CIMD **Open** (or allow-list the client's URL); DCR **On** for
+     clients that only register dynamically (MCP Inspector).
    - Profile → APIs: add the API above, all scopes.
 3. Note the instance's auth domain (**Domains**), e.g.
    `https://acme.auth.us.pontive-dev.com`.
 
-A Free-plan instance allows one active third-party client per month.
+A Free-plan instance allows one active connected app per month.
 
 ## 2. Run it
 

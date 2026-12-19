@@ -286,7 +286,7 @@ await pontive.usage.close(); // on SIGTERM: sends what is queued
 | Token | `actor` | `on_behalf_of` | `third_party_client_id` | `via` |
 | --- | --- | --- | --- | --- |
 | A user's, first-party app | the user | | | |
-| A user's, third-party client | the user | | `thirdPartyClient.id` | |
+| A user's, connected app | the user | | `thirdPartyClient.id` | |
 | An agent's own | the agent, with `agent_instance` | | | |
 | Delegated to an agent | the agent, with `act.agent_instance` | the user | | |
 | Relayed by a service account | the user | | `thirdPartyClient.id` | the service account |

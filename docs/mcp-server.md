@@ -237,8 +237,8 @@ token call it.
 
 ## Approval gates
 
-A customer can require a person's approval before an agent or a third-party
-client calls a tool (pontive-spec 51): a destructive one, say. Pontive then
+A customer can require a person's approval before an agent or a connected
+app calls a tool (pontive-spec 51): a destructive one, say. Pontive then
 puts the tool's scope in the token's `approval_scopes`, and the call asks
 Pontive first. Tools not gated stay local and fast.
 
@@ -411,7 +411,7 @@ type Principal = {
     agentInstance?: string;
   };
   agentInstance?: string;        // when the subject itself is an agent
-  thirdPartyClient?: {           // a third-party app's token (the third_party_client claim)
+  thirdPartyClient?: {           // a connected app's token (the third_party_client claim)
     id: string;                  // its app_ id; client_id is a CIMD client's URL
     origin: "cimd" | "dcr";
   };

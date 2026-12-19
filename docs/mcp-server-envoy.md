@@ -23,7 +23,7 @@ live instance on every run.
 As in the [agentgateway guide](./mcp-server-agentgateway.md#1-register-the-mcp-server-as-an-api):
 the API's identifier is the server's **public MCP URL**
 (`https://mcp.acme.com/mcp`), mark it `third_party` and add it to the
-third-party client profile so MCP clients can connect, and give it its scopes.
+connected apps' profile so MCP clients can connect, and give it its scopes.
 This guide's RBAC rule requires `files:read`.
 
 Your issuer is your auth domain, e.g. `https://acme.auth.us.pontive.app`, and

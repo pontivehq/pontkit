@@ -187,7 +187,7 @@ try {
   `false` (left out); with `onApprovalRequired: "throw"` they throw one
   `ApprovalRequiredError` naming every gated item (`items`, and `answers` for
   a batch). They never create a request. An action check always sends the
-  token, so a third-party client is gated like an agent.
+  token, so a connected app is gated like an agent.
 - **Permissions from the token.** For a gated caller a gated permission leaves
   the token's `permissions` for `approval_permissions`.
   `permissionStatus(principal, key)` answers `"granted"`,
@@ -432,7 +432,7 @@ try {
 
 In an API or MCP server, `fromToken` takes the principal the resource server
 verified and fills who used and who pays, so usage splits per member, per
-agent and per third-party client with no extra code.
+agent and per connected app with no extra code.
 
 ```ts
 import { Pontive, CustomerUnresolvedError } from "@pontive/server";
@@ -450,7 +450,7 @@ pontive.usage.fromToken(principal, { customerId: "cus_…" }); // pays whatever 
 ```
 
 - **Who used**, by the token: a user's token is the user, with
-  `third_party_client_id` when a third-party client holds it (its
+  `third_party_client_id` when a connected app holds it (its
   `third_party_client` claim, `principal.thirdPartyClient`, never `client_id`);
   an agent's own token is the agent and its `agent_instance`; a service
   account's own token is the service account; a delegated token is the agent
@@ -480,7 +480,7 @@ pontive.usage.fromToken(principal, { customerId: "cus_…" }); // pays whatever 
   `429 consume_busy` is retried after its `Retry-After`, with the same
   `transactionId`, which never consumes twice, and one still busy after the
   retries rejects with `ConsumeBusyError` (`retryAfter` in seconds).
-- **Actor limits.** A limit on a member, an agent or third-party clients
+- **Actor limits.** A limit on a member, an agent or connected apps
   denies with `reason: "actor_limit_reached"`, and the decision's `limit` is
   then typed as the actor limit that refused: `actor_limit_id`, `source`
   (`plan`, `manual` or `customer`), `target`, `counts`, `measure`,

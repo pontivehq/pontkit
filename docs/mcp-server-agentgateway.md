@@ -68,10 +68,10 @@ The gateway rule in step 3 lets a caller list and call a tool only when its
 token carries that tool's scope.
 
 **Let MCP clients connect.** Claude, Claude Code, ChatGPT, Cursor and VS Code
-are third-party clients: they register themselves (CIMD or DCR) and reach an
-API only through the instance's third-party client profile. With
+are connected apps, third-party clients in the API: they register themselves
+(CIMD or DCR) and reach an API only through the connected apps' profile. With
 `third_party: true` on the API, turn the admission on and add the API to the
-profile (dashboard: *Apps* → *Third-party clients*):
+profile (dashboard: *Agents* → *Settings*, *Admission* and *Profile*):
 
 ```sh
 curl -sS -X PATCH https://api.us.pontive.com/v1/apps/settings \

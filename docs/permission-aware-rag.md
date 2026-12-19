@@ -209,7 +209,7 @@ A denial is not an error: the item is dropped. A refused request throws
 - `403`: the credential lacks `sys:authz:check`; a configuration problem.
 
 **Approval.** When a customer requires a person's approval before an agent or
-a third-party client reads a resource (pontive-spec 51), the candidate is left
+a connected app reads a resource (pontive-spec 51), the candidate is left
 out, as a refusal is. To hear of them instead, pass
 `onApprovalRequired: "throw"`: `filterAccessible` then throws an
 `ApprovalRequiredError` whose `items` name every such resource (by batch,
