@@ -45,6 +45,7 @@ import {
   SWITCH_ORGANIZATION_ROUTE,
   type Organization,
 } from "./organization";
+import { SIGN_IN_ERROR_ROUTE, signInErrorCode, signInErrorPage } from "./sign-in-error";
 
 export interface SessionUser {
   id: string;
@@ -657,6 +658,23 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
     if (error) url.searchParams.set("error", error);
     return url.toString();
   };
+  const loginUrl = (request: Request, returnTo?: string) => {
+    const url = new URL(`${cfg.basePath}/login`, publicOrigin(cfg, request));
+    if (returnTo) url.searchParams.set("returnTo", returnTo);
+    return url.toString();
+  };
+  /**
+   * Where a failed sign-in lands: the app's sign-in page when it ran there
+   * (embedded) or the app named one, else the SDK's error page, since an app
+   * that signs in on the hosted page has no `/login`.
+   */
+  const failedSignIn = (request: Request, error: string, tx: SignInTransaction | null) => {
+    if (tx?.embedded || cfg.ownSignInPage) return toSignIn(request, error);
+    const url = new URL(`${cfg.basePath}/${SIGN_IN_ERROR_ROUTE}`, publicOrigin(cfg, request));
+    url.searchParams.set("error", signInErrorCode(error));
+    if (tx) url.searchParams.set("returnTo", tx.returnTo);
+    return url.toString();
+  };
   const afterSignOut = (request: Request) => new URL(cfg.afterSignOutPath, publicOrigin(cfg, request)).toString();
 
   /**
@@ -1097,15 +1115,25 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
         : redirect(location, setCookies);
 
     const issuerError = url.searchParams.get("error");
-    if (issuerError) return finish(toSignIn(request, issuerError));
+    if (issuerError) {
+      const description = url.searchParams.get("error_description");
+      cfg.logger.warn(
+        `[pontive] sign-in failed: the authorization server answered ${JSON.stringify(issuerError)}` +
+          (description ? `: ${JSON.stringify(description)}` : ""),
+      );
+      return finish(failedSignIn(request, issuerError, tx));
+    }
 
-    if (!tx || !code || state !== tx.state) return finish(toSignIn(request, "invalid_state"));
+    if (!tx || !code || state !== tx.state) {
+      cfg.logger.warn("[pontive] sign-in failed: the callback matched no sign-in in progress here (it expired, was used, or began in another browser)");
+      return finish(failedSignIn(request, "invalid_state", tx));
+    }
 
     // A response the page forwarded from the hosted preview callback names
     // its issuer (RFC 9207); one naming another is not this sign-in's.
     const iss = url.searchParams.get("iss");
     if (tx.previewCallback && iss !== null && iss !== cfg.issuer) {
-      return finish(toSignIn(request, "invalid_issuer"));
+      return finish(failedSignIn(request, "invalid_issuer", tx));
     }
 
     try {
@@ -1131,7 +1159,7 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
       setCookies.push(...(await writeStored(cookies, stored, request)), ...clearWidgetTokens(cookies, request));
     } catch (err) {
       cfg.logger.warn("[pontive] sign-in failed:", err instanceof Error ? err.message : String(err));
-      return finish(toSignIn(request, "exchange_failed"));
+      return finish(failedSignIn(request, "exchange_failed", tx));
     }
 
     return finish(new URL(tx.returnTo, publicOrigin(cfg, request)).toString());
@@ -1230,7 +1258,10 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
     }
 
     const stored = await readStored(cookies);
-    if (!stored?.refreshToken) return wantsJson ? json(401, { error: "not_signed_in" }) : redirect(toSignIn(request));
+    if (!stored?.refreshToken) {
+      if (wantsJson) return json(401, { error: "not_signed_in" });
+      return redirect(cfg.ownSignInPage ? toSignIn(request) : loginUrl(request, returnTo));
+    }
     if (!organizationId) return refused(400, "invalid_request");
 
     let tokens: TokenResponse;
@@ -1421,6 +1452,10 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
       if (route === "login" && request.method === "GET") return signIn(request);
       if (route === "callback" && request.method === "GET") return callback(request);
       if (route === "logout" && (request.method === "GET" || request.method === "POST")) return signOut(request);
+      if (route === SIGN_IN_ERROR_ROUTE && request.method === "GET") {
+        const asked = new URL(request.url).searchParams;
+        return signInErrorPage(asked.get("error"), loginUrl(request, safePath(asked.get("returnTo"), cfg.afterSignInPath)));
+      }
       if (route === SWITCH_ORGANIZATION_ROUTE && (request.method === "GET" || request.method === "POST")) {
         return switchOrganization(request);
       }

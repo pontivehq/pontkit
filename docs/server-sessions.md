@@ -129,6 +129,13 @@ lands on the home page (`afterSignOutPath`, default `/`). Sign-in starts at
   screen when a start made for another page is never used. The callback ends
   only the one whose `state` it carries. (Two tabs on the same page share the
   auth server's flow for that page, and complete the newer one.)
+- **A failed sign-in.** One that ran on your own sign-in page, or in an app
+  that names one (`signInPath`), lands there with `?error=<code>`. One that
+  went through the hosted page in an app that names none lands on the SDK's
+  error page, `<basePath>/error`: it says what to do for that code, shows the
+  code, and links Try again to the sign-in route. It never shows the auth
+  server's description, which anyone can put in a callback URL; the SDK logs
+  it as a warning for you instead.
 
 ### Signing in on the app's own pages
 

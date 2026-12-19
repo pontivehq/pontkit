@@ -241,6 +241,9 @@ function request(path: string, jar: Jar, method = "GET"): Request {
   return new Request(`${ORIGIN}${path}`, { method, headers: { cookie: jar.header() } });
 }
 
+/** Where a callback no sign-in here started lands, in an app with no sign-in page of its own. */
+const INVALID_STATE = `${ORIGIN}/api/auth/error?error=invalid_state`;
+
 let issuer: FakeIssuer;
 let auth: ServerAuth;
 let warnings: string[];
@@ -317,8 +320,52 @@ describe("sign-in", () => {
     jar.applyResponse((await auth.handle(request("/api/auth/login", jar)))!);
 
     const cb = await auth.handle(request("/api/auth/callback?code=c1&state=forged", jar));
-    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/login?error=invalid_state`);
+    expect(cb!.headers.get("location")).toBe(INVALID_STATE);
     expect(issuer.tokenCalls).toHaveLength(0);
+  });
+
+  it("sends a failed hosted sign-in to the SDK's error page, which says what to do and never echoes the description", async () => {
+    const jar = new Jar();
+    const start = await auth.handle(request("/api/auth/login?returnTo=/projects", jar));
+    jar.applyResponse(start!);
+    const state = new URL(start!.headers.get("location")!).searchParams.get("state");
+
+    const cb = await auth.handle(
+      request(`/api/auth/callback?error=invalid_scope&error_description=${encodeURIComponent("scope not allowed: offline_access <b>x</b>")}&state=${state}`, jar),
+    );
+    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/api/auth/error?error=invalid_scope&returnTo=%2Fprojects`);
+    expect(warnings.join("\n")).toContain('"invalid_scope": "scope not allowed: offline_access <b>x</b>"');
+
+    const page = (await auth.handle(request("/api/auth/error?error=invalid_scope&returnTo=%2Fprojects", new Jar())))!;
+    expect(page.status).toBe(400);
+    expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(page.headers.get("content-security-policy")).toContain("default-src 'none'");
+    const html = await page.text();
+    expect(html).toContain("This app can't sign you in right now. Contact support.");
+    expect(html).toContain("Error code: invalid_scope");
+    expect(html).toContain(`href="${ORIGIN}/api/auth/login?returnTo=%2Fprojects"`);
+    expect(html).not.toContain("offline_access");
+  });
+
+  it("words the error page by its code, and shows no code it does not know the shape of", async () => {
+    const text = async (query: string) => (await (await auth.handle(request(`/api/auth/error?${query}`, new Jar())))!.text());
+
+    expect(await text("error=access_denied")).toContain("Access wasn't granted.");
+    expect(await text("error=invalid_state")).toContain("The sign-in expired or was started in another tab. Try again.");
+    expect(await text("error=temporarily_unavailable")).toContain("Try again in a few minutes.");
+    const forged = await text(`error=${encodeURIComponent("<script>alert(1)</script>")}&returnTo=${encodeURIComponent("//evil.example")}`);
+    expect(forged).toContain("Error code: unknown");
+    expect(forged).not.toContain("<script>");
+    expect(forged).not.toContain("evil.example");
+  });
+
+  it("sends a failed sign-in to the app's own sign-in page when it names one", async () => {
+    auth = makeAuth({ signInPath: "/sign-in" });
+    const jar = new Jar();
+    jar.applyResponse((await auth.handle(request("/api/auth/login", jar)))!);
+
+    const cb = await auth.handle(request("/api/auth/callback?error=access_denied", jar));
+    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/sign-in?error=access_denied`);
   });
 
   it("never returns to another origin after sign-in", async () => {
@@ -1158,7 +1205,7 @@ describe("in an app builder's preview", () => {
     expect(html).not.toContain("</script><script>alert(1)");
     const data = JSON.parse(/<script type="application\/json" id="pontive-popup">(.*?)<\/script>/.exec(html)![1]);
     expect(new URL(data.message.url).origin).toBe(PREVIEW);
-    expect(new URL(data.message.url).pathname).toBe("/login");
+    expect(new URL(data.message.url).pathname).toBe("/api/auth/error");
   });
 });
 
@@ -1475,7 +1522,7 @@ describe("sign-ins pending at once in one browser (pontive-spec 52 §14.3)", () 
     const begun = await begin(jar, "/once");
 
     expect(await complete(jar, begun)).toBe(`${ORIGIN}/once`);
-    expect(await complete(jar, begun)).toBe(`${ORIGIN}/login?error=invalid_state`);
+    expect(await complete(jar, begun)).toBe(INVALID_STATE);
   });
 
   it("leaves the pending ones alone on a callback whose state is none of theirs", async () => {
@@ -1483,7 +1530,7 @@ describe("sign-ins pending at once in one browser (pontive-spec 52 §14.3)", () 
     const begun = await begin(jar, "/kept");
 
     const forged = await auth.handle(request("/api/auth/callback?code=c1&state=forged", jar));
-    expect(forged!.headers.get("location")).toBe(`${ORIGIN}/login?error=invalid_state`);
+    expect(forged!.headers.get("location")).toBe(INVALID_STATE);
     jar.applyResponse(forged!);
 
     expect(await complete(jar, begun)).toBe(`${ORIGIN}/kept`);
@@ -1496,7 +1543,8 @@ describe("sign-ins pending at once in one browser (pontive-spec 52 §14.3)", () 
 
     const cb = await auth.handle(request("/api/auth/callback?code=c1", jar));
 
-    expect(cb!.headers.get("location")).toBe(`${ORIGIN}/login?error=invalid_state`);
+    // Refused, and the page's Try again goes back to where it began.
+    expect(cb!.headers.get("location")).toBe(`${INVALID_STATE}&returnTo=%2Fx`);
   });
 
   it("keeps the four newest, the oldest going first", async () => {
@@ -1504,7 +1552,7 @@ describe("sign-ins pending at once in one browser (pontive-spec 52 §14.3)", () 
     const begun = [];
     for (let i = 0; i < 5; i++) begun.push(await begin(jar, `/p${i}`));
 
-    expect(await complete(jar, begun[0])).toBe(`${ORIGIN}/login?error=invalid_state`);
+    expect(await complete(jar, begun[0])).toBe(INVALID_STATE);
     for (let i = 4; i >= 1; i--) expect(await complete(jar, begun[i])).toBe(`${ORIGIN}/p${i}`);
   });
 
@@ -1517,7 +1565,7 @@ describe("sign-ins pending at once in one browser (pontive-spec 52 §14.3)", () 
       const recent = await begin(jar, "/recent");
       vi.setSystemTime(Date.now() + 2 * 60_000);
 
-      expect(await complete(jar, old)).toBe(`${ORIGIN}/login?error=invalid_state`);
+      expect(await complete(jar, old)).toBe(INVALID_STATE);
       expect(await complete(jar, recent)).toBe(`${ORIGIN}/recent`);
     } finally {
       vi.useRealTimers();
@@ -1532,7 +1580,7 @@ describe("sign-ins pending at once in one browser (pontive-spec 52 §14.3)", () 
 
     expect(jar.cookies.get("pontive_session_tx")!.length).toBeLessThan(3800);
     expect(await complete(jar, begun[3])).toBe(`${ORIGIN}${long}3`);
-    expect(await complete(jar, begun[0])).toBe(`${ORIGIN}/login?error=invalid_state`);
+    expect(await complete(jar, begun[0])).toBe(INVALID_STATE);
   });
 
   it("completes the sign-in on screen after a start was begun for another page beside it", async () => {

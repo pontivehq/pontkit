@@ -99,7 +99,12 @@ export interface ServerAuthConfig {
   basePath?: string;
   /** Default `${origin}${basePath}/callback`; must be registered on the app verbatim. */
   redirectUri?: string;
-  /** The app's own sign-in page: failed sign-ins and signed-out users land here. Default `/login`. */
+  /**
+   * The app's own sign-in page, rendering `<Signin>`. Set, a failed sign-in
+   * lands here with `?error=`; unset (an app that signs in on the hosted
+   * page), it lands on the SDK's error page (`${basePath}/error`), as does
+   * any failed embedded sign-in. Default `/login`.
+   */
   signInPath?: string;
   /**
    * The app's own sign-up page. With `signInPath`, where the middleware starts
@@ -182,6 +187,8 @@ export interface ResolvedConfig {
   basePath: string;
   redirectUri?: string;
   signInPath: string;
+  /** Whether the app named its sign-in page (`signInPath` set): its failed hosted sign-ins land there, not on the SDK's error page. */
+  ownSignInPage: boolean;
   signUpPath: string;
   afterSignInPath: string;
   afterSignOutPath: string;
@@ -243,6 +250,7 @@ export function resolveConfig(config: ServerAuthConfig): ResolvedConfig {
     basePath: (config.basePath ?? "/api/auth").replace(/\/+$/, ""),
     redirectUri: config.redirectUri,
     signInPath: config.signInPath ?? "/login",
+    ownSignInPage: config.signInPath !== undefined,
     signUpPath: config.signUpPath ?? "/signup",
     afterSignInPath: config.afterSignInPath ?? "/",
     afterSignOutPath: config.afterSignOutPath ?? "/",
