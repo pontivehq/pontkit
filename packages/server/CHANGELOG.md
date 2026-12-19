@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.15](https://github.com/revotech-group/pontkit/compare/server-v1.33.14...server-v1.33.15) (2026-12-19)
+
+
+### Bug Fixes
+
+* **server:** no error's text reaches a paid call's caller ([9466465](https://github.com/revotech-group/pontkit/commit/94664658f918191e7cae4e6b16dc0c033d38f225))
+
 ## [1.33.14](https://github.com/revotech-group/pontkit/compare/server-v1.33.13...server-v1.33.14) (2026-12-19)
 
 
