@@ -639,15 +639,16 @@ describe("embedded sign-in (pontive-spec 52)", () => {
     expect(cookies[1].startsWith(TX) && cookies[1].includes("HttpOnly")).toBe(true);
   });
 
-  it("pushes exactly what the hosted sign-in's authorization URL carries, plus invite_token and auth_base_url", async () => {
+  it("pushes exactly what the hosted sign-in's authorization URL carries, plus auth_base_url", async () => {
     const jar = new Jar();
-    const hosted = await auth.handle(request("/api/auth/login?organization_id=org_1&login_hint=jane%40acme.test", jar));
+    const hosted = await auth.handle(request("/api/auth/login?organization_id=org_1&login_hint=jane%40acme.test&invite_token=inv_1", jar));
     const sent = [...new URL(hosted!.headers.get("location")!).searchParams.keys()];
 
     await start({ organization_id: "org_1", login_hint: "jane@acme.test", invite_token: "inv_1" }, new Jar());
     const pushed = [...issuer.parCalls[0].body.keys()];
 
-    expect(pushed).toEqual([...sent, "invite_token", "auth_base_url"]);
+    expect(sent).toContain("invite_token");
+    expect(pushed).toEqual([...sent, "auth_base_url"]);
   });
 
   it("takes only the four strings from authorization_request, and nothing that would widen the request", async () => {
@@ -1078,6 +1079,25 @@ describe("organizations", () => {
 
     expect(authorize.searchParams.get("organization_id")).toBe("org_a");
     expect(authorize.searchParams.get("login_hint")).toBe("alice@example.com");
+  });
+
+  // Where an invitation's link lands when the app's initiate_login_uri is its
+  // login route: the issuer carries the token to the sign-in page, whose flow
+  // accepts the invitation (pontive-spec 06 D4).
+  it("passes invite_token on to the issuer", async () => {
+    const start = await auth.handle(request("/api/auth/login?invite_token=abc", new Jar()));
+    const authorize = new URL(start!.headers.get("location")!);
+
+    expect(authorize.searchParams.get("invite_token")).toBe("abc");
+  });
+
+  it("sends no invite_token when the login route has none", async () => {
+    for (const path of ["/api/auth/login", "/api/auth/login?invite_token="]) {
+      const start = await auth.handle(request(path, new Jar()));
+      const authorize = new URL(start!.headers.get("location")!);
+
+      expect(authorize.searchParams.has("invite_token")).toBe(false);
+    }
   });
 
   it("switches with a refresh that names the organization, and returns", async () => {

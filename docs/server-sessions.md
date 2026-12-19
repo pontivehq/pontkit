@@ -104,6 +104,13 @@ Register `https://<your origin>/api/auth/callback` as a redirect URI and
 lands on the home page (`afterSignOutPath`, default `/`). Sign-in starts at
 `/api/auth/login`, sign-out at `/api/auth/logout`.
 
+`/api/auth/login` passes `organization_id`, `login_hint` and `invite_token`
+from its own query on to the authorization request, and returns to `returnTo`
+(a path on this origin) once signed in. It can be the app's **Sign-in URL**
+(`initiate_login_uri`): an invitation's link lands the invitee there with
+`invite_token`, and the sign-in page's flow accepts the invitation as they sign
+in or sign up.
+
 ## What the confidential mode handles for you
 
 - **Refresh.** The middleware refreshes the access token shortly before it

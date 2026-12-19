@@ -799,6 +799,10 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
       // Pre-fills the sign-in page with the address the user is expected to
       // sign in with — an accepted invitation sends its invitee here with it.
       loginHint: url.searchParams.get("login_hint") ?? undefined,
+      // The invitation this sign-in accepts: an invitation's link lands on the
+      // app's initiate_login_uri with it, and the issuer carries it on to the
+      // sign-in page, whose flow accepts it (pontive-spec 06 D4).
+      inviteToken: url.searchParams.get("invite_token") || undefined,
     });
 
     return redirect(location, [await withSignIn(request, tx)]);

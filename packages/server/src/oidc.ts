@@ -144,6 +144,12 @@ export interface AuthorizationRequestInput {
   loginHint?: string;
   /** The API the sign-in is for (RFC 8707), whose scopes are in `scopes`. */
   resource?: string;
+  /**
+   * The invitation the sign-in accepts: the `invite_token` an invitation's
+   * link lands on the app's `initiate_login_uri` with. The issuer carries it
+   * to the sign-in page, whose flow accepts the invitation.
+   */
+  inviteToken?: string;
 }
 
 /** The authorization request's parameters, in the order `authorizationUrl` has always sent them. */
@@ -162,6 +168,7 @@ function authorizationParams(client: ClientCredentials, input: AuthorizationRequ
   if (input.organizationId) params.set("organization_id", input.organizationId);
   if (input.loginHint) params.set("login_hint", input.loginHint);
   if (input.resource) params.set("resource", input.resource);
+  if (input.inviteToken) params.set("invite_token", input.inviteToken);
 
   return params;
 }
@@ -215,8 +222,7 @@ async function oauthError(res: Response): Promise<{ code: string; description: s
 
 /**
  * Pushes an authorization request (RFC 9126; pontive-spec 52 §3): the same
- * parameters `authorizationUrl` sends, plus `invite_token` and
- * `auth_base_url`, posted to the
+ * parameters `authorizationUrl` sends, plus `auth_base_url`, posted to the
  * issuer's `pushed_authorization_request_endpoint` with the client's
  * credentials. Answers the `request_uri` a flow can start with, single use and
  * short-lived (`expires_in`).
@@ -227,13 +233,12 @@ async function oauthError(res: Response): Promise<{ code: string; description: s
 export async function pushAuthorizationRequest(
   client: ClientCredentials,
   fetchImpl: Fetch,
-  input: AuthorizationRequestInput & { inviteToken?: string; authBaseUrl?: string },
+  input: AuthorizationRequestInput & { authBaseUrl?: string },
 ): Promise<{ request_uri: string; expires_in?: number }> {
   const disc = await discover(client.issuer, fetchImpl);
   if (!disc.pushed_authorization_request_endpoint) throw new PushedAuthorizationUnsupportedError(client.issuer);
 
   const body = authorizationParams(client, input);
-  if (input.inviteToken) body.set("invite_token", input.inviteToken);
   // Where this server forwards the frontend API: the flow's emailed links land
   // there (pontive-spec 52 §4), with no proxy path registered on the app.
   if (input.authBaseUrl) body.set("auth_base_url", input.authBaseUrl);

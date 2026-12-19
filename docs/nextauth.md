@@ -178,9 +178,11 @@ user to sign in again.
 
 ## 4. Invitations: the sign-in URL
 
-An accepted invitation sends the invitee to the app's **Sign-in URL** with
-`organization_id` (the organization they joined) and `login_hint` (their
-address). That URL has to start a sign-in on a plain `GET`, and NextAuth's own
+An invitation's link sends the invitee to the app's **Sign-in URL** with
+`invite_token`, the invitation to accept: Pontive's sign-in page accepts it as
+they sign in or sign up, so the route only passes it on. The URL may also carry
+`organization_id` (the organization to sign in to) and `login_hint` (an address
+to pre-fill). It has to start a sign-in on a plain `GET`, and NextAuth's own
 routes start one only with a `POST`. So add a route that does:
 
 ```ts
@@ -191,19 +193,19 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const params: Record<string, string> = {};
 
-  for (const name of ["organization_id", "login_hint"]) {
+  for (const name of ["organization_id", "login_hint", "invite_token"]) {
     const value = url.searchParams.get(name);
     if (value) params[name] = value;
   }
 
-  // Redirects to Pontive with the organization and the address passed on.
+  // Redirects to Pontive with the invitation, the organization and the address passed on.
   await signIn("pontive", { redirectTo: "/" }, params);
 }
 ```
 
-Register it as the app's Sign-in URL (step 1). The invitee arrives signed in,
-in the organization they were invited to — Pontive signed them in moments
-earlier, so they are not asked again.
+Register it as the app's Sign-in URL (step 1). The invitee signs in or signs up
+on Pontive's page, joins the organization they were invited to, and arrives
+back at the app signed in.
 
 ## 5. Sign-out that ends the Pontive session
 
