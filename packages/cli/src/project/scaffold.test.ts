@@ -1,84 +1,119 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { applyEdits, guide } from "@pontive/quickstarts";
 import { describe, expect, it } from "vitest";
 import { tempProject } from "../testing";
 import { detectProject } from "./detect";
-import { scaffoldPlan, writeScaffold } from "./scaffold";
+import { guidePackages, overwrites, scaffoldPlan, writeSteps } from "./scaffold";
 
-function plan(files: Record<string, string | object>) {
-  const dir = tempProject(files);
-  return { dir, plan: scaffoldPlan(detectProject(dir)) };
+const NEXT = { "package.json": { name: "notes", dependencies: { next: "16.1.0", react: "19" } }, "tsconfig.json": "{}", "app/page.tsx": "export default function Home() {}\n" };
+
+/** The framework's starter file as the guide's edits find it: each `find` once. */
+function starter(id: string, path: string): string {
+  const step = guide(id)!.steps.find((s) => s.path === path)!;
+  return step.edits!.map((e) => e.find).join("\n") + "\n";
 }
 
-describe("scaffolding", () => {
-  it("writes Next.js's lib, route and middleware, a web app", () => {
-    const { dir, plan: p } = plan({ "package.json": { dependencies: { next: "15.2.0" } }, "tsconfig.json": "{}", "app/page.tsx": "" });
-    expect(p.appType).toBe("web");
-    expect(p.packages).toEqual(["@pontive/nextjs"]);
-    const result = writeScaffold(dir, p.files);
-    expect(result.written).toEqual(["lib/pontive.ts", "app/api/auth/[...pontive]/route.ts", "middleware.ts"]);
-    expect(readFileSync(join(dir, "app/api/auth/[...pontive]/route.ts"), "utf8")).toContain('from "../../../../lib/pontive"');
-    expect(readFileSync(join(dir, "middleware.ts"), "utf8")).toContain("export function middleware(req: NextRequest)");
-    // The PONTIVE_* variables through pontiveAuth's own fallback, and the
-    // provider's props from the server: no NEXT_PUBLIC_ copy anywhere.
-    const lib = readFileSync(join(dir, "lib/pontive.ts"), "utf8");
-    expect(lib.startsWith('import "server-only";')).toBe(true);
-    expect(lib).toContain("export const pontive = pontiveAuth();");
-    // The layout is the app's: wrapped in pontive.Provider, never replaced or made async.
-    expect(existsSync(join(dir, "app/pontive-provider.tsx"))).toBe(false);
-    expect(p.nextSteps.join(" ")).toContain("<pontive.Provider>");
-    expect(p.nextSteps.join(" ")).not.toContain("providerProps");
-    for (const file of result.written) expect(readFileSync(join(dir, file), "utf8")).not.toContain("NEXT_PUBLIC_");
+describe("scaffolding from @pontive/quickstarts", () => {
+  it("plans Next.js's guide: its package, a web app on loopback, and the guide's steps byte for byte", () => {
+    const plan = scaffoldPlan(detectProject(tempProject(NEXT)), { api: false });
+    expect(plan.guide.id).toBe("nextjs");
+    expect(plan.packages).toEqual(["@pontive/nextjs"]);
+    expect(plan.app).toEqual({
+      type: "web",
+      redirectUris: ["http://localhost/api/auth/callback", "http://127.0.0.1/api/auth/callback"],
+      postLogoutUris: ["http://localhost/", "http://127.0.0.1/"],
+    });
+    expect(plan.steps.map((s) => [s.action, s.path])).toEqual(guide("nextjs")!.steps.map((s) => [s.action, s.path]));
+    expect(plan.nextSteps).toContain("Start it with `npm run dev`, and open http://localhost:3000.");
   });
 
-  it("writes proxy.ts for Next 16 under src/", () => {
-    const { dir, plan: p } = plan({ "package.json": { dependencies: { next: "16.0.0" } }, "src/app/page.js": "" });
-    writeScaffold(dir, p.files);
-    expect(readFileSync(join(dir, "src/proxy.js"), "utf8")).toContain("export function proxy(req)");
-    expect(existsSync(join(dir, "src/lib/pontive.js"))).toBe(true);
+  it("creates the new files, edits the starter's and replaces one of yours only when agreed", () => {
+    const dir = tempProject({ ...NEXT, "app/layout.tsx": starter("nextjs", "app/layout.tsx") });
+    const plan = scaffoldPlan(detectProject(dir), { api: false });
+
+    expect(overwrites(dir, plan.steps)).toEqual(["app/page.tsx"]);
+    const first = writeSteps(dir, plan.steps, { overwrite: false });
+    expect(first.written).toEqual(["lib/pontive.ts", "app/api/auth/[...pontive]/route.ts", "proxy.ts", "app/layout.tsx"]);
+    expect(first.skipped).toEqual([expect.objectContaining({ path: "app/page.tsx", reason: "would overwrite your file", content: expect.any(String) })]);
+    expect(readFileSync(join(dir, "app/page.tsx"), "utf8")).toBe(NEXT["app/page.tsx"]);
+
+    const nextjs = guide("nextjs")!;
+    expect(readFileSync(join(dir, "lib/pontive.ts"), "utf8")).toBe(nextjs.steps[0].content);
+    expect(readFileSync(join(dir, "app/layout.tsx"), "utf8")).toBe(applyEdits(starter("nextjs", "app/layout.tsx"), nextjs.steps[3].edits!));
+
+    // Again, agreeing: the page is replaced, and what is done already stays as it is.
+    const second = writeSteps(dir, plan.steps, { overwrite: true });
+    expect(second.written).toEqual(["app/page.tsx"]);
+    expect(second.unchanged).toEqual(["lib/pontive.ts", "app/api/auth/[...pontive]/route.ts", "proxy.ts", "app/layout.tsx"]);
+    expect(readFileSync(join(dir, "app/page.tsx"), "utf8")).toBe(nextjs.steps[4].content);
   });
 
-  it("never overwrites, and says what to add by hand", () => {
-    const { dir, plan: p } = plan({ "package.json": { dependencies: { next: "15" } }, "middleware.ts": "mine", "tsconfig.json": "{}" });
-    const result = writeScaffold(dir, p.files);
-    expect(readFileSync(join(dir, "middleware.ts"), "utf8")).toBe("mine");
-    expect(result.skipped).toEqual([{ path: "middleware.ts", reason: "middleware.ts exists", manual: expect.stringContaining("pontive.middleware(req)") }]);
+  it("moves Next.js's files under src/, and leaves proxy.ts to a middleware that is there", () => {
+    const dir = tempProject({ "package.json": NEXT["package.json"], "src/app/page.tsx": "", "src/middleware.ts": "export function middleware() {}\n" });
+    const plan = scaffoldPlan(detectProject(dir), { api: false });
+    expect(plan.steps.map((s) => s.path)).toEqual(["src/lib/pontive.ts", "src/app/api/auth/[...pontive]/route.ts", "src/proxy.ts", "src/app/layout.tsx", "src/app/page.tsx"]);
+
+    const result = writeSteps(dir, plan.steps, { overwrite: false });
+    expect(existsSync(join(dir, "src/proxy.ts"))).toBe(false);
+    expect(result.skipped).toContainEqual(expect.objectContaining({ path: "src/proxy.ts", reason: "src/middleware.ts exists", manual: expect.stringContaining("pontive.middleware(request)") }));
   });
 
-  it("writes Vite + React's provider and points at the package's plugin, a spa app with loopback redirects", () => {
-    const { dir, plan: p } = plan({ "package.json": { dependencies: { react: "19", vite: "7" } }, "tsconfig.json": "{}", "src/main.tsx": "" });
-    expect(p.appType).toBe("spa");
-    expect(p.redirectUris).toEqual(["http://localhost/", "http://127.0.0.1/"]);
-    // No plugin file of the app's own: @pontive/pontkit-loader/vite's, which the
-    // loader's tests build for real (only the client id reaches the bundle).
-    expect(writeScaffold(dir, p.files).written).toEqual(["src/pontive.tsx"]);
-    expect(p.nextSteps.join(" ")).toContain('import { pontive } from "@pontive/pontkit-loader/vite"');
+  it("says what to do by hand where the guide's change doesn't fit, or its file isn't there", () => {
+    const dir = tempProject({ ...NEXT, "app/layout.tsx": "export default function RootLayout() { return null; }\n" });
+    const result = writeSteps(dir, scaffoldPlan(detectProject(dir), { api: false }).steps, { overwrite: false });
+    expect(result.skipped).toContainEqual(expect.objectContaining({ path: "app/layout.tsx", reason: "differs from the starter", edits: guide("nextjs")!.steps[3].edits }));
+    expect(readFileSync(join(dir, "app/layout.tsx"), "utf8")).toContain("return null");
+
+    const bare = tempProject({ "package.json": { dependencies: { react: "19", vite: "7" } } });
+    const react = writeSteps(bare, scaffoldPlan(detectProject(bare), { api: false }).steps, { overwrite: false });
+    expect(react.skipped.map((s) => [s.path, s.reason])).toEqual([
+      ["vite.config.ts", "missing"],
+      ["src/main.tsx", "missing"],
+    ]);
+    expect(react.written).toEqual(["src/App.tsx"]);
   });
 
-  it("writes Express's module as ESM TypeScript or CommonJS", () => {
-    const ts = plan({ "package.json": { dependencies: { express: "5" } }, "tsconfig.json": "{}" });
-    writeScaffold(ts.dir, ts.plan.files);
-    const tsModule = readFileSync(join(ts.dir, "pontive.ts"), "utf8");
-    expect(tsModule).toContain("export const pontive = createServerAuth();");
-    // The middleware is the package's: no adapter of the app's own.
-    expect(tsModule).not.toContain("function");
-    expect(ts.plan.nextSteps[0]).toContain('from "@pontive/server/express"');
-    expect(ts.plan.nextSteps[0]).toContain("app.use(pontiveRoutes(pontive))");
-
-    const cjs = plan({ "package.json": { dependencies: { express: "5" } } });
-    writeScaffold(cjs.dir, cjs.plan.files);
-    const cjsModule = readFileSync(join(cjs.dir, "pontive.js"), "utf8");
-    expect(cjsModule).toContain('require("@pontive/server")');
-    expect(cjsModule).toContain("module.exports = { pontive };");
-    expect(cjsModule).not.toMatch(/: IncomingMessage|export /);
-    expect(cjs.plan.nextSteps[0]).toContain('require("@pontive/server/express")');
+  it("never touches a file of yours that a step creates, and reports it", () => {
+    const dir = tempProject({ "package.json": { dependencies: { express: "5" } }, "server.js": "// mine\n" });
+    const result = writeSteps(dir, scaffoldPlan(detectProject(dir), { api: false }).steps, { overwrite: true });
+    expect(result.skipped).toEqual([expect.objectContaining({ path: "server.js", reason: "exists" })]);
+    expect(readFileSync(join(dir, "server.js"), "utf8")).toBe("// mine\n");
   });
 
-  it("writes plain Node's module with its own http adapter", () => {
-    const { dir, plan: p } = plan({ "package.json": { type: "module" }, "server.js": "" });
-    writeScaffold(dir, p.files);
-    const module = readFileSync(join(dir, "pontive.js"), "utf8");
-    expect(module).toContain("export async function handlePontive(req, res)");
-    expect(module).not.toContain("pontiveSession");
+  it("plans React's spa app on loopback", () => {
+    const plan = scaffoldPlan(detectProject(tempProject({ "package.json": { dependencies: { react: "19", vite: "7" } } })), { api: false });
+    expect(plan.packages).toEqual(["@pontive/react", "@pontive/pontkit-loader"]);
+    expect(plan.app).toMatchObject({ type: "spa", redirectUris: ["http://localhost/", "http://127.0.0.1/"] });
+  });
+
+  it("takes a Python guide's packages off its pip line, and says how to install without a virtual environment", () => {
+    expect(guidePackages(guide("fastapi")!)).toEqual(["fastapi[standard]", "pontive[fastapi]", "python-dotenv"]);
+    expect(guidePackages(guide("go-api")!)).toEqual(["github.com/pontivehq/pontive-go/resourceserver"]);
+
+    const plan = scaffoldPlan(detectProject(tempProject({ "requirements.txt": "fastapi\n" })), { api: false });
+    expect(plan.nextSteps[0]).toBe(`Install in your virtual environment: ${guide("fastapi")!.install.join(" && ")}`);
+    const inVenv = scaffoldPlan(detectProject(tempProject({ "requirements.txt": "fastapi\n", ".venv/bin/python": "" })), { api: false });
+    expect(inVenv.nextSteps[0]).toMatch(/^Start it with/);
+  });
+
+  it("plans an API guide with no app, and an app calling an API with the guide's calls-API steps", () => {
+    const dir = tempProject({ "go.mod": "module example.com/notes-api\n" });
+    const api = scaffoldPlan(detectProject(dir), { api: true });
+    expect(api.guide.id).toBe("go-api");
+    expect(api.app).toBeUndefined();
+    expect(api.pairStep).toContain("npx pontive@latest init --calls-api go --instance ../");
+
+    const app = scaffoldPlan(detectProject(tempProject({ "requirements.txt": "flask\n" })), { api: false, callsApi: "fastapi" });
+    expect(app.guide.steps.map((s) => s.content)).toEqual(guide("flask", { callsApi: true })!.steps.map((s) => s.content));
+    expect(app.guide.env.variables).toContain("API_URL");
+    expect(app.apiGuide?.id).toBe("fastapi-api");
+    expect(app.pairStep).toContain("npx pontive@latest init --framework fastapi --api --instance ../");
+  });
+
+  it("refuses a framework with no API guide, and a project whose framework it can't tell", () => {
+    expect(() => scaffoldPlan(detectProject(tempProject({ "package.json": { dependencies: { next: "16" } } })), { api: true })).toThrow(/no API guide for nextjs/);
+    expect(() => scaffoldPlan(detectProject(tempProject({ ".venv/pyvenv.cfg": "" })), { api: false })).toThrow(/Pass --framework: fastapi, flask, django/);
   });
 });
+

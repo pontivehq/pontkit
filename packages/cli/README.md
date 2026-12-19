@@ -15,7 +15,7 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 
 | Command | Does |
 | --- | --- |
-| `pontive init` | Detects the framework, installs the matching @pontive package with your package manager, writes the auth route and middleware, and creates an unclaimed development instance. |
+| `pontive init` | Detects the framework, installs what its quick-start guide installs, writes the guide's files (the ones the dashboard shows), and creates an unclaimed development instance, or uses the instance of your app's or API's other folder. |
 | `pontive claim` | Mints a claim link, opens it in your browser, and waits up to 5 minutes for the claim. |
 | `pontive status` | The instance, its region, when it is deleted unless claimed (or that it is claimed), and which `PONTIVE_*` variables are set. Names only, never values. |
 | `pontive init --reset` | Creates a new unclaimed instance and points `.env.local` at it, after asking (or with `--yes`). Takes `--tenancy-mode` as `init` does. |
@@ -25,23 +25,55 @@ Node.js 20.16 or later, or 22.3 or later. Nothing to install first.
 
 ### `pontive init`
 
-| Framework | Detected by | Installs | Writes |
-| --- | --- | --- | --- |
-| Next.js | `next` | `@pontive/nextjs` | `lib/pontive.ts` (`pontiveAuth()`), `app/api/auth/[...pontive]/route.ts`, and the next step of wrapping `{children}` in `<pontive.Provider>` in the app's own layout (no `NEXT_PUBLIC_` copy), `middleware.ts` (`proxy.ts` from Next 16); under `src/` when the app is |
-| Vite + React | `vite` and `react` | `@pontive/react`, `@pontive/pontkit-loader` | `src/pontive.tsx` (the provider), and the next step of adding `pontive()` from `@pontive/pontkit-loader/vite` to `vite.config` (the dev server's `/__pontive` proxy; it hands the browser the client id and no other variable) |
-| Express | `express` | `@pontive/server` | `pontive.ts`: the configured `pontive`, for `pontiveRoutes(pontive)` and `pontiveSession(pontive)` from `@pontive/server/express` |
-| Node | anything else | `@pontive/server` | `pontive.ts`: `handlePontive(req, res)` for `node:http` |
-| Python | `pyproject.toml`, `requirements.txt`, `setup.py`, `setup.cfg` or `Pipfile`, and no `package.json` | nothing | nothing; the next steps say `pip install pontive` (`uv add` or `poetry add` when it sees their lockfile) and to load `.env.local` |
-| Go | `go.mod`, and no `package.json` | nothing | nothing; the next steps say `go get github.com/pontivehq/pontive-go/serverauth` and to load `.env.local` |
+`init` writes a guide of [`@pontive/quickstarts`](https://github.com/pontivehq/quickstarts),
+byte for byte the files the dashboard's quick start and the docs show, in any
+language:
 
-JavaScript projects get `.js`/`.jsx` files, CommonJS ones `require`. The package
-manager is the one whose lockfile is there (npm, pnpm, yarn or bun). `init`
-never overwrites a file: one that exists is skipped and reported with what to
-add to it by hand. `--framework` overrides the detection (`--framework python`
-or `go` in a repository that also has a `package.json`); `--skip-install`
-leaves the install to you. A Python or Go project gets only the instance, its
-`.env.local` and `.pontive/`: the SDK is the language's to install, and neither
-SDK reads a file, so the app loads `.env.local` itself.
+| Framework | Detected by | Guide (`--framework`) | API guide (`--api`) |
+| --- | --- | --- | --- |
+| Next.js | `next` | `nextjs` | |
+| React on Vite | `vite` and `react` | `react` | |
+| Express | `express`, or a `package.json` with no dependencies | `express` | `express-api` |
+| FastAPI | `fastapi` in `requirements.txt`, `pyproject.toml`, `Pipfile` or `setup.*`, or installed in `.venv` | `fastapi` | `fastapi-api` |
+| Flask | `flask`, the same way | `flask` | `flask-api` |
+| Django | `manage.py`, or `django` the same way | `django` | `django-api` |
+| Go | `go.mod` | `go` | `go-api` |
+
+It installs what the guide installs, with the project's own installer: npm,
+pnpm, yarn or bun (from the lockfile); `uv add` or `poetry add` (from theirs);
+pip only into the project's virtual environment (`.venv`, `venv` or
+`VIRTUAL_ENV`), and otherwise it prints the guide's `pip install` for you to
+run; `go get`. `--skip-install` installs nothing.
+
+Then the guide's files:
+
+- **A file the guide creates** is written when it isn't there; one of yours
+  with that name is left as it is and reported.
+- **A file the guide edits** (Next.js's layout, Vite's config, Django's
+  settings) is changed when the framework's starter is still there to change;
+  otherwise the step is reported for you to do by hand.
+- **A file the guide replaces** (the starter's home page) is replaced only
+  when you agree: `init` asks in a terminal, and an agent passes `--yes`.
+
+A Next.js app under `src/` gets the files under `src/`. A Python app or a bare
+virtual environment that doesn't say its framework needs `--framework`.
+
+**An app and its API in two folders** share one instance. Run `init` in the
+first, then in the second with `--instance` naming the first:
+
+```sh
+cd notes-api && npx pontive@latest init --framework fastapi --api
+cd ../notes-web && npx pontive@latest init --calls-api fastapi --instance ../notes-api
+```
+
+The API's guide registers the API on the instance (*Notes API*, `api://notes`,
+`read` and `write`, open to every app of the instance) and writes its
+identifier to `PONTIVE_API_IDENTIFIER`. The app's guide (`--calls-api` and the
+API's framework) signs in for that API and calls it on `API_URL`. The folder
+that joins gets its own app on the instance, with a new client secret for a
+web app, and none of the instance's secret key or claim token: those stay
+with the first folder, which claims it. Either folder can go first. A parent
+folder's `.pontive/` is found without `--instance`.
 
 Then the instance. Signed out (`pontive login` is not available yet, so always
 for now), `init` calls `POST https://api.pontive.com/v1/unclaimed-instances`
@@ -49,8 +81,9 @@ and writes:
 
 - **`.env.local`**: `PONTIVE_ISSUER`, `PONTIVE_CLIENT_ID`, `PONTIVE_CLIENT_SECRET`
   (web apps), `PONTIVE_SESSION_SECRET` (generated on your machine),
-  `PONTIVE_SECRET_KEY`, `PONTIVE_INSTANCE_ID`. Appended: a line already there
-  is never overwritten.
+  `PONTIVE_SECRET_KEY`, `PONTIVE_INSTANCE_ID`, and `PONTIVE_API_IDENTIFIER` and
+  `API_URL` where the guide uses them (an API's folder has no app's
+  variables). Appended: a line already there is never overwritten.
 - **`.pontive/keyless.json`**: the instance, its issuer and app, its region,
   its expiry and the **claim token**, which is the instance's ownership. Keep
   it private.
@@ -66,7 +99,11 @@ configured in `.env.local`, is used rather than replaced.
 | Option | |
 | --- | --- |
 | `--region <us\|eu\|au>` | Where the instance lives, for good. Default `PONTIVE_REGION`, else the region nearest you. |
-| `--name <name>` | The project's name. Default: from `package.json`. |
+| `--framework <name>` | The guide: `nextjs`, `react`, `express`, `fastapi`, `flask`, `django` or `go`, or an API's (`fastapi-api`), which is `--api`. Default: detected. |
+| `--api` | The framework's API guide: an API that accepts your app's access tokens. |
+| `--calls-api <name>` | The app calls an API of yours, made with `express`, `fastapi`, `flask`, `django` or `go`. |
+| `--instance <folder>` | Use the instance of the app or API in that folder. |
+| `--name <name>` | The project's name. Default: from `package.json`, `pyproject.toml` or `go.mod`. |
 | `--tenancy-mode <b2c\|b2b>` | The new instance's mode. Default `PONTIVE_TENANCY_MODE`, else `b2c`. `b2b` is written to `.env.local` as `PONTIVE_TENANCY_MODE`, so the dev server's keyless mode creates any later instance in it too. An app that needs fine-grained authorization starts in `b2b`: a `b2c` instance can't enable it until its project is upgraded. |
 | `--mcp <agent>` | Connect `claude-code`, `cursor`, `gemini-cli` or `codex` to Pontive's MCP server with the new secret key. |
 | `--no-mcp` | Do not offer to. |
@@ -260,7 +297,8 @@ set, or with `--json`:
 - exactly one JSON object on stdout (progress goes to stderr);
 - the claim link is printed, never opened;
 - writes outside `.env.local`, `.pontive/` and the files `init` scaffolds (the
-  agent's MCP config, say) need `--yes`.
+  agent's MCP config, say), and replacing a file of yours with the guide's,
+  need `--yes`.
 
 ```json
 { "ok": false, "command": "init", "error": { "code": "unclaimed_instance_limit", "message": "…" }, "retry_after": 3600 }
