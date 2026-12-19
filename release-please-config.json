@@ -15,7 +15,8 @@
     "packages/vue": {},
     "packages/nuxt": {},
     "packages/server": {},
-    "packages/cli": {}
+    "packages/cli": {},
+    "packages/tanstack-start": {}
   },
   "plugins": [
     {
@@ -28,7 +29,8 @@
         "vue",
         "nuxt",
         "server",
-        "pontive"
+        "pontive",
+        "tanstack-start"
       ],
       "merge": false
     },

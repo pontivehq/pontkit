@@ -10,6 +10,7 @@
     "packages/nextjs",
     "packages/vue",
     "packages/nuxt",
+    "packages/tanstack-start",
     "packages/cli",
     "tools/*"
   ],
