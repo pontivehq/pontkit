@@ -2,6 +2,15 @@
   "name": "pontive",
   "version": "1.33.19",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/pontkit.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/pontivehq/pontkit/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/pontkit/issues"
+  },
   "description": "The Pontive CLI: add Pontive sign-in to an app, with or without an account.",
   "type": "module",
   "bin": {

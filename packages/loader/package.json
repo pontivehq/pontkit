@@ -2,6 +2,15 @@
   "name": "@pontive/pontkit-loader",
   "version": "1.33.19",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/pontkit.git",
+    "directory": "packages/loader"
+  },
+  "homepage": "https://github.com/pontivehq/pontkit/tree/main/packages/loader#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/pontkit/issues"
+  },
   "description": "Loads @pontive/pontkit-core from the CDN at the release the platform decides.",
   "type": "module",
   "main": "./dist/index.cjs",

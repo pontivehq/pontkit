@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest-m
+    runs-on: ubuntu-latest
     strategy:
       matrix:
         node-version: [24.x]
@@ -81,7 +81,7 @@ jobs:
 
   release-please:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest-m
+    runs-on: ubuntu-latest
     needs: build
     outputs:
       # Manifest mode sets `releases_created` (plural) — one release per
@@ -89,15 +89,16 @@ jobs:
       # is only set in the old single-package mode and is always empty here.
       releases_created: ${{ steps.release.outputs.releases_created }}
     steps:
-      # GH_PAT, not GITHUB_TOKEN — same as the Go services. GitHub suppresses
+      # A PAT, not GITHUB_TOKEN — same as the Go services. GitHub suppresses
       # workflow runs for pushes made with GITHUB_TOKEN, so a release PR merged
       # by the token below would land on main and nothing would ever tag it or
       # publish. The PAT makes that merge start a fresh run, and that run is
-      # where release-please cuts the tag and the publish job fires.
+      # where release-please cuts the tag and the publish job fires. pontivehq
+      # names it RELEASE_PLEASE_TOKEN, revotech-group GH_PAT.
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release
         with:
-          token: ${{ secrets.GH_PAT }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GH_PAT }}
           # Manifest mode: the four published workspace packages, their
           # versions and their lockstep grouping all live in
           # release-please-config.json and
@@ -119,7 +120,7 @@ jobs:
       - name: Merge the release PR
         if: steps.release.outputs.releases_created != 'true'
         env:
-          GH_TOKEN: ${{ secrets.GH_PAT }}
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GH_PAT }}
           # This job never checks out the repo — release-please talks to the API
           # — so gh has no git remote to infer the repo from. Name it directly.
           GH_REPO: ${{ github.repository }}
@@ -148,7 +149,11 @@ jobs:
     # any non-empty string to true, so an output of 'false' would run this job
     # on every push to main and try to publish a version already on npm.
     if: ${{ needs.release-please.outputs.releases_created == 'true' }}
-    runs-on: ubuntu-latest-m
+    runs-on: ubuntu-latest
+    # npm's trusted publisher for each package names this repository, this
+    # workflow and this environment.
+    environment:
+      name: npm
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
@@ -156,6 +161,9 @@ jobs:
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
+
+      # Trusted publishing (OIDC) needs npm 11.5.1, npm stage 11.21.
+      - run: npm install --global npm@^11.21.3
 
       - name: Install dependencies
         run: |
@@ -182,6 +190,8 @@ jobs:
       # `.private != true` filter is what leaves them out. Inter-package
       # dependency ranges were rewritten to the released version by the
       # node-workspace plugin in the release PR this run is building from.
+      # Through npm's trusted publisher (OIDC) where one names this repository;
+      # npm falls back to NPM_TOKEN where none does.
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -2,6 +2,15 @@
   "name": "@pontive/react",
   "version": "1.33.19",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/pontkit.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/pontivehq/pontkit/tree/main/packages/react#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/pontkit/issues"
+  },
   "description": "React components over the PontKit (pont-*) custom elements.",
   "type": "module",
   "main": "./dist/index.cjs",

@@ -2,6 +2,15 @@
   "name": "@pontive/nextjs",
   "version": "1.33.19",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/pontkit.git",
+    "directory": "packages/nextjs"
+  },
+  "homepage": "https://github.com/pontivehq/pontkit/tree/main/packages/nextjs#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/pontkit/issues"
+  },
   "description": "The React bindings plus server-side sessions and the auth proxy for Next.js.",
   "type": "module",
   "main": "./dist/index.cjs",

@@ -2,6 +2,15 @@
   "name": "@pontive/server",
   "version": "1.33.19",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/pontkit.git",
+    "directory": "packages/server"
+  },
+  "homepage": "https://github.com/pontivehq/pontkit/tree/main/packages/server#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/pontkit/issues"
+  },
   "description": "The Pontive SDK for TypeScript servers: the management API client, sessions for apps (sign-in, a sealed session cookie, safe token refresh) and resource-server middleware for APIs and MCP servers, on Web Request/Response.",
   "type": "module",
   "main": "./dist/index.cjs",

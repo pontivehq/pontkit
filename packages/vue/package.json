@@ -2,6 +2,15 @@
   "name": "@pontive/vue",
   "version": "1.33.19",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pontivehq/pontkit.git",
+    "directory": "packages/vue"
+  },
+  "homepage": "https://github.com/pontivehq/pontkit/tree/main/packages/vue#readme",
+  "bugs": {
+    "url": "https://github.com/pontivehq/pontkit/issues"
+  },
   "description": "Vue bindings for PontKit: the loader plugin and the element types.",
   "type": "module",
   "main": "./dist/index.cjs",
