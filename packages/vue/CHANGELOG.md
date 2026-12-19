@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.27](https://github.com/pontivehq/pontkit/compare/vue-v1.33.26...vue-v1.33.27) (2026-12-19)
+
+
+### Miscellaneous Chores
+
+* **vue:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.26 to ^1.33.27
+
 ## [1.33.26](https://github.com/pontivehq/pontkit/compare/vue-v1.33.25...vue-v1.33.26) (2026-12-19)
 
 

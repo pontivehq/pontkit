@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.27](https://github.com/pontivehq/pontkit/compare/server-v1.33.26...server-v1.33.27) (2026-12-19)
+
+
+### Bug Fixes
+
+* **management:** regenerate from management-api 585a479, an app's connections and a user's connected accounts ([0640512](https://github.com/pontivehq/pontkit/commit/06405125c1dcc49a28ab89c46b12dbaa19342d0d))
+
 ## [1.33.26](https://github.com/pontivehq/pontkit/compare/server-v1.33.25...server-v1.33.26) (2026-12-19)
 
 
