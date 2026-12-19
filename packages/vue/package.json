@@ -1,6 +1,6 @@
 {
   "name": "@pontive/vue",
-  "version": "1.33.15",
+  "version": "1.33.16",
   "license": "MIT",
   "description": "Vue bindings for PontKit: the loader plugin and the element types.",
   "type": "module",
@@ -32,7 +32,7 @@
     "vue": "^3.4"
   },
   "dependencies": {
-    "@pontive/pontkit-loader": "^1.33.15"
+    "@pontive/pontkit-loader": "^1.33.16"
   },
   "devDependencies": {
     "@pontive/pontkit-core": "1.122.0",

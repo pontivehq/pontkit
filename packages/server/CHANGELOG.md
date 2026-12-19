@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.33.16](https://github.com/revotech-group/pontkit/compare/server-v1.33.15...server-v1.33.16) (2026-12-19)
+
+
+### Bug Fixes
+
+* **server:** a failed hosted sign-in lands on the SDK's error page, not a /login the app doesn't have ([01402ae](https://github.com/revotech-group/pontkit/commit/01402aea4a889034e41d5a65691fa61c0f6b3888))
+* **server:** regenerate from management-api ef116f5 and platform-management-api v1.69.9, a third-party client is a connected app ([94ff72f](https://github.com/revotech-group/pontkit/commit/94ff72f2c4d3baa86597af7e5608452c922da61c))
+
 ## [1.33.15](https://github.com/revotech-group/pontkit/compare/server-v1.33.14...server-v1.33.15) (2026-12-19)
 
 
