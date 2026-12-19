@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.33.1](https://github.com/pontivehq/pontkit/compare/nextjs-v1.33.0...nextjs-v1.33.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **nextjs:** import next/navigation.js, so @pontive/nextjs/server loads in plain Node ([628f58e](https://github.com/pontivehq/pontkit/commit/628f58eebf3a701ce0035fcd2e4444c0a7afad97))
+* **nextjs:** pontive.Provider keeps the root layout in the static shell under Cache Components ([16b0191](https://github.com/pontivehq/pontkit/commit/16b0191f3731d152e377916f07b10d75b534b0e0))
+* **react:** PontiveProvider, and the sign-in and sign-up pages default to /login and /signup ([d7bfd5f](https://github.com/pontivehq/pontkit/commit/d7bfd5fe2bfc22a1e2280624267e503db3e61664))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.0 to ^1.33.1
+    * @pontive/react bumped from ^1.33.0 to ^1.33.1
+    * @pontive/server bumped from ^1.33.0 to ^1.33.1
+
 ## [1.33.0](https://github.com/pontivehq/pontkit/compare/nextjs-v1.33.29...nextjs-v1.33.0) (2026-12-19)
 
 

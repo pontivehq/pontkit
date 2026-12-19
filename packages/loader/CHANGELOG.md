@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.33.1](https://github.com/pontivehq/pontkit/compare/pontkit-loader-v1.33.0...pontkit-loader-v1.33.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **loader:** pontive(), the Vite plugin, from @pontive/pontkit-loader/vite ([249a237](https://github.com/pontivehq/pontkit/commit/249a2379c059c49ea885628864bb0561a7236692))
+* **loader:** the Vite plugin gives the browser the identifier of the app's API ([152d365](https://github.com/pontivehq/pontkit/commit/152d3653dcee89cd68bb4c52e1be3753d4185a25))
+* **react:** PontiveProvider, and the sign-in and sign-up pages default to /login and /signup ([d7bfd5f](https://github.com/pontivehq/pontkit/commit/d7bfd5fe2bfc22a1e2280624267e503db3e61664))
+
 ## [1.33.0](https://github.com/pontivehq/pontkit/compare/pontkit-loader-v1.33.29...pontkit-loader-v1.33.0) (2026-12-19)
 
 

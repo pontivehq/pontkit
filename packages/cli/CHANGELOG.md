@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.33.1](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.0...pontive-v1.33.1) (2026-12-19)
+
+
+### Features
+
+* **cli:** pontive init knows Vue on Vite, from @pontive/quickstarts 0.0.4 ([90a63fc](https://github.com/pontivehq/pontkit/commit/90a63fc82eeb3d2b2a39830154f2bbd55e8dbad3))
+
+
+### Bug Fixes
+
+* **cli:** create apps without a mode ([0d6127f](https://github.com/pontivehq/pontkit/commit/0d6127fa7cdaadc161471850d1b8167d6152a2c5))
+* **cli:** pontive init writes every language's quick-start guide from @pontive/quickstarts ([427cce1](https://github.com/pontivehq/pontkit/commit/427cce113488d0a43c29761dcc7a3f3854e82cc2))
+* **cli:** pontive migrate's help no longer names Pontive's development API ([a531d12](https://github.com/pontivehq/pontkit/commit/a531d12830a7041a7a9f95b790daa268e8499736))
+* **cli:** pontive migrate's next steps name login_id_conflict, the import's code for a taken login ID ([d4b4e70](https://github.com/pontivehq/pontkit/commit/d4b4e70a577c656c1509afa3b31ae637630532e8))
+* **cli:** the CLI's tests read @pontive/server/management from source, as CI runs them before anything is built ([bac8490](https://github.com/pontivehq/pontkit/commit/bac8490d0ac5c4f91c36626f24997b39c357a2dd))
+* **loader:** pontive(), the Vite plugin, from @pontive/pontkit-loader/vite ([249a237](https://github.com/pontivehq/pontkit/commit/249a2379c059c49ea885628864bb0561a7236692))
+* **nextjs:** pontive.Provider keeps the root layout in the static shell under Cache Components ([16b0191](https://github.com/pontivehq/pontkit/commit/16b0191f3731d152e377916f07b10d75b534b0e0))
+* **react:** PontiveProvider, and the sign-in and sign-up pages default to /login and /signup ([d7bfd5f](https://github.com/pontivehq/pontkit/commit/d7bfd5fe2bfc22a1e2280624267e503db3e61664))
+* **server:** @pontive/server/express, and sign-out lands on the home page ([cebcd1e](https://github.com/pontivehq/pontkit/commit/cebcd1ecd9f976d848634f3a98325740c74c86ba))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.0 to ^1.33.1
+
 ## [1.33.0](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.29...pontive-v1.33.0) (2026-12-19)
 
 

@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.33.1](https://github.com/pontivehq/pontkit/compare/server-v1.33.0...server-v1.33.1) (2026-12-19)
+
+
+### Features
+
+* **server:** every decision sends its call's digest, and a paid tool's transaction id can be its idempotency_key argument ([192b18f](https://github.com/pontivehq/pontkit/commit/192b18f683b53beaa185b9f6bf3ec5673918cb88))
+* **server:** pontive.authz.filter() and ResourceFilter: a resource filter as SQL for Postgres, MySQL and SQLite ([f15ae2c](https://github.com/pontivehq/pontkit/commit/f15ae2c16fbba65384dca7d19aab228be5e0689a))
+* **server:** pontive.transactions, the paid call's authorization at POST /v1/transactions/authorize ([66aef40](https://github.com/pontivehq/pontkit/commit/66aef40e918d23dc3ec8d1b35906a7eb092a9ee3))
+* **server:** toPrisma, toDrizzle and toTypeOrm apply a resource filter in the ORM's own query ([0a455b1](https://github.com/pontivehq/pontkit/commit/0a455b199acc897781df1327999f337bcf28b298))
+
+
+### Bug Fixes
+
+* **deps:** the Prisma test harness takes effect 3.22.6, past its Schema.TemplateLiteral ReDoS ([e5c7dd4](https://github.com/pontivehq/pontkit/commit/e5c7dd47b9447bf3cc8cef0d642f0f3a6bbfa9b8))
+* **management:** regenerate from management-api 585a479, an app's connections and a user's connected accounts ([0640512](https://github.com/pontivehq/pontkit/commit/06405125c1dcc49a28ab89c46b12dbaa19342d0d))
+* **management:** regenerate from management-api b36f5f5, the default app is a setting and actor totals are a search ([8c0259b](https://github.com/pontivehq/pontkit/commit/8c0259bea4df6b8ab673b31e5c4e1c6c1aeb1d1e))
+* **react:** PontiveProvider, and the sign-in and sign-up pages default to /login and /signup ([d7bfd5f](https://github.com/pontivehq/pontkit/commit/d7bfd5fe2bfc22a1e2280624267e503db3e61664))
+* **server:** @pontive/server/express, and sign-out lands on the home page ([cebcd1e](https://github.com/pontivehq/pontkit/commit/cebcd1ecd9f976d848634f3a98325740c74c86ba))
+* **server:** a catalog template reference's key is required, from management-api v1.180.4 ([328cb84](https://github.com/pontivehq/pontkit/commit/328cb84bc01441ff5b7e6ce5885be346d50821df))
+* **server:** a check by token and a decision name the API the token was verified for ([71c51fb](https://github.com/pontivehq/pontkit/commit/71c51fbafe43b2c1c519a7354ec0e8a4ea13d613))
+* **server:** a failed hosted sign-in lands on the SDK's error page, not a /login the app doesn't have ([01402ae](https://github.com/pontivehq/pontkit/commit/01402aea4a889034e41d5a65691fa61c0f6b3888))
+* **server:** a paid MCP tool's session fallback transaction id hashes the session id ([09f3951](https://github.com/pontivehq/pontkit/commit/09f39512a353e5ff73e56c50bed01b5fff4e0c4b))
+* **server:** EffectiveAtBeforeRatesError, and the docs import a catalog template by reference ([9731117](https://github.com/pontivehq/pontkit/commit/9731117fa51481f8057f27c59c7cc965d72844b6))
+* **server:** no error's text reaches a paid call's caller ([9466465](https://github.com/pontivehq/pontkit/commit/94664658f918191e7cae4e6b16dc0c033d38f225))
+* **server:** regenerate from management-api bf64181 and platform-management-api dab8e22 ([0703cd4](https://github.com/pontivehq/pontkit/commit/0703cd46b33c7a613dd5dfc4dcb6a0fdedd72d03))
+* **server:** regenerate from management-api ef116f5 and platform-management-api v1.69.9, a third-party client is a connected app ([94ff72f](https://github.com/pontivehq/pontkit/commit/94ff72f2c4d3baa86597af7e5608452c922da61c))
+* **server:** regenerate from management-api v1.180.8 and platform-management-api v1.69.1, the instance's powered_by_badge ([85e9290](https://github.com/pontivehq/pontkit/commit/85e9290360be354af069ea86f23986536f8dfc66))
+* **server:** regenerate from platform-management-api 96d5a47, a workspace has no slug ([fce7edc](https://github.com/pontivehq/pontkit/commit/fce7edc57d8f8bbe2782cc655e95590e6e416298))
+* **server:** ResourceFilter.explain refuses ancestors given as a string, and the README's identify_by is the object the API takes ([45d3dbb](https://github.com/pontivehq/pontkit/commit/45d3dbb0adbcecb70b4a65183b0347c269d0b83b))
+* **server:** sign in for an API of the app's own, so the session's access token calls it ([8b3d3e1](https://github.com/pontivehq/pontkit/commit/8b3d3e18f152d22b421dbb3b4224fd6d80c5dcb7))
+* **server:** the login route forwards invite_token to /authorize ([316a7be](https://github.com/pontivehq/pontkit/commit/316a7bead53cedb0bd479dfdb1d2e4d3a72e7a07))
+* **server:** the management client from management-api 25cb80d, a decision's audience and call_digest, and the two replay codes ([4e50890](https://github.com/pontivehq/pontkit/commit/4e5089003a22f47dcccd37e4996d0c35d78dbb0f))
+* **server:** the management client from management-api v1.180.1, whose sign-up fields are login_ids ([dd9c88e](https://github.com/pontivehq/pontkit/commit/dd9c88ea28cc6e2861b9968cb36ac85f2ead760c))
+* **server:** the management client from management-api v1.180.3, a catalog template imported by reference ([7b0ce6f](https://github.com/pontivehq/pontkit/commit/7b0ce6f304f931ccab0d6eeb61f048ab88c065c5))
+
 ## [1.33.0](https://github.com/pontivehq/pontkit/compare/server-v1.33.29...server-v1.33.0) (2026-12-19)
 
 

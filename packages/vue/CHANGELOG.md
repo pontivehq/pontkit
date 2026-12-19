@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.1](https://github.com/pontivehq/pontkit/compare/vue-v1.33.0...vue-v1.33.1) (2026-12-19)
+
+
+### Features
+
+* **vue:** createPontive, PontiveProvider, useAuth, requireAuth and the widget components ([fec636b](https://github.com/pontivehq/pontkit/commit/fec636bb0ab2ba3e0aaecd2de2323675b7962244))
+* **vue:** server mode knows the session from the first render, and a path the router has no page for is a page load ([3521e1c](https://github.com/pontivehq/pontkit/commit/3521e1cd18c8cb60f29d1dbe491159a71bef03d5))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.0 to ^1.33.1
+
 ## [1.33.0](https://github.com/pontivehq/pontkit/compare/vue-v1.33.29...vue-v1.33.0) (2026-12-19)
 
 

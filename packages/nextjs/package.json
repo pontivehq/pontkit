@@ -1,6 +1,6 @@
 {
   "name": "@pontive/nextjs",
-  "version": "1.33.0",
+  "version": "1.33.1",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -56,8 +56,8 @@
     "react-dom": "^18 || ^19"
   },
   "dependencies": {
-    "@pontive/pontkit-loader": "^1.33.0",
-    "@pontive/react": "^1.33.0",
-    "@pontive/server": "^1.33.0"
+    "@pontive/pontkit-loader": "^1.33.1",
+    "@pontive/react": "^1.33.1",
+    "@pontive/server": "^1.33.1"
   }
 }

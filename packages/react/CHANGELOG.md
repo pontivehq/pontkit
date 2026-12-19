@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.33.1](https://github.com/pontivehq/pontkit/compare/react-v1.33.0...react-v1.33.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/react needs @pontive/oidc-client 1.17.1, whose getAccessToken useAccessToken calls ([4fd9084](https://github.com/pontivehq/pontkit/commit/4fd9084cabb3067dce5cfbe359ee63f3a3dea685))
+* **deps:** @pontive/react needs oidc-client 1.17.0, whose passkeyAutofill lets the screen show a passkey picked in the autofill signing in ([d8999f9](https://github.com/pontivehq/pontkit/commit/d8999f92556dc43311dcee9fdf92e0d05912ff59))
+* **nextjs:** pontive.Provider keeps the root layout in the static shell under Cache Components ([16b0191](https://github.com/pontivehq/pontkit/commit/16b0191f3731d152e377916f07b10d75b534b0e0))
+* **react:** PontiveProvider, and the sign-in and sign-up pages default to /login and /signup ([d7bfd5f](https://github.com/pontivehq/pontkit/commit/d7bfd5fe2bfc22a1e2280624267e503db3e61664))
+* **react:** Provider takes api, and useAccessToken gives the token for it ([e422033](https://github.com/pontivehq/pontkit/commit/e422033681bc0703aa5eb161873390897c5c39ae))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.0 to ^1.33.1
+
 ## [1.33.0](https://github.com/pontivehq/pontkit/compare/react-v1.33.29...react-v1.33.0) (2026-12-19)
 
 
