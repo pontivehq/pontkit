@@ -45,7 +45,7 @@
     "react-dom": "^18 || ^19"
   },
   "dependencies": {
-    "@pontive/oidc-client": "^1.17.2",
+    "@pontive/oidc-client": "^1.17.6",
     "@pontive/pontkit-loader": "^1.33.37"
   },
   "devDependencies": {
