@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.39](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.38...pontive-v1.33.39) (2026-12-20)
+
+
+### Bug Fixes
+
+* **cli:** init offers only the guides it can set up ([8264ba0](https://github.com/pontivehq/pontkit/commit/8264ba0b62cb6ef599bbb8858cb501f9cb2e90d9))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.38 to ^1.33.39
+
 ## [1.33.38](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.37...pontive-v1.33.38) (2026-12-20)
 
 
