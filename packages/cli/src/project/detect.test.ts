@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { tempProject } from "../testing";
-import { API_FRAMEWORKS, FRAMEWORKS, detectProject, djangoPackageOf, envFileIn, envFileOf, installCommand, projectName } from "./detect";
+import { API_FRAMEWORKS, FRAMEWORKS, detectProject, djangoPackageOf, envFileIn, envFileOf, installCommand, isScaffolded, projectName } from "./detect";
 
 describe("project detection", () => {
   it("knows every guide of @pontive/quickstarts, sign-in and API", () => {
     expect(FRAMEWORKS).toEqual(["nextjs", "react", "vue", "nuxt", "tanstack-start", "react-router", "express", "fastapi", "flask", "django", "go"]);
     expect(API_FRAMEWORKS).toEqual(["express", "fastapi", "flask", "django", "go"]);
+  });
+
+  it("sets up projects only in the languages it knows: an iOS guide is done in Xcode", () => {
+    for (const language of ["typescript", "javascript", "python", "go"]) expect(isScaffolded({ language })).toBe(true);
+    expect(isScaffolded({ language: "swift" })).toBe(false);
   });
 
   it("detects Next.js, with its src/ layout and major version", () => {

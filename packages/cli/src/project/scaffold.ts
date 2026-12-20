@@ -71,6 +71,9 @@ export function guidesFor(project: Project, choice: GuideChoice): { guide: Guide
   }
 
   const guide = findGuide(framework, { callsApi: choice.callsApi !== undefined });
+  if (guide && !FRAMEWORKS.includes(guide.id)) {
+    throw new CliError("invalid_arguments", `init can't set up a ${guide.name} project: follow its quick start in the dashboard.`);
+  }
   if (!guide) throw new CliError("invalid_arguments", `--framework must be one of ${FRAMEWORKS.join(", ")}.`);
   const apiGuide = choice.callsApi === undefined ? undefined : findGuide(`${choice.callsApi}-api`);
 

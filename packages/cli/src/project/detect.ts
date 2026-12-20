@@ -9,11 +9,25 @@ import { ENV_FILE } from "./files";
  * it takes (pontive-spec 61 D11): a sign-in guide's id is the framework.
  */
 
+/** The languages init sets projects up in. */
+const SCAFFOLDED_LANGUAGES: readonly string[] = ["typescript", "javascript", "python", "go"];
+
+/**
+ * Whether init can set up a project from this guide: one in a language it
+ * knows. A guide in another, iOS's in Swift, is done in its IDE (Xcode), as
+ * the dashboard's quick start shows it (pontive-spec 64 D9).
+ */
+export function isScaffolded(guide: { language: string }): boolean {
+  return SCAFFOLDED_LANGUAGES.includes(guide.language);
+}
+
+const scaffolded = guides.filter(isScaffolded);
+
 /** Every framework init scaffolds: the sign-in guides' ids, in the quick start's order. */
-export const FRAMEWORKS: readonly string[] = guides.filter((g) => g.job === "sign-in").map((g) => g.id);
+export const FRAMEWORKS: readonly string[] = scaffolded.filter((g) => g.job === "sign-in").map((g) => g.id);
 
 /** The frameworks with an API guide: `express` for `express-api`. */
-export const API_FRAMEWORKS: readonly string[] = guides.filter((g) => g.job === "api").map((g) => g.id.replace(/-api$/, ""));
+export const API_FRAMEWORKS: readonly string[] = scaffolded.filter((g) => g.job === "api").map((g) => g.id.replace(/-api$/, ""));
 
 export type Language = "javascript" | "python" | "go";
 export type PackageManager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "uv" | "poetry" | "go";
