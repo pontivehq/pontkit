@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.38](https://github.com/pontivehq/pontkit/compare/react-v1.33.37...react-v1.33.38) (2026-12-20)
+
+
+### Bug Fixes
+
+* **deps:** @pontive/oidc-client ^1.17.6 in react and vue ([c80ecc8](https://github.com/pontivehq/pontkit/commit/c80ecc889f1a05dd150b323183dc95922b063366))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/pontkit-loader bumped from ^1.33.37 to ^1.33.38
+
 ## [1.33.37](https://github.com/pontivehq/pontkit/compare/react-v1.33.36...react-v1.33.37) (2026-12-19)
 
 
