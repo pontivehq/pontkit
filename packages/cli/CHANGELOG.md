@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.38](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.37...pontive-v1.33.38) (2026-12-20)
+
+
+### Miscellaneous Chores
+
+* **pontive:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.37 to ^1.33.38
+
 ## [1.33.37](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.36...pontive-v1.33.37) (2026-12-19)
 
 
