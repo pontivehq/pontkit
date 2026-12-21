@@ -109,6 +109,7 @@ configured in `.env.local`, is used rather than replaced.
 | `--framework <name>` | The guide: `nextjs`, `react`, `vue`, `nuxt`, `tanstack-start`, `react-router`, `express`, `fastapi`, `flask`, `django` or `go`, or an API's (`fastapi-api`), which is `--api`. Default: detected. |
 | `--api` | The framework's API guide: an API that accepts your app's access tokens. |
 | `--calls-api <name>` | The app calls an API of yours, made with `express`, `fastapi`, `flask`, `django` or `go`. |
+| `--sign-in <way>` | Where the sign-in screen is: `hosted`, your Pontive sign-in page, or `embedded`, the widgets on your own `/login` and `/signup`. The framework's guide that way, for the same app; by default its own guide. |
 | `--instance <folder>` | Use the instance of the app or API in that folder. |
 | `--name <name>` | The project's name. Default: from `package.json`, `pyproject.toml` or `go.mod`. |
 | `--tenancy-mode <b2c\|b2b>` | The new instance's mode. Default `PONTIVE_TENANCY_MODE`, else `b2c`. `b2b` is written to `.env.local` as `PONTIVE_TENANCY_MODE`, so the dev server's keyless mode creates any later instance in it too. An app that needs fine-grained authorization starts in `b2b`: a `b2c` instance can't enable it until its project is upgraded. |

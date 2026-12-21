@@ -23,8 +23,14 @@ export function isScaffolded(guide: { language: string }): boolean {
 
 const scaffolded = guides.filter(isScaffolded);
 
-/** Every framework init scaffolds: the sign-in guides' ids, in the quick start's order. */
-export const FRAMEWORKS: readonly string[] = scaffolded.filter((g) => g.job === "sign-in").map((g) => g.id);
+/**
+ * Every framework init scaffolds: its own sign-in guide's id, in the quick
+ * start's order. A framework's guide for its other way to sign in
+ * (`nextjs-embedded`) is chosen with --sign-in, not named as a framework.
+ */
+export const FRAMEWORKS: readonly string[] = scaffolded
+  .filter((g) => g.job === "sign-in" && (g.framework ?? g.id) === g.id)
+  .map((g) => g.id);
 
 /** The frameworks with an API guide: `express` for `express-api`. */
 export const API_FRAMEWORKS: readonly string[] = scaffolded.filter((g) => g.job === "api").map((g) => g.id.replace(/-api$/, ""));

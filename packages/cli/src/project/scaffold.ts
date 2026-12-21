@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { applyEdits, guide as findGuide, type Guide, type GuideEdit, type GuideStep } from "@pontive/quickstarts";
+import { applyEdits, guide as findGuide, signInGuide, signInWays, type Guide, type GuideEdit, type GuideSignIn, type GuideStep } from "@pontive/quickstarts";
 import type { AppType } from "../api";
 import { CliError } from "../errors";
 import { API_FRAMEWORKS, FRAMEWORKS, installCommand, languageOf, type Language, type Project } from "./detect";
@@ -43,6 +43,11 @@ export interface GuideChoice {
   api: boolean;
   /** The app calls an API of yours, made with this framework. */
   callsApi?: string;
+  /**
+   * Where the sign-in screen is (pontive-spec 61 §7.3): Pontive's hosted page,
+   * or the widgets on the app's own pages. Default: the framework's own guide's.
+   */
+  signIn?: GuideSignIn;
 }
 
 /** Where an app reads its API's address: `API_URL`, or Nuxt's runtime config, `NUXT_API_URL`. */
@@ -70,8 +75,12 @@ export function guidesFor(project: Project, choice: GuideChoice): { guide: Guide
     return { guide: apiGuide, apiGuide };
   }
 
-  const guide = findGuide(framework, { callsApi: choice.callsApi !== undefined });
-  if (guide && !FRAMEWORKS.includes(guide.id)) {
+  const callsApi = choice.callsApi !== undefined;
+  const guide = choice.signIn ? signInGuide(framework, choice.signIn, { callsApi }) : findGuide(framework, { callsApi });
+  if (choice.signIn && !guide && findGuide(framework)) {
+    throw new CliError("invalid_arguments", `${findGuide(framework)!.name} signs in ${signInWays(framework).join(" or ")} only: leave out --sign-in, or pass --sign-in ${signInWays(framework)[0]}.`);
+  }
+  if (guide && !FRAMEWORKS.includes(guide.framework ?? guide.id)) {
     throw new CliError("invalid_arguments", `init can't set up a ${guide.name} project: follow its quick start in the dashboard.`);
   }
   if (!guide) throw new CliError("invalid_arguments", `--framework must be one of ${FRAMEWORKS.join(", ")}.`);
@@ -170,7 +179,7 @@ export function scaffoldPlan(project: Project, choice: GuideChoice): ScaffoldPla
     guide,
     ...(apiGuide ? { apiGuide } : {}),
     packages,
-    ...(guide.app
+    ...(guide.app && guide.app.type !== "native"
       ? { app: { type: guide.app.type, redirectUris: loopback(guide.app.redirectPaths), postLogoutUris: loopback(guide.app.postLogoutPaths) } }
       : {}),
     steps,

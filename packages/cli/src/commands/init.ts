@@ -79,7 +79,15 @@ function guideChoice(ctx: Context): GuideChoice & { framework?: string } {
     throw new CliError("invalid_arguments", "--api sets up an API and --calls-api an app that calls one: pass one of them.");
   }
 
-  return { ...(framework ? { framework } : {}), api, ...(callsApi ? { callsApi } : {}) };
+  const signIn = option(ctx, "sign-in");
+  if (signIn !== undefined && signIn !== "hosted" && signIn !== "embedded") {
+    throw new CliError("invalid_arguments", "--sign-in is hosted (Pontive's sign-in page) or embedded (the widgets on your own pages).");
+  }
+  if (api && signIn !== undefined) {
+    throw new CliError("invalid_arguments", "--sign-in is for an app: an API has no sign-in screen.");
+  }
+
+  return { ...(framework ? { framework } : {}), api, ...(callsApi ? { callsApi } : {}), ...(signIn ? { signIn } : {}) };
 }
 
 type TenancyMode = "b2b" | "b2c";
@@ -572,6 +580,8 @@ Options:
                          an API's, such as ${API_FRAMEWORKS[0]}-api, is --api
   --api                  Set up an API that accepts your app's access tokens
   --calls-api <name>     The app calls an API of yours, made with: ${API_FRAMEWORKS.join(" | ")}
+  --sign-in <way>        hosted (Pontive's sign-in page) or embedded (the widgets on your own
+                         pages), where the framework has both (default: the framework's guide's)
   --instance <folder>    Use the instance of the app or API in that folder
   --reset                Create a new unclaimed instance and point ${ENV_FILE} at it (asks first; --yes)
   --region <region>      us, eu, au or sg (default: PONTIVE_REGION, else nearest)
@@ -590,6 +600,7 @@ PONTIVE_TENANCY_MODE, so the dev server's keyless mode provisions in it too.`,
     framework: { type: "string" },
     api: { type: "boolean" },
     "calls-api": { type: "string" },
+    "sign-in": { type: "string" },
     instance: { type: "string" },
     region: { type: "string" },
     name: { type: "string" },

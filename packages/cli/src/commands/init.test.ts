@@ -145,7 +145,7 @@ describe("pontive init, signed out", () => {
 
   it("refuses options that don't go together, before anything is written", async () => {
     const dir = tempProject({ "go.mod": "module example.com/notes\n" });
-    for (const args of [["--api", "--calls-api", "go"], ["--calls-api", "rails"], ["--framework", "rails"], ["--reset", "--instance", ".."]]) {
+    for (const args of [["--api", "--calls-api", "go"], ["--calls-api", "rails"], ["--framework", "rails"], ["--reset", "--instance", ".."], ["--sign-in", "sideways"], ["--api", "--sign-in", "hosted"]]) {
       const { code, result } = await runCli(dir, ["init", ...args], { fetch: api().fetch });
       expect(code).toBe(1);
       expect(result.error.code).toBe("invalid_arguments");

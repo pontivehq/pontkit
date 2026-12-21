@@ -81,6 +81,17 @@ describe("scaffolding from @pontive/quickstarts", () => {
     expect(readFileSync(join(dir, "server.js"), "utf8")).toBe("// mine\n");
   });
 
+  it("--sign-in picks the framework's guide that way, for the same app, and refuses a way it has no guide for", () => {
+    const plan = scaffoldPlan(detectProject(tempProject(NEXT)), { api: false, signIn: "embedded" });
+    expect(plan.guide.id).toBe("nextjs-embedded");
+    expect(plan.app).toEqual(scaffoldPlan(detectProject(tempProject(NEXT)), { api: false }).app);
+    expect(plan.steps.map((s) => s.path)).toContain("app/login/page.tsx");
+    expect(scaffoldPlan(detectProject(tempProject(NEXT)), { api: false, signIn: "hosted" }).guide.id).toBe("nextjs");
+
+    const withApi = scaffoldPlan(detectProject(tempProject(NEXT)), { api: false, signIn: "embedded", callsApi: "express" });
+    expect(withApi.guide.env.variables).toContain("PONTIVE_API_IDENTIFIER");
+  });
+
   it("plans React's spa app on loopback", () => {
     const plan = scaffoldPlan(detectProject(tempProject({ "package.json": { dependencies: { react: "19", vite: "7" } } })), { api: false });
     expect(plan.packages).toEqual(["@pontive/react", "@pontive/pontkit-loader"]);
