@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.33.40](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.39...pontive-v1.33.40) (2026-12-21)
+
+
+### Features
+
+* **cli:** init --sign-in hosted or embedded ([b13c1ed](https://github.com/pontivehq/pontkit/commit/b13c1eda6aec3d25e9579645126cae6ced469198))
+
+
+### Bug Fixes
+
+* **deps:** @pontive/quickstarts 0.0.11 in the CLI ([dbc6d52](https://github.com/pontivehq/pontkit/commit/dbc6d5221f49d632ecb2522ccd8f89f4ce579f2c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.39 to ^1.33.40
+
 ## [1.33.39](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.38...pontive-v1.33.39) (2026-12-20)
 
 
