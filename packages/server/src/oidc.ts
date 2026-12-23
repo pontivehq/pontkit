@@ -327,13 +327,16 @@ export function refreshTokens(
   client: ClientCredentials,
   fetchImpl: Fetch,
   refreshToken: string,
-  options: { organizationId?: string; resource?: string } = {},
+  options: { organizationId?: string; tokenOrganizationId?: string; resource?: string } = {},
 ): Promise<TokenResponse> {
   return tokenRequest(client, fetchImpl, {
     grant_type: "refresh_token",
     refresh_token: refreshToken,
     // Switches the session to that organization; see switchOrganization.
     ...(options.organizationId ? { organization_id: options.organizationId } : {}),
+    // The organization this one token acts in, the session staying in its own
+    // (pontive-spec 66, P1).
+    ...(options.tokenOrganizationId ? { token_organization_id: options.tokenOrganizationId } : {}),
     // A token for another audience (RFC 8707): a widget token, which leaves
     // the app's own access token as it is (pontive-spec 52 §15.3 item 1).
     ...(options.resource ? { resource: options.resource } : {}),

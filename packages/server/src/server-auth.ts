@@ -131,7 +131,9 @@ export const WIDGET_TOKEN_HEADER = "x-pontive-sdk";
 /**
  * A drawn widget token's cookie, `{cookieName}_wt_me` or `_wt_mgmt`, on
  * `basePath` only: the token, when it expires, and the session and
- * organization it was drawn in, outside which it is not handed back.
+ * organization it was drawn in, outside which it is not handed back. One per
+ * audience, the last drawn: a page keeps the tokens it uses, so pages in
+ * different organizations only draw again when they load.
  */
 interface WidgetTokenCookie {
   accessToken: string;
@@ -1290,7 +1292,8 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
   }
 
   /**
-   * `POST {basePath}/widget-token` with `{ "audience": "me" | "management" }`
+   * `POST {basePath}/widget-token` with
+   * `{ "audience": "me" | "management", "organization_id"?: "org_…" }`
    * (pontive-spec 52 §15.3 items 1 and 2): a token for the signed-in widgets,
    * drawn with the session's refresh token, which this server holds. Answers
    * `{ access_token, scopes, expires_in }`, the shape `@pontive/oidc-client`
@@ -1300,10 +1303,15 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
    *   me audience from the issuer, the management API's origin from the
    *   instance's runtime config. So the page cannot ask for a token to any
    *   other API.
+   * - `organization_id` names the organization the token acts in, the session
+   *   staying where it is (pontive-spec 66, P1 and P2), so each browser tab can
+   *   act in its own. The issuer checks the user can act there: `403
+   *   not_a_member` otherwise, and the session is as it was. Without it the
+   *   token is the session's organization's.
    * - Only a page on this origin, with the SDK's header, may ask: the session
    *   cookie rides on every request to the app.
    * - A token still good for a minute, drawn for this session in the
-   *   organization it is in now, is handed back from its cookie, so a page
+   *   organization asked for, is handed back from its cookie, so a page
    *   load does not draw again.
    * - A draw writes the rotated refresh token's cookie and its own token's,
    *   never the session cookie: it cannot undo a switch or another audience's
@@ -1318,14 +1326,21 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
       return json(403, { error: "forbidden", error_description: "only the widgets on this app's origin can ask for a token" });
     }
 
-    let name: unknown;
+    let asked: { audience?: unknown; organization_id?: unknown } | null;
     try {
-      name = ((await request.json()) as { audience?: unknown } | null)?.audience;
+      asked = (await request.json()) as typeof asked;
     } catch {
-      name = undefined;
+      asked = null;
     }
+    const name = asked?.audience;
     if (name !== "me" && name !== "management") {
       return json(400, { error: "invalid_request", error_description: 'audience is "me" or "management"' });
+    }
+
+    // Named but empty is refused, never read as the session's: the page meant one.
+    const named = asked?.organization_id ?? undefined;
+    if (named !== undefined && (typeof named !== "string" || named === "")) {
+      return json(400, { error: "invalid_request", error_description: "organization_id is an organization's id" });
     }
 
     const cookies = parseCookies(request.headers.get("cookie"));
@@ -1343,7 +1358,7 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
       }
     }
 
-    const organizationId = publicSession(stored).organization?.id ?? null;
+    const organizationId = named ?? publicSession(stored).organization?.id ?? null;
     const answer = (token: WidgetTokenCookie, setCookies: string[] = []) =>
       json(
         200,
@@ -1368,10 +1383,13 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
 
     let drawn: DrawnWidgetToken | null;
     try {
-      drawn = await widgetCoordinator.run(`${stored.refreshToken} ${audience}`, () =>
-        drawWidgetToken(stored, audience, organizationId),
+      drawn = await widgetCoordinator.run(`${stored.refreshToken} ${audience} ${named ?? ""}`, () =>
+        drawWidgetToken(stored, audience, organizationId, named),
       );
     } catch (err) {
+      if (named && err instanceof TokenEndpointError && err.code === "invalid_request") {
+        return json(403, { error: "not_a_member", error_description: "the user cannot act in that organization" });
+      }
       if (err instanceof TokenEndpointError) {
         return json(400, { error: err.code, error_description: "the issuer refused the widget token" });
       }
@@ -1382,11 +1400,20 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
 
     if (!drawn) return json(401, { error: "not_signed_in" }, clearAll(cookies, request));
 
+    const rotated = await refreshTokenCookie(cookies, { ...stored, refreshToken: drawn.refreshToken }, request);
+    if (named && drawn.token.organizationId !== named) {
+      // An issuer that does not know token_organization_id ignores it and
+      // answers for the session's organization: never handed to a page that
+      // named another. The refresh token was spent all the same.
+      cfg.logger.warn("[pontive] the issuer did not answer with a token for the organization a widget named");
+      return json(502, { error: "organization_mismatch", error_description: "the issuer answered for another organization" }, [rotated]);
+    }
+
     const maxAge = Math.max(0, Math.floor((drawn.token.expiresAt - Date.now()) / 1000));
     const sealed = await seal({ ...drawn.token }, cfg.sessionSecret, maxAge);
 
     return answer(drawn.token, [
-      await refreshTokenCookie(cookies, { ...stored, refreshToken: drawn.refreshToken }, request),
+      rotated,
       serializeCookie(wtCookies[name], sealed, { ...cookieAttrs(request, maxAge), path: cfg.basePath }),
     ]);
   }
@@ -1394,16 +1421,26 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
   /**
    * Spends the refresh token once for a widget token, returning it with the
    * rotated refresh token, or null when the issuer refused the refresh token
-   * for good. A refusal of the scope or the audience throws, and so does
-   * anything transient, so the coordinator hands neither to other requests.
+   * for good. A refusal of the scope, the audience or the named organization
+   * throws, and so does anything transient, so the coordinator hands neither to
+   * other requests.
+   *
+   * The token is kept under the organization it says it acts in: the session
+   * at the issuer may have moved since the session cookie was written.
    */
   async function drawWidgetToken(
     stored: StoredSession,
     audience: string,
     organizationId: string | null,
+    named?: string,
   ): Promise<DrawnWidgetToken | null> {
     try {
-      const tokens = await refreshTokens(client, cfg.fetch, stored.refreshToken!, { resource: audience });
+      const tokens = await refreshTokens(client, cfg.fetch, stored.refreshToken!, {
+        resource: audience,
+        tokenOrganizationId: named,
+      });
+      const claims = claimsFromToken(tokens.access_token);
+      const readable = Object.keys(claims).length > 0;
 
       return {
         // A response without one means rotation is off: the token in hand is still current.
@@ -1413,10 +1450,11 @@ function createSessionAuth(cfg: ResolvedConfig, runtimeConfig?: RuntimeConfigCac
           expiresAt: expiresAtFrom(tokens),
           scopes: (tokens.scope ?? "").split(" ").filter(Boolean),
           sessionId: stored.sessionId,
-          organizationId,
+          organizationId: readable ? (organizationFromClaims(claims)?.id ?? null) : named ? null : organizationId,
         },
       };
     } catch (err) {
+      if (named && err instanceof TokenEndpointError && err.code === "invalid_request") throw err;
       if (err instanceof TokenEndpointError && (err.code === "invalid_scope" || err.code === "invalid_target")) throw err;
       if (err instanceof TokenEndpointError && err.status >= 400 && err.status < 500) {
         cfg.logger.warn("[pontive] the refresh token was refused for a widget token; signing out:", err.message);

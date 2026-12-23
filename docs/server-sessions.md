@@ -234,6 +234,10 @@ widgets (profile, sessions, approvals): pass `providerProps()` on whole.
   nothing new. Only a page on your origin, sending the SDK's header, can ask;
   the audience is the route's to map, never the page's. The token goes to the
   page, which calls the auth domain and the management API with it directly.
+- A widget that names an organization sends it as `organization_id`, and its
+  token acts there while the session stays where it is, so two tabs can each
+  work in their own organization. The auth server checks the user can act
+  there: `403 not_a_member` otherwise, and the session is unchanged.
 - A widget's token is the scopes the session was signed in with, narrowed to
   its API. The default scopes (`openid email profile pontive:me:read
   pontive:me:manage`) cover the user's own widgets, and a new app allows

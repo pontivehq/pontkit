@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { inflateSync } from "node:zlib";
-import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
+import { decodeJwt, exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetOidcCaches } from "./oidc";
@@ -56,6 +56,8 @@ class FakeIssuer {
   /** A refresh naming a resource (a widget token): the scopes its answer carries, or its refusal. */
   widgetScopes = "pontive:me:read pontive:me:manage";
   widgetRefusal: { status: number; error: string } | undefined;
+  /** False: an issuer from before `token_organization_id`, which ignores it. */
+  knowsTokenOrganization = true;
   /** The instance's runtime config, or none (404). */
   runtimeConfig: Record<string, unknown> | undefined;
 
@@ -136,9 +138,16 @@ class FakeIssuer {
         if (this.widgetRefusal) {
           return Response.json({ error: this.widgetRefusal.error, error_description: "no" }, { status: this.widgetRefusal.status });
         }
+        const named = this.knowsTokenOrganization ? body.get("token_organization_id") : null;
+        if (named && !this.memberships[named]) {
+          return Response.json(
+            { error: "invalid_request", error_description: "the user is not a member of that organization" },
+            { status: 400 },
+          );
+        }
         this.generation++;
         return Response.json({
-          access_token: `wt_${this.generation}`,
+          access_token: named ? await this.claimsToken({ org_id: named }) : `wt_${this.generation}`,
           refresh_token: `rt_${this.generation}`,
           token_type: "Bearer",
           expires_in: 600,
@@ -1632,7 +1641,12 @@ describe("the signed-in widgets' tokens (pontive-spec 52 §15.3)", () => {
   const ME = "https://acme.auth.example/me/";
   const API = "https://api.us.example";
 
-  function widgetToken(jar: Jar, audience: unknown, headers: Record<string, string> = {}): Promise<Response | null> {
+  function widgetToken(
+    jar: Jar,
+    audience: unknown,
+    headers: Record<string, string> = {},
+    organizationId?: unknown,
+  ): Promise<Response | null> {
     return auth.handle(
       new Request(`${ORIGIN}/api/auth/widget-token`, {
         method: "POST",
@@ -1643,10 +1657,13 @@ describe("the signed-in widgets' tokens (pontive-spec 52 §15.3)", () => {
           "x-pontive-sdk": "1",
           ...headers,
         },
-        body: JSON.stringify({ audience }),
+        body: JSON.stringify({ audience, organization_id: organizationId }),
       }),
     );
   }
+
+  /** The organization a widget token's answer acts in. */
+  const orgOf = async (res: Response | null) => decodeJwt((await res!.json()).access_token).org_id;
 
   function switchJson(jar: Jar, organizationId: string, headers: Record<string, string> = {}): Promise<Response | null> {
     return auth.handle(
@@ -1854,6 +1871,91 @@ describe("the signed-in widgets' tokens (pontive-spec 52 §15.3)", () => {
     const res = await widgetToken(jar, "me");
     expect((await res!.json()).access_token).not.toBe("wt_2");
     expect(draws()).toHaveLength(2);
+  });
+
+  // A token for a named organization (pontive-spec 66, P1 and P2): what lets
+  // each browser tab act in its own.
+  describe("for a named organization", () => {
+    const named = (jar: Jar, organizationId: unknown) => widgetToken(jar, "me", {}, organizationId);
+
+    beforeEach(() => {
+      issuer.memberships = { org_a: ["admin"], org_b: ["member"] };
+    });
+
+    it("names it to the issuer and leaves the session where it is", async () => {
+      const jar = new Jar();
+      await signIn(jar);
+      jar.applyResponse((await switchJson(jar, "org_a"))!);
+      const session = jar.cookies.get("pontive_session");
+
+      const res = await named(jar, "org_b");
+      jar.applyResponse(res!);
+
+      expect(res!.status).toBe(200);
+      expect(await orgOf(res)).toBe("org_b");
+      expect(draws()[0].body.get("token_organization_id")).toBe("org_b");
+      expect(draws()[0].body.get("organization_id")).toBeNull();
+      expect(draws()[0].body.get("resource")).toBe(ME);
+      expect(jar.cookies.get("pontive_session")).toBe(session);
+      expect((await auth.getSession(jar.header()))?.organization?.id).toBe("org_a");
+      expect(await unseal(jar.cookies.get("pontive_session_rt")!, SESSION_SECRET)).toMatchObject({ refreshToken: "rt_3" });
+    });
+
+    it("hands a held token back for its own organization only", async () => {
+      const jar = new Jar();
+      await signIn(jar);
+      jar.applyResponse((await named(jar, "org_b"))!);
+
+      expect(await orgOf(await named(jar, "org_b"))).toBe("org_b");
+      expect(draws()).toHaveLength(1);
+
+      expect(await orgOf(await named(jar, "org_a"))).toBe("org_a");
+      // The session's own, which is in no organization.
+      expect((await (await widgetToken(jar, "me"))!.json()).access_token).toMatch(/^wt_/);
+      expect(draws()).toHaveLength(3);
+    });
+
+    it("gives tabs asking at the same time each their own", async () => {
+      const jar = new Jar();
+      await signIn(jar);
+
+      const tabs = ["org_a", "org_b", "org_a", "org_b"];
+      const answers = await Promise.all(tabs.map((id) => named(jar, id)));
+
+      expect(await Promise.all(answers.map(orgOf))).toEqual(tabs);
+      expect(draws()).toHaveLength(2);
+    });
+
+    it("answers 403 not_a_member where the user cannot act, writing no cookie", async () => {
+      const jar = new Jar();
+      await signIn(jar);
+
+      const res = await named(jar, "org_x");
+
+      expect(res!.status).toBe(403);
+      expect((await res!.json()).error).toBe("not_a_member");
+      expect(res!.headers.getSetCookie()).toEqual([]);
+    });
+
+    it("never hands over a token for another organization, keeping the rotated refresh token", async () => {
+      issuer.knowsTokenOrganization = false;
+      const jar = new Jar();
+      await signIn(jar);
+
+      const res = await named(jar, "org_b");
+
+      expect(res!.status).toBe(502);
+      expect(await res!.json()).not.toHaveProperty("access_token");
+      expect(names(res!)).toEqual(["pontive_session_rt"]);
+    });
+
+    it("refuses anything but an id, drawing nothing", async () => {
+      const jar = new Jar();
+      await signIn(jar);
+
+      for (const id of ["", 7, { id: "org_a" }]) expect((await named(jar, id))!.status).toBe(400);
+      expect(draws()).toHaveLength(0);
+    });
   });
 
   it("answers a refused switch asked for JSON with its code, leaving the session", async () => {
