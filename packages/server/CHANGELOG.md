@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.41](https://github.com/pontivehq/pontkit/compare/server-v1.33.40...server-v1.33.41) (2026-12-23)
+
+
+### Features
+
+* **server:** widget tokens for a named organization ([a1367d3](https://github.com/pontivehq/pontkit/commit/a1367d3f67c95d2d70258781a364002a6d481883))
+
 ## [1.33.40](https://github.com/pontivehq/pontkit/compare/server-v1.33.39...server-v1.33.40) (2026-12-21)
 
 
