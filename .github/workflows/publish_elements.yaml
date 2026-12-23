@@ -90,12 +90,11 @@ jobs:
       # step below.
       releases_created: ${{ steps.release.outputs.releases_created }}
     steps:
-      # A PAT, not GITHUB_TOKEN — same as the Go services. GitHub suppresses
-      # workflow runs for pushes made with GITHUB_TOKEN, so a release PR merged
-      # by the token below would land on main and nothing would ever tag it or
-      # publish. The PAT makes that merge start a fresh run, and that run is
-      # where release-please cuts the tag and the publish job fires
-      # (RELEASE_PLEASE_TOKEN, pontivehq's).
+      # A PAT, not GITHUB_TOKEN — same as the Go services. GitHub starts
+      # no workflow for what GITHUB_TOKEN does, so a release PR opened with it
+      # would never run CI. Its merge starts a run on main, where release-please
+      # cuts the tag and the publish job fires (RELEASE_PLEASE_TOKEN,
+      # pontivehq's).
       # pontivehq allows GitHub-owned actions only, so release-please runs
       # from npm, pinned, as in pontivehq/quickstarts. Manifest mode: the
       # published workspace packages, their versions and their lockstep
@@ -124,46 +123,9 @@ jobs:
             echo "releases_created=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # release-please gates every release behind a "chore(main): release X.Y.Z"
-      # PR carrying the version bump and changelog, and merging that PR is what
-      # publishes. Merge it here so no one has to approve it by hand. `needs:
-      # build` already gated this job, so the tests and the build passed before
-      # anything can merge itself into a release.
-      #
-      # Looked up by label rather than by the action's `pr` output because that
-      # output is only set when release-please created or updated a PR in this
-      # run — a release PR left open by an earlier run would otherwise sit there
-      # unmerged, which is the manual step we are removing.
-      - name: Merge the release PR
-        if: steps.release.outputs.releases_created != 'true'
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-          # This job never checks out the repo — release-please talks to the API
-          # — so gh has no git remote to infer the repo from. Name it directly.
-          GH_REPO: ${{ github.repository }}
-        run: |
-          # By release-please's branch, not --label: a label filter goes
-          # through GitHub's search index, which can lag a PR the step above
-          # opened seconds ago (release 1.33.25 was missed that way). The
-          # label is still checked, from the PR itself.
-          pr=$(gh pr list --state open --base main --head release-please--branches--main \
-                 --json number,labels \
-                 --jq '[.[] | select(any(.labels[]; .name == "autorelease: pending"))][0].number // empty')
-          if [ -z "$pr" ]; then
-            echo "No open release PR — nothing to release."
-            exit 0
-          fi
-          echo "Merging release PR #$pr"
-          # --admin because the protect-main ruleset requires an approving
-          # review, and that review is the approval step being removed here.
-          # It cannot be satisfied any other way: the release token opens the PR, and
-          # GitHub forbids approving your own PR, so the token can never
-          # approve what it authored. The ruleset grants OrganizationAdmin an
-          # always-bypass and the token's owner is one, so admin merge goes
-          # through. --auto is not an alternative — it waits for requirements
-          # a bot can never meet. Everything this bypasses has already run:
-          # `needs: build` gated this job on the tests and the build.
-          gh pr merge "$pr" --squash --delete-branch --admin
+      # The release PR carries the version bump and changelog. A person merges
+      # it, and that merge is what publishes: an npm version cannot be taken
+      # back, and apps pick a patch up on their next install.
 
   publish:
     needs: release-please
