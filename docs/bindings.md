@@ -8,6 +8,9 @@ CDN at the release the platform decides.
 | `@pontive/react` | `PontiveProvider`, the hooks and control components, the widget wrappers |
 | `@pontive/nextjs` | `.` re-exports `@pontive/react`; `./server` is the auth proxy and server sessions |
 | `@pontive/vue` | the loader plugin, `isPontElement`, `PONT_ELEMENTS` and the element types |
+| `@pontive/nuxt` | the Nuxt module: `@pontive/vue` on the page, from the server's session; `./server` reads it in server routes |
+| `@pontive/tanstack-start` | `@pontive/react` with the router's navigation; `./server` is the request middleware and the server functions' session |
+| `@pontive/react-router` | `@pontive/react` with the router's navigation; `./server` is the root route's middleware, the sign-in routes' resource route and the loaders' session |
 | `@pontive/pontkit-loader` | resolves the release (`/v1/frontend/runtime-config`), loads its module and stylesheet with SRI |
 
 Core never imports the auth SDK: `<pont-provider>` is given one (`sdk`). The React `PontiveProvider`
@@ -62,12 +65,33 @@ banner's claim link, which the server sets in keyless mode), `headers`,
 | `useAuthState()` | `{ isAuthenticated, resolved }`, from `pont-auth-changed` (seeded from `.auth`) |
 | `useSession()` | the last `pont-session-changed` (`{ reason, source, isAuthenticated, organizationId }`), or null |
 | `useSdk()` | the injected SDK |
+| `useSignInWithRedirect()` | a function that signs in on the instance's hosted page and back, for a public app (see below) |
 | `useAccountClient()` | the account client the widgets use (`effectiveAccountClient`), or undefined until the SDK is configured; for the calls an app makes beside them, such as `listBillingAccounts()` and `listMyContracts()` to choose between `Checkout` and `BillingPortal` |
 | `SignedIn`, `SignedOut`, `AuthResolved` | branch on `useAuthState()`; nothing until `resolved` (or `fallback`) |
 | `Authenticated` | children for a signed-in user; others go to `redirectUrl` or the provider's `signinUrl` (`onRedirect` for a router) |
 
 These are React components, not wrappers over `<pont-signed-in>` / `<pont-signed-out>`:
 those detach their children, which React must keep owning.
+
+### Sign-in by redirect
+
+A public app can send the user to the instance's hosted sign-in page instead of showing the
+widget. The SDK runs the authorization code flow with PKCE, `state` and `nonce`, and the
+provider finishes the sign-in when the hosted page sends the browser back, then goes to
+`returnTo`:
+
+```tsx
+const signInWithRedirect = useSignInWithRedirect();
+
+<button onClick={() => signInWithRedirect({ returnTo: "/account" })}>Sign in</button>
+```
+
+It takes `returnTo` (a path on this origin; by default the page that started it), `loginHint`,
+`organizationId`, `prompt` (`login` asks for credentials again, `create` opens sign-up) and
+`scope`. The hosted page sends the browser back to the app's root, `https://your.app/`, which
+must be one of the app's redirect URIs with its slash; pass `config={{ redirectUri }}` for
+another. It needs `@pontive/oidc-client` 1.17.5 or later, and it is not offered in server mode
+(link to your server's login route) or in an app builder's preview.
 
 ### Widgets and their events
 
@@ -169,23 +193,194 @@ must be the absolute regional API URL (`https://api.us.pontive.com`, whose route
 
 ## Vue
 
-Vue needs no wrappers: it mounts custom elements and passes properties and listens for events
-itself. Tell the compiler to leave the tags alone, and set the provider's SDK:
+`@pontive/vue` installs with `createPontive()` and gives each element a component:
+`<PontiveProvider>`, `<Signin>`, `<Signup>`, `<AccountMenu>`, `<OrganizationSwitcher>`,
+`<MemberManagement>` and the rest, with `<SignedIn>`, `<SignedOut>` and `<AuthResolved>`
+([quickstart](https://www.pontive.com/docs/quickstart/vue)).
 
 ```ts
-import { createApp } from "vue";
-import PontKit, { isPontElement } from "@pontive/vue";
-
-app.config.compilerOptions.isCustomElement = isPontElement; // every pont-* tag
-app.use(PontKit);
+// main.ts: before the router
+app.use(createPontive({ domain: "/__pontive", appId: import.meta.env.PONTIVE_CLIENT_ID }));
+app.use(router);
 ```
 
 ```vue
-<pont-provider ref="provider" app-id="app_123" domain="/__pontive">
-  <pont-account-menu @pont-logout="onLogout" />
-</pont-provider>
-<!-- onMounted: provider.value.sdk = Auth   (import { Auth } from "@pontive/oidc-client") -->
+<!-- App.vue: once, around the router's view -->
+<PontiveProvider>
+  <RouterView />
+</PontiveProvider>
 ```
+
+`createPontive()` takes the provider's props (`appId`, `domain`, `api`, `theme`, …) and
+`<PontiveProvider>` hands the element `@pontive/oidc-client`'s SDK. With Vue Router installed,
+the provider's navigations (on from the sign-in page, between sign-in and sign-up) are route
+changes. A component's inputs are props, objects and arrays included, assigned to the element as
+properties once it is defined; its events are listeners, `@organization-changed` for
+`pont-organization-changed`.
+
+```vue
+<script setup lang="ts">
+import { AccountMenu, useAuth } from "@pontive/vue";
+
+const { isSignedIn, user, getToken } = useAuth();
+</script>
+```
+
+`useAuth()` gives `isLoaded`, `isSignedIn`, `user` and `organization`, reactive, with
+`getToken()`, `signOut()` and `signInWithRedirect()`, which signs in on the instance's hosted page
+and back, as React's [`useSignInWithRedirect()`](#sign-in-by-redirect) does. `requireAuth()` is a Vue Router guard: a signed-out visitor goes to
+`/login?redirect_url=…` and comes back after signing in.
+
+```ts
+{ path: "/", component: HomeView, beforeEnter: requireAuth() }
+```
+
+## Nuxt
+
+`@pontive/nuxt` is one module: `modules: ['@pontive/nuxt']` in `nuxt.config.ts`
+([quickstart](https://www.pontive.com/docs/quickstart/nuxt)). Your server keeps the session in a sealed cookie and the
+browser holds no token. The module adds the sign-in routes under `/api/auth`, a server middleware
+that keeps each request's session fresh, and `@pontive/vue` on the page, set up from the server's
+session so the server's render and the browser's agree. `useAuth()`, `<PontiveProvider>`,
+`<SignedIn>`, `<SignedOut>` and a component for each element (`<Signin>`, `<AccountMenu>`,
+`<OrganizationSwitcher>`, `<MemberManagement>` and the rest) are imported automatically.
+
+```ts
+// server/api/orders.get.ts
+import { requireSession } from "@pontive/nuxt/server";
+
+export default defineEventHandler((event) => {
+  const session = requireSession(event); // a 401 when no one is signed in
+  return listOrders(session.user.id);
+});
+```
+
+`getSession(event)` gives the session or null. A page only signed-in users see names the module's
+route middleware, and a signed-out visitor signs in first and comes back:
+
+```ts
+definePageMeta({ middleware: "pontive-auth" });
+```
+
+Its options go under `pontive` in `nuxt.config.ts`: `basePath` (`/api/auth`), `signInPath` and
+`signUpPath` (your own pages with `<Signin>` and `<Signup>`; without them, Pontive's hosted page),
+`afterSignInPath` and `afterSignOutPath` (`/`), and `api` (`{ resource, scopes }`, `resource`
+defaulting to `PONTIVE_API_IDENTIFIER`), which makes the session's `accessToken` your API's. It reads
+the `PONTIVE_*` variables; Nuxt's `NUXT_PONTIVE_*` win where set. Nuxt loads `.env` in development and
+`nuxt preview`; in production, set them in your host's environment.
+
+## TanStack Start
+
+`@pontive/tanstack-start` keeps the session in a sealed cookie on your server, and the browser
+holds no token ([quickstart](https://www.pontive.com/docs/quickstart/tanstack-start)). `pontiveMiddleware()` goes in
+`src/start.ts`'s `requestMiddleware`, beside Start's own server-function check, which a
+`createStart()` of your own turns off:
+
+```ts
+// src/start.ts
+import { createCsrfMiddleware, createStart } from "@tanstack/react-start";
+import { pontiveMiddleware } from "@pontive/tanstack-start/server";
+
+export const startInstance = createStart(() => ({
+  requestMiddleware: [
+    createCsrfMiddleware({ filter: (ctx) => ctx.handlerType === "serverFn" }),
+    pontiveMiddleware(),
+  ],
+}));
+```
+
+It serves the sign-in routes under `/api/auth` and keeps each request's session fresh. The root route
+loads `getPontive()`, a server function, into every route's context and hands it to
+`<PontiveProvider>`, so a route knows who is signed in on the server and in the browser alike:
+
+```tsx
+// src/routes/__root.tsx
+export const Route = createRootRoute({
+  beforeLoad: async () => ({ pontive: await getPontive() }),
+  component: () => (
+    <PontiveProvider {...Route.useRouteContext().pontive}>
+      <Outlet />
+    </PontiveProvider>
+  ),
+});
+```
+
+The package re-exports `@pontive/react`, and its `PontiveProvider` passes the router to the SDK, so
+the switch between sign-in and sign-up is a route change. `requireAuth()` is a route's `beforeLoad`
+that sends a signed-out visitor to sign in and back. It decides what the page shows; a server
+function that reads private data checks the session itself, with `sessionMiddleware` (its handler gets
+`context.session`, and a signed-out caller is refused) or `requireSession()`. `getSession()` gives
+the session or null, in a server route's handler too.
+
+```ts
+export const getOrders = createServerFn()
+  .middleware([sessionMiddleware])
+  .handler(({ context }) => listOrders(context.session.user.id));
+```
+
+`pontiveMiddleware()` takes `basePath`, `signInPath`, `signUpPath`, `afterSignInPath`,
+`afterSignOutPath` and `api` as the Nuxt module does, and reads the `PONTIVE_*` variables on the first
+request. Start loads `.env.local` and `.env` in development and `vite preview`; in production, set
+them in your host's environment.
+
+## React Router
+
+`@pontive/react-router` is for React Router 8 in framework mode: it keeps the session in a sealed
+cookie on your server, and the browser holds no token ([quickstart](https://www.pontive.com/docs/quickstart/react-router)).
+`pontiveMiddleware()` is the root route's middleware, and the root loader hands `getPontive()` to
+`<PontiveProvider>`, so a page knows who is signed in on the server and in the browser alike:
+
+```tsx
+// app/root.tsx
+import { PontiveProvider } from "@pontive/react-router";
+import { getPontive, pontiveMiddleware } from "@pontive/react-router/server";
+
+export const middleware: Route.MiddlewareFunction[] = [pontiveMiddleware()];
+
+export async function loader({ context }: Route.LoaderArgs) {
+  return { pontive: await getPontive(context) };
+}
+
+export default function App({ loaderData }: Route.ComponentProps) {
+  return (
+    <PontiveProvider {...loaderData.pontive}>
+      <Outlet />
+    </PontiveProvider>
+  );
+}
+```
+
+The sign-in routes under `/api/auth` are a resource route of their own, since a root middleware runs
+only for a URL a route matches: `route("api/auth/*", "routes/auth.ts")` in `app/routes.ts`, with
+`handleAuth` as that route's loader and action:
+
+```ts
+// app/routes/auth.ts
+import { handleAuth } from "@pontive/react-router/server";
+
+export const loader = handleAuth;
+export const action = handleAuth;
+```
+
+The package re-exports `@pontive/react`, and its `PontiveProvider` passes the router to the SDK, so
+the switch between sign-in and sign-up is a route change. Loaders and actions read the session from
+their `context`: `getSession(context)` gives it or null, `requireSession(context)` refuses a
+signed-out request with a 401, and `requireAuth(args)` in a page's loader sends a signed-out visitor
+to sign in and back. It belongs in the loader, not a middleware: a client-side navigation reaches the
+server only for a route with a loader. A loader returns what the page shows (`session.user`), never
+the session, which holds the access token.
+
+```ts
+export async function loader(args: Route.LoaderArgs) {
+  const session = requireAuth(args);
+  return { orders: await listOrders(session.user.id) };
+}
+```
+
+`pontiveMiddleware()` takes `basePath`, `signInPath`, `signUpPath`, `afterSignInPath`,
+`afterSignOutPath` and `api` as the Nuxt module does, and reads the `PONTIVE_*` variables on the first
+request. `react-router dev` loads `.env` and `.env.local`; `react-router-serve` loads neither, so in
+production set them in your host's environment.
 
 ## How the bindings are made
 

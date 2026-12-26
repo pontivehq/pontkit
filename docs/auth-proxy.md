@@ -294,6 +294,11 @@ and a `SameSite=Lax` cookie is sent on those from any origin — so proxying the
 buys nothing, and would break: the authorization server builds those URLs on its
 own hostname, so the browser leaves the proxy at the first redirect regardless.
 
+Sign-in by redirect (`signInWithRedirect()`) is the same: the browser goes to
+`/oauth2/authorize` on the auth hostname and comes back to your app with a code.
+Only the code's redemption at `/oauth2/token` goes through the proxy, so the
+refresh cookie it sets is first-party, as a refresh's is.
+
 Nor the platform API: account, organization and member management and billing
 are called on the API host with the user's access token as a bearer token. No
 cookie is involved, so there is nothing for a proxy to make first-party.
