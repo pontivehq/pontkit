@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.43](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.42...pontive-v1.33.43) (2026-12-28)
+
+
+### Bug Fixes
+
+* **cli:** init says where to sign in when it keeps your home page ([c52274b](https://github.com/pontivehq/pontkit/commit/c52274b7fb555217b4f06458b1021bbed4aca827))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.42 to ^1.33.43
+
 ## [1.33.42](https://github.com/pontivehq/pontkit/compare/pontive-v1.33.41...pontive-v1.33.42) (2026-12-28)
 
 
