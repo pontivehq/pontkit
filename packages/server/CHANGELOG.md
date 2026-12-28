@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.33.42](https://github.com/pontivehq/pontkit/compare/server-v1.33.41...server-v1.33.42) (2026-12-28)
+
+
+### Bug Fixes
+
+* **management:** regenerate from management-api, a product priced as a share of an amount ([67196c5](https://github.com/pontivehq/pontkit/commit/67196c5921a107c7e81398654422f9c448f5101b))
+* **server:** regenerate from management-api v1.180.36, a plan change's preview ([02be45b](https://github.com/pontivehq/pontkit/commit/02be45bb6eb1f1561a07d73b0cff36c086551db8))
+
 ## [1.33.41](https://github.com/pontivehq/pontkit/compare/server-v1.33.40...server-v1.33.41) (2026-12-23)
 
 
