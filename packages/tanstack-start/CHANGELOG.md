@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.43](https://github.com/pontivehq/pontkit/compare/tanstack-start-v1.33.42...tanstack-start-v1.33.43) (2026-12-28)
+
+
+### Miscellaneous Chores
+
+* **tanstack-start:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/react bumped from ^1.33.42 to ^1.33.43
+    * @pontive/server bumped from ^1.33.42 to ^1.33.43
+
 ## [1.33.42](https://github.com/pontivehq/pontkit/compare/tanstack-start-v1.33.41...tanstack-start-v1.33.42) (2026-12-28)
 
 
