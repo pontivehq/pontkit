@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.33.42](https://github.com/pontivehq/pontkit/compare/nuxt-v1.33.41...nuxt-v1.33.42) (2026-12-28)
+
+
+### Miscellaneous Chores
+
+* **nuxt:** Synchronize pontkit versions
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @pontive/server bumped from ^1.33.41 to ^1.33.42
+    * @pontive/vue bumped from ^1.33.41 to ^1.33.42
+
 ## [1.33.41](https://github.com/pontivehq/pontkit/compare/nuxt-v1.33.40...nuxt-v1.33.41) (2026-12-23)
 
 
