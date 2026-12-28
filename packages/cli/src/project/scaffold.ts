@@ -230,6 +230,31 @@ function applied(current: string, edits: GuideEdit[]): boolean {
   return edits.every((e) => current.includes(e.replace));
 }
 
+/** What Next.js signs in without: the provider's layout, and the session refresh of a middleware file of the developer's own. */
+const NEXTJS_OPTIONAL = /(^|\/)(app\/layout\.tsx|proxy\.ts)$/;
+
+/**
+ * Where to sign in when the developer kept their home page, which has no link
+ * to it; undefined when they took the guide's, or when nothing serves the
+ * address without the files that were skipped. A single-page app's sign-in is
+ * in the file it kept, and so is the outlet a Nuxt app's own pages show in: a
+ * file that would have linked to the address is a home page, any other is not.
+ */
+export function signInUrl(plan: Pick<ScaffoldPlan, "guide" | "steps">, skipped: SkippedStep[]): string | undefined {
+  const { guide, steps } = plan;
+  if (guide.app?.type !== "web") return undefined;
+
+  const path = guide.signIn === "embedded" ? "/login" : "/api/auth/login";
+  const replaces = new Set(steps.filter((s) => s.action === "replace").map((s) => s.path));
+  const kept = skipped.filter((s) => replaces.has(s.path));
+  if (kept.length === 0 || !kept.every((s) => s.content?.includes(path))) return undefined;
+
+  const optional = (s: SkippedStep) => guide.id === "nextjs" && NEXTJS_OPTIONAL.test(s.path);
+  if (!skipped.every((s) => replaces.has(s.path) || optional(s))) return undefined;
+
+  return `${guide.run.url}${path}`;
+}
+
 /** Writes the plan's steps in order. `overwrite`: the developer agreed to the replace steps. */
 export function writeSteps(cwd: string, steps: PlannedStep[], options: { overwrite: boolean }): ScaffoldWrite {
   const result: ScaffoldWrite = { written: [], unchanged: [], skipped: [] };

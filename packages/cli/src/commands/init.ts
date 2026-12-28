@@ -26,7 +26,7 @@ import {
 } from "../project/files";
 import { MCP_AGENTS, agentFromProject, isMcpAgent, mcpConfigFile, mcpManualStep, mcpUrl, writeMcpConfig, type McpAgent } from "../project/mcp";
 import { apiBaseName, createApp, ensureApi, identifierFromName } from "../project/instance-api";
-import { apiUrlVariable, overwrites, scaffoldPlan, writeSteps, type GuideChoice, type ScaffoldPlan } from "../project/scaffold";
+import { apiUrlVariable, overwrites, scaffoldPlan, signInUrl, writeSteps, type GuideChoice, type ScaffoldPlan } from "../project/scaffold";
 
 /**
  * `pontive init` (spec 47 §6.4, pontive-spec 61 D11): detect the framework,
@@ -401,6 +401,8 @@ async function run(ctx: Context): Promise<CommandResult> {
   const overwrite =
     replacing.length > 0 && (await confirm(ctx, `Replace ${replacing.join(", ")} with the guide's? Yours ${replacing.length === 1 ? "is" : "are"} overwritten.`));
   const files = writeSteps(ctx.cwd, plan.steps, { overwrite });
+  const signIn = signInUrl(plan, files.skipped);
+  if (signIn) nextSteps.push(`Sign in at ${signIn}: your home page was kept, without the guide's sign-in link.`);
   for (const skipped of files.skipped) nextSteps.push(skipped.manual);
   // .gitignore first, so the secrets are never committable, even for a moment.
   const gitignore = await ensureGitignore(ctx.cwd, [envName, ...GITIGNORE_ENTRIES.filter((entry) => entry !== ENV_FILE)]);
@@ -548,6 +550,7 @@ async function run(ctx: Context): Promise<CommandResult> {
       ...(api ? { api } : {}),
       env: { added: env.added, kept: env.kept, replaced: env.replaced },
       mcp,
+      ...(signIn ? { sign_in_url: signIn } : {}),
       next_steps: nextSteps,
     },
     human,

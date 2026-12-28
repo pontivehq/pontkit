@@ -4,7 +4,7 @@ import { applyEdits, guide } from "@pontive/quickstarts";
 import { describe, expect, it } from "vitest";
 import { tempProject } from "../testing";
 import { detectProject } from "./detect";
-import { guidePackages, overwrites, scaffoldPlan, writeSteps } from "./scaffold";
+import { guidePackages, overwrites, scaffoldPlan, signInUrl, writeSteps } from "./scaffold";
 
 const NEXT = { "package.json": { name: "notes", dependencies: { next: "16.1.0", react: "19" } }, "tsconfig.json": "{}", "app/page.tsx": "export default function Home() {}\n" };
 
@@ -169,3 +169,41 @@ describe("scaffolding from @pontive/quickstarts", () => {
   });
 });
 
+describe("where to sign in when the home page was kept", () => {
+  /** The link after a run that skipped the given files and wrote the rest. */
+  function link(framework: string, choice: { signIn?: "hosted" | "embedded" }, skippedPaths: string[]): string | undefined {
+    const project = { ...detectProject(tempProject({ "package.json": { dependencies: {} } })), framework } as Parameters<typeof scaffoldPlan>[0];
+    const plan = scaffoldPlan(project, { api: false, ...choice });
+    const skipped = skippedPaths.map((path) => {
+      const step = plan.steps.find((s) => s.path === path);
+      if (!step) throw new Error(`${plan.guide.id} has no ${path}`);
+      return { path, reason: "", manual: "", content: step.content, edits: step.edits };
+    });
+    return signInUrl(plan, skipped);
+  }
+
+  it("is the sign-in route, or the app's own sign-in page, at the guide's address", () => {
+    expect(link("nextjs", {}, ["app/page.tsx"])).toBe("http://localhost:3000/api/auth/login");
+    expect(link("nextjs", { signIn: "embedded" }, ["app/page.tsx"])).toBe("http://localhost:3000/login");
+    expect(link("nuxt", {}, ["app/app.vue"])).toBe("http://localhost:3000/api/auth/login");
+    expect(link("tanstack-start", {}, ["src/routes/index.tsx"])).toBe("http://localhost:3000/api/auth/login");
+    expect(link("react-router", {}, ["app/routes/home.tsx"])).toBe("http://localhost:5173/api/auth/login");
+  });
+
+  it("holds for a Next.js app that kept its layout and its middleware too", () => {
+    expect(link("nextjs", {}, ["app/layout.tsx", "proxy.ts", "app/page.tsx"])).toBe("http://localhost:3000/api/auth/login");
+  });
+
+  it("is nothing when the guide's home page, which links to it, was written", () => {
+    expect(link("nextjs", {}, [])).toBeUndefined();
+    expect(link("nextjs", {}, ["app/layout.tsx"])).toBeUndefined();
+  });
+
+  it("is nothing when a skipped file is what would serve it", () => {
+    expect(link("nextjs", {}, ["app/api/auth/[...pontive]/route.ts", "app/page.tsx"])).toBeUndefined();
+    expect(link("nextjs", { signIn: "embedded" }, ["app/layout.tsx", "app/page.tsx"])).toBeUndefined();
+    expect(link("react", {}, ["src/App.tsx"])).toBeUndefined();
+    expect(link("nuxt", { signIn: "embedded" }, ["app/app.vue"])).toBeUndefined();
+    expect(link("express", {}, ["server.js"])).toBeUndefined();
+  });
+});

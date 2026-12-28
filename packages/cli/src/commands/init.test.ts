@@ -131,15 +131,22 @@ describe("pontive init, signed out", () => {
     expect(readFileSync(join(agent, "app/page.tsx"), "utf8")).toBe("// mine\n");
     expect(asAgent.result.files.skipped).toContainEqual(expect.objectContaining({ path: "app/page.tsx", reason: "would overwrite your file" }));
     expect(asAgent.result.next_steps.join("\n")).toContain("pass --yes, to replace it with the guide's");
+    // The page it kept has no way to sign in: say where that is, after how to start the app.
+    const signIn = "http://localhost:3000/api/auth/login";
+    expect(asAgent.result.sign_in_url).toBe(signIn);
+    const start = asAgent.result.next_steps.findIndex((s: string) => s.startsWith("Start it with"));
+    expect(asAgent.result.next_steps[start + 1]).toBe(`Sign in at ${signIn}: your home page was kept, without the guide's sign-in link.`);
 
     const questions: string[] = [];
     const declined = tempProject({ ...NEXT, "app/page.tsx": "// mine\n" });
-    await runCli(declined, ["init", "--skip-install", "--no-mcp"], { env: {}, interactive: true, ask: async (q) => (questions.push(q), false), fetch: api().fetch });
+    const asHuman = await runCli(declined, ["init", "--skip-install", "--no-mcp"], { env: {}, interactive: true, ask: async (q) => (questions.push(q), false), fetch: api().fetch });
+    expect(asHuman.stdout[0]).toContain(`Sign in at ${signIn}`);
     expect(questions).toEqual(["Replace app/page.tsx with the guide's? Yours is overwritten."]);
     expect(readFileSync(join(declined, "app/page.tsx"), "utf8")).toBe("// mine\n");
 
     const agreed = tempProject({ ...NEXT, "app/page.tsx": "// mine\n" });
-    await runCli(agreed, ["init", "--skip-install", "--no-mcp"], { env: {}, interactive: true, ask: async () => true, fetch: api().fetch });
+    const replaced = await runCli(agreed, ["init", "--skip-install", "--no-mcp"], { env: {}, interactive: true, ask: async () => true, fetch: api().fetch });
+    expect(replaced.stdout[0]).not.toContain("Sign in at");
     expect(readFileSync(join(agreed, "app/page.tsx"), "utf8")).toBe(page);
   });
 
