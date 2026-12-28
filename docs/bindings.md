@@ -66,7 +66,7 @@ banner's claim link, which the server sets in keyless mode), `headers`,
 | `useSession()` | the last `pont-session-changed` (`{ reason, source, isAuthenticated, organizationId }`), or null |
 | `useSdk()` | the injected SDK |
 | `useSignInWithRedirect()` | a function that signs in on the instance's hosted page and back, for a public app (see below) |
-| `useAccountClient()` | the account client the widgets use (`effectiveAccountClient`), or undefined until the SDK is configured; for the calls an app makes beside them, such as `listBillingAccounts()` and `listMyContracts()` to choose between `Checkout` and `BillingPortal` |
+| `useAccountClient()` | the account client the widgets use (`effectiveAccountClient`), or undefined until the SDK is configured; for the calls an app makes beside them, such as `getBillingAccount()` and `listMyContracts()` to choose between `Checkout` and `BillingPortal` |
 | `SignedIn`, `SignedOut`, `AuthResolved` | branch on `useAuthState()`; nothing until `resolved` (or `fallback`) |
 | `Authenticated` | children for a signed-in user; others go to `redirectUrl` or the provider's `signinUrl` (`onRedirect` for a router) |
 

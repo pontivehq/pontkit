@@ -282,7 +282,7 @@ export function useSignInWithRedirect(): (options?: SignInWithRedirectOptions) =
 /**
  * The account client the widgets use (the provider's `accountClient`, else the
  * default one it builds from the SDK and `apiBaseUrl`), for the calls an app
- * makes beside them: `listBillingAccounts()` and `listMyContracts()` to choose
+ * makes beside them: `getBillingAccount()` and `listMyContracts()` to choose
  * between `<Checkout>` and `<BillingPortal>`, for example. Undefined until the
  * provider has configured the SDK; read again on every auth and session change,
  * since the default client exists once the session has resolved.
